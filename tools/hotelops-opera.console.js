@@ -1989,8 +1989,8 @@
       var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), n, k = 0;
       while ((n = w.nextNode()) && k < 40000) { k++;
         if (!/^\s*property\s*:?\s*$/i.test(n.nodeValue)) continue;
-        var el = n.parentElement, tries = [el && el.nextElementSibling, el && el.parentElement && el.parentElement.nextElementSibling, el && el.parentElement && el.parentElement.parentElement && el.parentElement.parentElement.nextElementSibling];
-        for (var i = 0; i < tries.length; i++) { var c = tries[i]; if (!c) continue; var inp = c.querySelector && c.querySelector('input'); var v = propCode(inp && inp.value ? inp.value : c.textContent); if (v) { PROP = v; try { sessionStorage.setItem('ho_op_prop', v); } catch (_) {} return PROP; } }
+        var el = n.parentElement, label = el && el.closest && el.closest('label'), bound = label && label.htmlFor && document.getElementById(label.htmlFor), tries = [bound, el && el.nextElementSibling, el && el.parentElement && el.parentElement.nextElementSibling, el && el.parentElement && el.parentElement.parentElement && el.parentElement.parentElement.nextElementSibling];
+        for (var i = 0; i < tries.length; i++) { var c = tries[i]; if (!c) continue; var inp = /^(?:INPUT|SELECT)$/.test(c.tagName||'') ? c : c.querySelector && c.querySelector('input,select'); var v = propCode(inp && inp.value ? inp.value : c.textContent); if (v) { PROP = v; try { sessionStorage.setItem('ho_op_prop', v); } catch (_) {} return PROP; } }
       }
     } catch (_) {}
     return PROP;

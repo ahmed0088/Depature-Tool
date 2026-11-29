@@ -608,7 +608,7 @@ function setupHtml(acct) {
 const GH = { api: 'https://api.github.com/repos/ahmed0088/depature-tool/actions/workflows/neorcha.yml', page: 'https://github.com/ahmed0088/depature-tool/actions/workflows/neorcha.yml', key: 'ho_gh_start_key_v1' };
 const STEPS = [['gh', '🖥️', 'Start a GitHub computer'], ['open', '🌐', 'Open Neorcha'], ['login', '🔑', 'Log in'], ['search', '🔎', 'Search your dates'], ['read', '🪪', 'Read every card'], ['save', '💾', 'Save in HotelOps']];
 let ASK_ENROLL = false;
-const RUN = { at: 0, tag: '', gh: null, live: null, saved: null, collection: null, hotelId: '', refresh: null, timer: 0, poll: 0, view: 'run', local: [], conOff: false, ghSt: '' };
+const RUN = { at: 0, tag: '', gh: null, live: null, saved: null, collection: null, hotelId: '', refresh: null, timer: 0, poll: 0, pollBusy: '', starting:false, view: 'run', local: [], conOff: false, ghSt: '' };
 const ghKey = () => { try { return localStorage.getItem(GH.key) || ''; } catch (_) { return ''; } };
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 async function gh(path, opt) {
@@ -764,7 +764,9 @@ function keyWin(then) {
   };
 }
 async function cloudStart(from, to) {
+  if(RUN.starting)return;
   if (!ghKey()) return keyWin(() => cloudStart(from, to));
+  RUN.starting=true;try{
   RUN.view = 'run'; RUN.at = Date.now(); RUN.tag = 'ho' + RUN.at.toString(36) + Math.random().toString(36).slice(2, 6); RUN.gh = null; RUN.saved = null; RUN.collection = null; RUN.hotelId = typeof HOTEL_ID !== 'undefined' ? String(HOTEL_ID || '') : ''; RUN.ghSt = '';
   RUN.local = []; const cc = W.__hoNxCloud ? W.__hoNxCloud() : {};
   conNote('SYS', 'HotelOps ' + (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '') + ' · run ' + RUN.tag + ' · arrivals ' + from + ' → ' + to);
@@ -772,13 +774,14 @@ async function cloudStart(from, to) {
   conNote('NET', 'POST api.github.com/…/actions/workflows/neorcha.yml/dispatches · ref main');
   try { if (W.hoRuns) await W.hoRuns.start('neorcha', RUN.tag, { hotel: W.__hoNxHotel ? W.__hoNxHotel() : '', account: cc.account || 'main', from, to }); } catch (_) {}
   const bx = document.getElementById('nxr-b'); if (bx && !document.getElementById('nxr-main')) bx.innerHTML = ''; runWin();
-  try { await gh('/dispatches', { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: Object.assign({ from, to, tag: RUN.tag }, W.__hoNxCloud ? W.__hoNxCloud() : {}) }) }); conNote('NET', '204 · GitHub accepted the run'); }
+  try { await gh('/dispatches', { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: Object.assign({ from, to, tag: RUN.tag }, cc) }) }); conNote('NET', '204 · GitHub accepted the run'); }
   catch (e) { RUN.gh = { status: 'completed', conclusion: 'not started' }; paintRun(); toast(e.message, 'err'); if (/refused/.test(e.message)) { try { localStorage.removeItem(GH.key); } catch (_) {} } return; }
   clearInterval(RUN.poll);
   RUN.poll = setInterval(async () => {
-    const tag=RUN.tag;
-    try { const j = await gh('/runs?per_page=5&event=workflow_dispatch');if(tag!==RUN.tag)return; const r = (j.workflow_runs || []).find(x => String(x.display_title || '').split(/[^\w-]+/).includes(tag)); if (r) { RUN.gh = r; if (W.hoRuns?.update) W.hoRuns.update(tag,{url:r.html_url}); const k = r.status + (r.conclusion || ''); if (k !== RUN.ghSt) { RUN.ghSt = k; conNote('GH', 'run #' + r.run_number + ' · ' + r.status.replace('_', ' ') + (r.conclusion ? ' · ' + r.conclusion : r.status === 'queued' ? ' · waiting for a free computer' : ' · booting Ubuntu, installing Chromium')); } if(r.status==='completed'){await refreshRunStatus();if(Date.now()-Date.parse(r.updated_at)>90000){clearInterval(RUN.poll);RUN.poll=0;}} } if(tag===RUN.tag)paintRun(); } catch (_) {}
+    const tag=RUN.tag;if(RUN.pollBusy===tag)return;RUN.pollBusy=tag;
+    try { const j = await gh('/runs?per_page=5&event=workflow_dispatch');if(tag!==RUN.tag)return; const r = (j.workflow_runs || []).find(x => String(x.display_title || '').split(/[^\w-]+/).includes(tag)); if (r) { RUN.gh = r; if (W.hoRuns?.update) W.hoRuns.update(tag,{url:r.html_url}); const k = r.status + (r.conclusion || ''); if (k !== RUN.ghSt) { RUN.ghSt = k; conNote('GH', 'run #' + r.run_number + ' · ' + r.status.replace('_', ' ') + (r.conclusion ? ' · ' + r.conclusion : r.status === 'queued' ? ' · waiting for a free computer' : ' · booting Ubuntu, installing Chromium')); } if(r.status==='completed'){await refreshRunStatus();if(Date.now()-Date.parse(r.updated_at)>90000){clearInterval(RUN.poll);RUN.poll=0;}} } if(tag===RUN.tag)paintRun(); } catch (_) {}finally{if(RUN.pollBusy===tag)RUN.pollBusy='';}
   }, 5000);
+  }finally{RUN.starting=false;}
 }
 W.hoNxRunOpen = () => { RUN.view = 'run'; runWin(); refreshRunStatus(); };   // the run dock (run-dock.js) opens it again
 function cloudUI() {

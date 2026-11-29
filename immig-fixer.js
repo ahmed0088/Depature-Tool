@@ -260,6 +260,7 @@
     if(/passkey|security key|windows hello/i.test(error))return {title:'Opera needs a different sign-in method',text:'This cloud computer cannot use a device passkey. Ask your administrator to enable a supported password and authentication-code method.',login:true};
     if(/authentication code|authenticator code|verification code|code.*not accepted|code.*arrived|rejected.*codes/i.test(error))return {title:'A current authentication code is needed',text:'Start again and wait for the code box. If your authenticator’s code is about to change, wait for its next code before sending.'};
     if(/Microsoft|sign.in|password|account policy/i.test(error))return {title:'Opera sign-in needs attention',text:'Check the saved Opera login and the account’s sign-in method in connection settings, then try again.',login:true};
+    if(/guest profile|profile field|Illegal invocation/i.test(error))return {title:'Some guest details need attention',text:'Read the room results below. Only rooms explicitly confirmed saved count as updated. Filled fields are kept as they are.'};
     if(/plan|reviewed list/i.test(error))return {title:'Review the selected details again',text:'The previous list could not be used. Check the ticked fields, then press Fix again.'};
     return {title:'The run stopped',text:'Check the explanation below before trying again. Only confirmed results are counted as saved.'};
   }
@@ -268,12 +269,13 @@
     if(!msg||!result||!box)return;
     if(S.selectedHotel&&cloudResult&&['done','failed'].includes(cloudResult.state)&&!cloudTag&&(!cloudResult.target||cloudResult.target.url!==S.opera||cloudResult.target.id&&cloudResult.target.id!==S.selectedHotel)){cloudResult=null;cloudStage=-1;}
     const v=cloudResult,terminal=v&&['done','failed'].includes(v.state),age=Date.now()-Number(cloudWant?.at||0);
+    const sm=v?.summary||C.cloudSummary(v?.lines,!!terminal),needsAttention=v?.state==='failed'||v?.state==='done'&&v.mode!=='signin'&&sm.bad.length>0;
     wantedCode=cloudWant&&cloudWant.state==='waiting'&&age>=0&&Date.now()<codeDeadline(cloudWant)&&(!cloudTag||cloudWant.tag===cloudTag)&&!terminal?cloudWant:null;
     const challenge=wantedCode?String(wantedCode.tag||'')+'|'+wantedCode.at:'';
     wantedApproval=cloudWant&&cloudWant.state==='approval'&&age>=0&&Date.now()<codeDeadline(cloudWant)&&(!cloudTag||cloudWant.tag===cloudTag)&&!terminal?cloudWant:null;
     const approval=document.getElementById('immigCloudApprovalBox');if(approval){approval.hidden=!wantedApproval;if(wantedApproval){const id=String(wantedApproval.tag||'')+'|'+wantedApproval.at;document.getElementById('immigCloudApprovalNumber').textContent=/^\d{1,3}$/.test(wantedApproval.number||'')?wantedApproval.number:'—';document.getElementById('immigCloudApprovalNote').textContent=approvalChoice===id?'Switching to a six-digit code…':wantedApproval.number?'Waiting for your approval in Authenticator.':'If a matching number is required but is not visible here, choose the code option below.';document.getElementById('immigCloudUseCode').disabled=approvalChoice===id;const d=document.getElementById('immigCloudSetup');if(d)d.open=true;if(focusedChallenge!=='approval|'+id&&approval.getClientRects().length){focusedChallenge='approval|'+id;approval.scrollIntoView({block:'nearest'});}}}
     box.hidden=!wantedCode;const setup=document.getElementById('immigCloudSetup');if(wantedCode&&setup)setup.open=true;
-    const pill=document.getElementById('immigCloudState');if(pill){const label=wantedApproval?'Approve on phone':wantedCode?'Code needed':v?.state==='failed'?'Needs attention':v?.state==='done'?'Finished':cloudStarting?'Starting':cloudRunning||v?.state==='running'?'Running':'Ready';pill.textContent=label;pill.dataset.state=label.toLowerCase().replace(/ /g,'-');}
+    const pill=document.getElementById('immigCloudState');if(pill){const label=wantedApproval?'Approve on phone':wantedCode?'Code needed':needsAttention?'Needs attention':v?.state==='done'?'Finished':cloudStarting?'Starting':cloudRunning||v?.state==='running'?'Running':'Ready';pill.textContent=label;pill.dataset.state=label.toLowerCase().replace(/ /g,'-');}
     const sent=!!challenge&&codeSentChallenge===challenge,sending=!!challenge&&codeSendingChallenge===challenge;
     const input=document.getElementById('immigCloudCode'),send=document.getElementById('immigCloudSend');
     input.disabled=sent||sending;send.disabled=sent||sending;
@@ -282,19 +284,20 @@
     if(wantedCode&&!sent&&!sending&&focusedChallenge!==challenge&&input.getClientRects().length){focusedChallenge=challenge;input.focus({preventScroll:true});if(box.getClientRects().length)box.scrollIntoView({block:'nearest'});}
     let stage=cloudStage;
     if(v?.state==='running')stage=['starting'].includes(v.stage)?0:['email','password','signin','passkey','code','code-submit','approval','signed-in'].includes(v.stage)?1:2;
-    if(terminal)stage=v.state==='done'?3:/Microsoft|sign.in|password|passkey|authenticat|code/i.test(v.error||'')?1:Math.max(0,stage);
+    if(terminal)stage=!needsAttention?3:/Microsoft|sign.in|password|passkey|authenticat|code/i.test(v.error||'')?1:Math.max(0,stage);
     if(wantedCode||wantedApproval)stage=1;
-    document.querySelectorAll('#immigCloudSteps li').forEach((el,i)=>{if(i===2)el.textContent=v?.mode==='signin'?'Check access':v?.mode==='audit'?'Preview details':'Fix details';el.classList.toggle('is-done',stage>i||(v?.state==='done'&&i===3));el.classList.toggle('is-active',stage===i&&!terminal);el.classList.toggle('is-stopped',stage===i&&v?.state==='failed');if(stage===i)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');});
+    document.querySelectorAll('#immigCloudSteps li').forEach((el,i)=>{if(i===2)el.textContent=v?.mode==='signin'?'Check access':v?.mode==='audit'?'Preview details':'Fix details';el.classList.toggle('is-done',stage>i||(v?.state==='done'&&!needsAttention&&i===3));el.classList.toggle('is-active',stage===i&&!terminal);el.classList.toggle('is-stopped',stage===i&&needsAttention);if(stage===i)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');});
     msg.textContent=v?.state==='running'?(v.note||'Working through the reviewed guest list…'):cloudNote;
     msg.classList.toggle('is-error',cloudBad&&!terminal);
     if(!v){result.innerHTML='';cloudControls();return;}
-    const sm=C.cloudSummary(v.lines,v.state==='done'),rooms=a=>a.map(esc).join(', ')||'None';
-    if(v.state==='failed'){
-      const error=String(v.error||'No explanation was returned.'),help=recovery(error);
+    const rooms=a=>a.map(esc).join(', ')||'None';
+    if(needsAttention){
+      const error=String(v.error||(sm.bad.length?sm.bad.length+' guest profile(s) could not be completed. Read the results by room.':'No explanation was returned.')),help=recovery(error);
       result.innerHTML='<div class="imm-help"><b>'+esc(help.title)+'</b><p>'+esc(help.text)+'</p>'+(help.login?'<a class="btn" href="https://github.com/ahmed0088/Depature-Tool/settings/secrets/actions" target="_blank" rel="noopener">Open login settings</a>':'')+'<details class="imm-more"><summary>Show the exact reason</summary><p>'+esc(error.slice(0,400))+'</p></details></div>';
     }else if(v.state==='done'&&v.mode==='signin')result.innerHTML='<div class="imm-success"><b>Opera sign-in works</b><p>No guest records were changed.</p></div>';
     else if(v.state==='done')result.innerHTML='<div class="imm-success"><b>'+(v.mode==='save'?'Finished · '+sm.saved.length+' saved':'Preview finished · nothing saved')+'</b><p>'+sm.none.length+' already complete · '+sm.bad.length+' need a look</p></div><details class="imm-more"'+(sm.bad.length?' open':'')+'><summary>Results by room</summary><p>Saved: '+rooms(sm.saved)+'<br>Already complete: '+rooms(sm.none)+'</p>'+(sm.bad.length?'<ul>'+sm.bad.map(b=>'<li>Room '+esc(b[0])+': '+esc(b[1])+'</li>').join('')+'</ul>':'')+'</details>';
     else result.innerHTML='<p class="imm-small">'+sm.saved.length+' rooms confirmed saved so far'+(v.mode==='save'?'':' · Preview only; nothing saved')+'</p>';
+    if(needsAttention&&sm.total)result.insertAdjacentHTML('beforeend','<p class="imm-small">'+sm.saved.length+' rooms confirmed saved · '+sm.none.length+' already filled · '+sm.bad.length+' need attention</p><details class="imm-more" open><summary>Results by room</summary><p>Saved: '+rooms(sm.saved)+'<br>Already filled: '+rooms(sm.none)+'</p>'+(sm.bad.length?'<ul>'+sm.bad.map(b=>'<li>Room '+esc(b[0])+': '+esc(b[1])+'</li>').join('')+'</ul>':'')+'</details>');
     if(terminal){const stamp=new Date(Number(v.at||0));if(v.at&&!isNaN(stamp))result.insertAdjacentHTML('beforeend','<div class="imm-small imm-result-time">Last run · '+esc(stamp.toLocaleString())+'</div>');}
     cloudControls();
   }

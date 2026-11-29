@@ -55,7 +55,7 @@ async function fbOpen() {
   if (!/^[\w-]{1,80}$/.test(hid)) fail('No hotel found for the HotelOps account (add the HOTELOPS_HOTEL secret)');
   const at = p => db + '/hotels/' + hid + '/' + p + '.json?auth=' + a.idToken;
   const request=async(p,method,value)=>{const response=await fetch(at(p),{method,...(value===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(value)})});if(!response.ok)throw Error('HotelOps could not '+(method==='GET'?'read':'save')+' the private automation state ('+response.status+'). Check the worker account’s database access.');return response.json().catch(()=>null);};
-  return {get:p=>request(p,'GET'),put:(p,v)=>request(p,'PUT',v),del:p=>request(p,'DELETE')};
+  return {get:p=>request(p,'GET'),put:(p,v)=>request(p,'PUT',v),patch:(p,v)=>request(p,'PATCH',v),del:p=>request(p,'DELETE')};
 }
 // HotelOps waits five minutes for a CURRENT code; this never extends the provider's code validity.
 const CODE_WAIT_MS=5*60*1000;
@@ -144,7 +144,12 @@ async function main() {
       await page.evaluate(() => window.__hoFixer.setHook((k, a) => { if (k === 'log') window.__opLog(a); }));
       say(n + ' room(s) in the plan; ' + (wantSave ? 'WILL fill empty fields and Save' : 'read-only audit'));
       await page.evaluate(() => window.__hoFixer._test.autoRun(0));
-      say('finished: ' + counts.total + ' steps (room details are only in the HotelOps card)'); await pushResult('done', { rooms: n, saved: wantSave });
+      const processed = await page.evaluate(() => window.__hoFixer._test.st.idx);
+      const outcome = require('../immig-fixer-core').cloudOutcome(lines, n, wantSave, processed);
+      say('finished: ' + counts.total + ' steps (room details are only in the HotelOps card)');
+      const {state, ...details} = outcome;
+      await pushResult(state, { rooms: n, mode: wantSave ? 'save' : 'audit', ...details });
+      if (state === 'failed') process.exitCode = 1;
     }
   } catch (e) { try { if (FB) await FB.put('operaCloudResult', { at: Date.now(), state: 'failed', mode: MODE, tag:RUN_TAG,target,error: mask(e && e.message || e).slice(0, 200), lines: [] }); } catch (_) {} throw e;
   // a sign-in test never touches a plan that was sent for a check

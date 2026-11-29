@@ -1,0 +1,17 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),{cloudOutcome,cloudSummary}=require('../immig-fixer-core');
+const guest=(room,result)=>({room,field:'guest',result});
+test('three profile errors and two filled rooms cannot report a successful save run',()=>{
+ const result=cloudOutcome([guest('203','FAILED Illegal invocation'),guest('303','FAILED Illegal invocation'),guest('516','FAILED Illegal invocation'),guest('304','DONE 1000 ms'),guest('326','DONE 1000 ms')],5,true);
+ assert.equal(result.state,'failed');assert.equal(result.saved,false);assert.equal(result.summary.bad.length,3);assert.equal(result.summary.none.length,2);assert.equal(result.summary.saved.length,0);assert.match(result.error,/3 guest profile/);
+});
+test('only explicit save evidence counts and interrupted navigation cannot count as already filled',()=>{
+ const result=cloudOutcome([guest('101','SAVED 1 field(s)'),{room:'102',field:'nav',result:'profile opened'}],2,true);
+ assert.equal(result.state,'failed');assert.equal(result.saved,true);assert.deepEqual(result.summary.saved,['101']);assert.deepEqual(result.summary.none,[]);assert.match(result.summary.bad[0][1],/No final room result/);
+ assert.equal(cloudOutcome([guest('101','SAVED 1 field(s)')],2,true).state,'failed');assert.equal(cloudOutcome([],0,true).state,'failed');
+});
+test('confirmed complete and preview results remain distinct from failed or skipped guests',()=>{
+ const lines=[guest('101','SAVED 1 field(s)'),guest('102','DONE 10 ms')];assert.equal(cloudOutcome(lines,2,true).state,'done');assert.equal(cloudOutcome([guest('101','DONE 10 ms'),guest('101','DONE 10 ms')],2,true,2).state,'done','two guests in one room are not an interrupted run');
+ const preview=cloudOutcome([guest('101','DONE (dry run) 10 ms')],1,false);assert.equal(preview.saved,false);assert.match(preview.note,/previewed/);
+ assert.equal(cloudSummary([guest('101','SKIPPED not in list')],true).bad.length,1);
+});

@@ -34,3 +34,9 @@ test('cancelled workers clear only their own challenge and preserve completed fi
  await cleanup(FB,tag);assert.equal(store.operaCloudCode.tag,'im-other');assert.equal(store.operaCloudWant.tag,'im-other');assert.equal(store['operaScanRuns/'+tag+'/result'].state,'cancelled');assert.equal(store['operaScanRuns/'+tag+'/request'],undefined);
  store['operaScanRuns/'+tag+'/result']={state:'done',reports:[{name:'evidence.txt'}]};await cleanup(FB,tag);assert.equal(store['operaScanRuns/'+tag+'/result'].state,'done');assert.equal(store['operaScanRuns/'+tag+'/result'].reports[0].name,'evidence.txt');
 });
+test('large report files are not resent with routine progress updates',async()=>{
+ const {createResultPublisher}=require('../scripts/opera-scan-cloud'),calls=[],FB={put:async(p,v)=>calls.push({kind:'full',bytes:JSON.stringify(v).length}),patch:async(p,v)=>calls.push({kind:'progress',bytes:JSON.stringify(v).length})},publish=createResultPublisher(FB,'scan/result');
+ const report={kind:'journal',state:'collected',bytes:1000000,rows:600,base64:'A'.repeat(1000000)},r={tag:job.tag,hotel:'h1',state:'running',stage:'reports',note:'Reading report 1',updatedAt:1,screens:[],reports:[report]};
+ await publish(r);await publish({...r,updatedAt:2,note:'Reading report 2'});await publish({...r,updatedAt:3,note:'Reading report 2'});assert.equal(calls.length,2,'identical progress has no repeat write');assert.equal(calls[0].kind,'full');assert.equal(calls[1].kind,'progress');assert(calls[1].bytes<1000,'progress stays compact even with a 1 MB report');
+ await publish({...r,state:'done',updatedAt:4});assert.equal(calls[2].kind,'full','final verified evidence is committed together');
+});

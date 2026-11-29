@@ -25,10 +25,13 @@ function filters(){return [...document.querySelectorAll('input,select')].filter(
 });}
 function search(){const x=exact('Search');return x.length===1&&click(x[0],/^search$/i);}
 function property(){
- const found=new Set(),walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node,n=0;
- while((node=walker.nextNode())&&n++<40000){if(!/^\s*property\s*:?\s*$/i.test(node.nodeValue)||!vis(node.parentElement))continue;
-  const e=node.parentElement;for(const candidate of [e.nextElementSibling,e.parentElement?.nextElementSibling,e.parentElement?.parentElement?.nextElementSibling]){
-   if(!candidate||!vis(candidate))continue;const inp=candidate.querySelector?.('input,select'),value=String(inp?.value||candidate.textContent||'').trim(),m=value.match(/^([A-Z0-9]{3,8})(?:\s|$|\s*[-–])/);if(m)found.add(m[1]);
+ const found=new Set(),add=value=>{const m=String(value||'').trim().match(/^([A-Z0-9]{3,8})(?:\s|$|\s*[-–])/);if(m&&/[A-Z]/.test(m[1])&&/\d/.test(m[1]))found.add(m[1]);},walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node,n=0;
+ for(const e of document.querySelectorAll('input,select,[role=combobox]'))if(vis(e)&&/^property\s*:?$/i.test(e.getAttribute('aria-label')||e.title||'')){
+  if(e.matches('input,select'))add(e.value);else {const c=[...e.querySelectorAll('input,select')].filter(vis);if(c.length===1)add(c[0].value);}
+ }
+ while((node=walker.nextNode())&&n++<40000){if(!vis(node.parentElement))continue;const inline=node.nodeValue.match(/^\s*property\s*:\s*([A-Z0-9]{3,8})(?:\s*[-–].*)?\s*$/i);if(inline){add(inline[1]);continue;}if(!/^\s*property\s*:?\s*$/i.test(node.nodeValue))continue;
+  const e=node.parentElement,label=e.closest('label'),bound=label?.htmlFor?document.getElementById(label.htmlFor):null;for(const candidate of [bound,e.nextElementSibling,e.parentElement?.nextElementSibling,e.parentElement?.parentElement?.nextElementSibling]){
+   if(!candidate||!vis(candidate))continue;const inp=candidate.matches?.('input,select')?candidate:[...candidate.querySelectorAll?.('input,select')||[]].find(vis),value=String(inp&&vis(inp)?inp.value:candidate.textContent||'').trim();add(value);
   }
  }
  return found.size===1?[...found][0]:'';

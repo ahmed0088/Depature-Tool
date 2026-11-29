@@ -45,15 +45,17 @@ function importIssue(result,ctx,now=Date.now()){
 }
 function findings(screens,board=[]){
  const snaps={};for(const s of screens||[])if(s.state==='complete'&&s.snapshot)snaps[s.kind]=s.snapshot;
+ const due=new Map(),departures=new Set((snaps.departures?.rows||[]).map(r=>String(r.conf))),inhouse=new Set((snaps.inhouse?.rows||[]).map(r=>String(r.conf)));
+ for(const b of board)if(b.conf&&['due','late','na','dnd'].includes(b.status)&&!due.has(String(b.conf)))due.set(String(b.conf),b);
  const out=[],add=(type,r,why,go)=>out.push({type,room:r.room||'',conf:r.conf||'',name:r.name||'',why,go});
  for(const r of snaps.departures?.rows||[])if(Number(r.balance)>0)add('balance',r,'Opera shows an open balance of '+Number(r.balance).toFixed(2)+'. Check the bill before checkout.','departures');
  for(const r of snaps.inhouse?.rows||[]){
-  const b=board.find(b=>String(b.conf||'')===String(r.conf)&&String(r.conf||'')&&['due','late','na','dnd'].includes(b.status));
+  const b=r.conf?due.get(String(r.conf)):null;
   if(b&&r.departure>snaps.inhouse.businessDate)add('extension',r,'This same confirmation is still in house with departure '+r.departure+'. Review the departure board.','departures');
   if(!r.email)add('email',r,'No email was visible in the scanned list. Open the guest profile to verify it.','purpose');
   if(!r.nat)add('nationality',r,'No nationality was visible in the scanned list. This does not prove the profile is empty.','immig');
  }
- if(snaps.departures)for(const b of board.filter(b=>['due','late','na','dnd'].includes(b.status)))if(b.conf&&!snaps.departures.rows.some(r=>String(r.conf)===String(b.conf))&&!snaps.inhouse?.rows.some(r=>String(r.conf)===String(b.conf)))add('check',b,'Not on the complete daily Departures list. Absence alone does not confirm checkout or extension.','departures');
+ if(snaps.departures)for(const b of board.filter(b=>['due','late','na','dnd'].includes(b.status)))if(b.conf&&!departures.has(String(b.conf))&&!inhouse.has(String(b.conf)))add('check',b,'Not on the complete daily Departures list. Absence alone does not confirm checkout or extension.','departures');
  return out;
 }
 return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,coverage,importIssue,findings};

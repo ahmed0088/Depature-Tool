@@ -11,8 +11,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   tests:
+    name: ${{ matrix.group }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [Core, Front desk, Opera authentication, Audit rules, Audit screens, Guest enrolment]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -21,44 +26,56 @@ jobs:
       - name: Audit parser dependency
         run: npm install --no-save --no-audit --no-fund graphql@16.11.0 playwright-core@1.49.1 xlsx@0.18.5
       - name: Syntax check every script
+        if: matrix.group == 'Core'
         run: for f in *.js scripts/*.js tests/*.js; do node --check "$f"; done
       - name: Login and database connection recovery
+        if: matrix.group == 'Core'
         run: |
           node --test tests/database-connection.test.js
           node tests/database-connection.browser.test.js
           node tests/login-update.browser.test.js
       - name: Regression tests
+        if: matrix.group == 'Core'
         run: node tests/run-tests.js
       - name: Rented beds yearly counts and Excel exports
+        if: matrix.group == 'Front desk'
         run: |
           node --test tests/rented-beds.test.js
           node tests/rented-beds.browser.test.js
 
       - name: Mobile chat lifecycle checks
+        if: matrix.group == 'Front desk'
         run: node tests/chat-mobile.test.js
 
       - name: Phone dropdown menus and hotel choices
+        if: matrix.group == 'Front desk'
         run: |
           node tests/phone-menus.browser.test.js
           node tests/departures-mobile.browser.test.js
 
       - name: BackTrack appearance and touch controls
+        if: matrix.group == 'Front desk'
         run: node tests/backtrack.browser.test.js
 
       - name: Fix in Opera plan, card and profile fixer
+        if: matrix.group == 'Opera authentication'
         run: |
           node --test tests/immig-fixer.test.js tests/opera-auto.test.js tests/reconcile.test.js tests/immig-page.test.js
           node tests/immig-fixer-card.browser.test.js
+          node tests/immig-native-controls.browser.test.js
+          node --test tests/immig-cloud-outcomes.test.js
           node tests/immig-fixer.browser.test.js
           node tests/immig-fixer-auto.browser.test.js
           node tests/helper-fixer.browser.test.js
           node tests/enrolment-quick-layout.browser.test.js
       - name: Immigration cloud startup and Microsoft sign-in
+        if: matrix.group == 'Opera authentication'
         run: |
           node tests/opera-cloud.test.js
           node --test tests/opera-scan.test.js
           node tests/opera-scan-reader.browser.test.js
           node tests/opera-scan.browser.test.js
+          node tests/opera-scan-background.browser.test.js
           node --test tests/opera-auth-window.test.js
           node tests/opera-auth-code.browser.test.js
           node tests/opera-signin-flow.test.js
@@ -71,15 +88,19 @@ jobs:
           node tests/immig-hotels.browser.test.js
           node tests/immig-save-never-overwrite.browser.test.js
       - name: Run history checks
+        if: matrix.group == 'Front desk'
         run: node tests/run-history.test.js
       - name: Run history on mobile
+        if: matrix.group == 'Front desk'
         run: node tests/run-history.browser.test.js
       - name: Opera reader knowledge and profile contacts
+        if: matrix.group == 'Front desk'
         run: |
           node --test tests/opera-reader-knowledge.test.js
           node tests/opera-reader-knowledge.browser.test.js
 
       - name: Opera Departures checks
+        if: matrix.group == 'Front desk'
         run: |
           node tests/opera-departures.test.js
           node --test tests/departure-source.test.js
@@ -87,25 +108,31 @@ jobs:
           node --test tests/opera-checkout.test.js
           node tests/opera-checkout.browser.test.js
       - name: Manual sales and seller requests
+        if: matrix.group == 'Audit rules'
         run: node tests/manual-upsells.test.js
       - name: Seller credit decisions and phone confirmation
+        if: matrix.group == 'Audit rules'
         run: |
           node tests/package-seller-decision.test.js
           node tests/seller-credit.browser.test.js
       - name: Reviewed sales automation guards
+        if: matrix.group == 'Audit rules'
         run: node tests/manual-sales-automation.test.js
 
       - name: Fixed sellers in package automation
+        if: matrix.group == 'Audit rules'
         run: |
           node tests/ingauge-seller-pins.test.js
           node tests/ingauge-seller-pins.browser.test.js
 
       - name: Selected posting periods and phone date controls
+        if: matrix.group == 'Audit rules'
         run: |
           node tests/ingauge-period.test.js
           node tests/ingauge-period.browser.test.js
 
       - name: Reviewed money corrections and cloud handoff
+        if: matrix.group == 'Audit rules'
         run: |
           node tests/ingauge-reconciliation.test.js
           node tests/ingauge-reconciliation.browser.test.js
@@ -130,6 +157,7 @@ jobs:
           node tests/ingauge-confirmation-links.browser.test.js
 
       - name: Accor enrollment country and result checks
+        if: matrix.group == 'Guest enrolment'
         run: |
           node tests/accor-enrollment.test.js
           node tests/accor-country.browser.test.js
@@ -146,6 +174,7 @@ jobs:
           node tests/enrolment-excel.browser.test.js
 
       - name: Purpose report business day and referral column
+        if: matrix.group == 'Front desk'
         run: |
           node tests/purpose-business-date.test.js
           node tests/purpose-reader.browser.test.js
@@ -153,17 +182,20 @@ jobs:
           node tests/purpose-stay.browser.test.js
 
       - name: Flexible IN-Gauge settings
+        if: matrix.group == 'Audit screens'
         run: |
           node tests/ingauge-settings.test.js
           node tests/ingauge-settings.browser.test.js
           node tests/ingauge-quick-review.browser.test.js
 
       - name: Independent audit hotels
+        if: matrix.group == 'Audit screens'
         run: |
           node tests/package-target-context.test.js
           node tests/ingauge-any-hotel.browser.test.js
 
       - name: IN-Gauge review and Neorcha reader checks
+        if: matrix.group == 'Audit screens'
         run: |
           node tests/ingauge-audit.test.js
           node --test tests/ingauge-credit-edit.test.js tests/ingauge-review-state.test.js
@@ -175,9 +207,11 @@ jobs:
           node tests/neorcha-tweak.test.js
           node tests/neorcha-status.test.js
           node tests/neorcha-status.browser.test.js
+          node tests/neorcha-polling.browser.test.js
           node tests/neorcha-hotels.browser.test.js
 
       - name: Monthly revenue reconciliation
+        if: matrix.group == 'Audit screens'
         run: |
           node tests/monthly-tally.test.js
           node tests/monthly-tally.browser.test.js
@@ -190,26 +224,32 @@ jobs:
           node tests/ingauge-monthly-assistant.browser.test.js
 
       - name: Provider amount precision and exact financial-source guards
+        if: matrix.group == 'Audit rules'
         run: |
           node tests/ingauge-amounts.test.js
           node tests/ingauge-amounts.browser.test.js
 
       - name: Reviewed revenue and dashboard processing dates
+        if: matrix.group == 'Audit screens'
         run: |
           node tests/ingauge-reviewed.test.js
           node tests/ingauge-reviewed.browser.test.js
           node tests/ingauge-status-memo.browser.test.js
 
       - name: Daily team overview and guided package audit
+        if: matrix.group == 'Audit screens'
         run: |
           node tests/ingauge-overview.test.js
           node tests/ingauge-overview.browser.test.js
 
       - name: Simple IN-Gauge task screens
+        if: matrix.group == 'Audit screens'
         run: node tests/ingauge-simple-ui.browser.test.js
 
       - name: Save package without navigation jumps
+        if: matrix.group == 'Audit screens'
         run: node tests/ingauge-save-position.browser.test.js
 
       - name: IN-Gauge reviewed apply in browser
+        if: matrix.group == 'Audit screens'
         run: node tests/ingauge-readiness.browser.test.js

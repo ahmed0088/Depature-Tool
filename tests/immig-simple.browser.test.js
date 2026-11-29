@@ -83,8 +83,10 @@ const vicas='<CrystalReport xmlns="urn:crystal-reports:schemas:report-detail">'+
    await p.locator('#immigRunScope').selectOption('5');assert.match(await p.locator('#immigCloudRes').innerText(),/Opera sign-in needs attention/,'error survives edits');
    await p.locator('#immigCloudRes').scrollIntoViewIfNeeded();
    if(process.env.IMMIG_SHOTS)await p.screenshot({path:process.env.IMMIG_SHOTS+'/error-'+width+'.png',fullPage:false});
+   await p.evaluate(tag=>emit('hotels/h1/operaCloudResult',{tag,at:Date.now(),mode:'save',state:'failed',error:'1 guest profile(s) could not be completed. Confirmed saves and exact reasons are listed below.',lines:[{room:'102',field:'guest',result:'SAVED and verified'},{room:'104',field:'guest',result:'FAILED Unsupported profile field control'}]}),tag);
+   assert.match(await p.locator('#immigCloudRes').innerText(),/1 rooms confirmed saved/);assert.match(await p.locator('#immigCloudRes').innerText(),/Room 104: Unsupported profile field control/);assert.equal(await p.locator('#immigCloudRes details').last().evaluate(e=>e.open),true,'room failures are visible without opening hidden details');
    await p.evaluate(tag=>emit('hotels/h1/operaCloudResult',{tag,at:Date.now(),mode:'save',state:'done',lines:[{room:'102',field:'guest',result:'SAVED and verified'},{room:'104',field:'guest',result:'FAILED name did not match'}]}),tag);
-   assert.match(await p.locator('#immigCloudRes').innerText(),/1 saved/);assert.match(await p.locator('#immigCloudRes').innerText(),/1 need a look/);
+   assert.match(await p.locator('#immigCloudRes').innerText(),/1 rooms confirmed saved/);assert.match(await p.locator('#immigCloudRes').innerText(),/1 need attention/);assert.equal(await p.locator('#immigCloudState').innerText(),'Needs attention','legacy done results with profile errors are no longer green successes');
    assert((await p.evaluate(()=>document.documentElement.scrollWidth))<=width);
    await p.locator('#immigFileInput2').setInputFiles({name:'wrong.xml',mimeType:'text/xml',buffer:Buffer.from('<wrong>not an immigration report</wrong>')});
    await p.waitForFunction(()=>document.getElementById('immigCloudOne').disabled);

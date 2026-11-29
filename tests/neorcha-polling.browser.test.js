@@ -1,0 +1,16 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require('playwright-core');
+(async()=>{const b=await chromium.launch({headless:true,executablePath:[process.env.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&fs.existsSync(p)),args:['--no-sandbox']});try{
+ const p=await b.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));await p.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<nav class="sidenav"></nav><main class="main"></main>'}));await p.goto('https://neorcha.mock.test/');
+ await p.evaluate(()=>{
+  window.HOTEL_ID='h1';window._meHotel=()=> 'Synthetic Hotel';window.showToast=()=>{};window.fbListen=()=>{};window.requests=[];window.intervals=[];window.hoRuns={label:()=>'',start:async()=>new Promise(r=>{window.releaseStart=r;})};localStorage.setItem('ho_gh_start_key_v1','synthetic-key');
+  const realInterval=window.setInterval;window.setInterval=(fn,ms,...args)=>{if(ms===5000){intervals.push(fn);return 999;}return realInterval(fn,ms,...args);};
+  window.fetch=async(url,opts={})=>{requests.push({url,method:opts.method||'GET',body:opts.body?JSON.parse(opts.body):null});if(opts.method==='POST')return {ok:true,status:204};return new Promise(resolve=>{window.releaseStatus=()=>resolve({ok:true,status:200,json:async()=>({workflow_runs:[]})});});};
+ });
+ await p.addScriptTag({content:fs.readFileSync('neorcha.js','utf8')});
+ await p.evaluate(()=>{document.getElementById('nx-from').value='2026-11-29';document.getElementById('nx-to').value='2026-11-29';window.__hoNxCloud=()=>({url:'https://first.myneorcha.com/tweak',account:'FIRST',hid:'h1'});document.getElementById('nx-cloud').onclick();document.getElementById('nx-cloud').onclick();});
+ assert.equal(await p.evaluate(()=>hoNeorcha._run.RUN.starting),true);await p.evaluate(()=>{window.__hoNxCloud=()=>({url:'https://second.myneorcha.com/tweak',account:'SECOND',hid:'h2'});releaseStart();});
+ await p.waitForFunction(()=>intervals.length===1,null,{timeout:5000}).catch(async e=>{console.log('Fixture diagnostics',await p.evaluate(()=>({requests,starting:hoNeorcha._run.RUN.starting,intervals:intervals.length})),errors);throw e;});assert.equal(await p.evaluate(()=>requests.filter(r=>r.method==='POST').length),1,'double tap dispatches only once');assert.equal(await p.evaluate(()=>requests.find(r=>r.method==='POST').body.inputs.account),'FIRST','captured hotel settings survive a slow startup');
+ await p.evaluate(()=>{intervals[0]();intervals[0]();intervals[0]();});await p.waitForFunction(()=>requests.some(r=>r.method==='GET'));
+ assert.equal(await p.evaluate(()=>requests.filter(r=>r.method==='GET').length),1,'slow status request does not overlap');await p.evaluate(()=>releaseStatus());await p.waitForFunction(()=>hoNeorcha._run.RUN.pollBusy==='');await p.evaluate(()=>{intervals[0]();});assert.equal(await p.evaluate(()=>requests.filter(r=>r.method==='GET').length),2,'polling resumes after the previous read');await p.evaluate(()=>releaseStatus());assert.deepEqual(errors,[]);console.log('Neorcha slow-network checks passed: one startup dispatch, captured hotel settings and one status request at a time.');
+}finally{await b.close();}})().catch(e=>{console.error(e);process.exit(1);});

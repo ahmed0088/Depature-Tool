@@ -31,6 +31,10 @@ const C=require('../opera-scan-core'),ROOT=__dirname+'/../';
   prepared=await page.evaluate(()=>__hoOperaReports.prepare('journal','2026-11-01','2026-11-29'));assert.match(prepared.issue,/parameters/);
   await page.evaluate(()=>{window.mutating=0;document.getElementById('screen').innerHTML='<button onclick="mutating++">Post Charge</button><button onclick="mutating++">Settle</button>';});
   assert.equal(await page.evaluate(()=>__hoOperaReports.download()),false);assert.equal(await page.evaluate(()=>mutating),0);
+  // Oracle may render Property in a direct input/select or a control bound by a label.
+  for(const field of ['<label>Property</label><input readonly aria-label="Property" value="AB123">','<input readonly aria-label="Property" value="AB123">','<span>Property: AB123 - Synthetic Hotel</span>','<label>Property</label><select aria-label="Property"><option value="AB123">AB123 - Synthetic Hotel</option></select>','<label for="actualProperty">Property</label><div>Other header control</div><input id="actualProperty" readonly value="AB123">']){
+   const source=html(row('123456789','0102')+row('123456790','0103')).replace('<label>Property</label><span>AB123 - Synthetic Hotel</span>',field);await page.evaluate(html=>document.getElementById('screen').innerHTML=html,source);await install(page);const found=await readList(page,'departures',target);assert.equal(found.state,'complete',JSON.stringify(found));assert.equal(found.snapshot.prop,'AB123');
+  }
   // Native download is read back by the existing journal parser, not assumed from a button click.
   const journal=fs.readFileSync(ROOT+'tests/fixtures/oct1-4.opera.txt','utf8');
   await page.evaluate(journal=>{

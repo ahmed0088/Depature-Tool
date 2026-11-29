@@ -32,7 +32,8 @@ async function readList(page,kind,target,{cancel=async()=>false,progress=async()
   if(await page.evaluate(()=>window.__hoOperaScanDom.busy())){await pause(250);continue;}
   const s=await page.evaluate(()=>window.__hoOperaScanDom.snapshot());
   if(!s||s.kind!==kind){await pause(250);continue;}
-  if(s.prop!==target.property)return {kind,state:'blocked',reason:'Opera is not showing the verified property for this hotel.'};
+  if(!s.prop&&attempt<30){await pause(250);continue;}
+  if(s.prop!==target.property)return {kind,state:'blocked',reason:s.prop?'Opera shows property '+s.prop+'; this scan requires '+target.property+'.':'The selected Opera property could not be read from this header. Existing hotel data was kept.',evidence:{expectedProperty:target.property,observedProperty:s.prop||'',businessDate:s.businessDate||'',screenDate:s.date||'',title:s.title||'',total:s.total,countKnown:!!s.countKnown}};
   if(!Core.iso(s.businessDate)||s.date!==s.businessDate)return {kind,state:'blocked',reason:'The Opera business date or daily list date is not verified.'};
   if(s.filtered)return {kind,state:'partial',reason:'Opera has search filters applied. Clear the list filters and run again.'};
   if(!s.countKnown){if(!searched){searched=true;await page.evaluate(()=>window.__hoOperaScanDom.search());}await pause(300);continue;}
@@ -64,13 +65,25 @@ async function cleanup(FB,tag,status='cancelled'){
  for(const p of ['operaCloudWant','operaCloudCode','operaCloudAuthChoice']){const v=await FB.get(p);if(v?.tag===tag)await FB.del(p);}
  await FB.del(key+'/request');await FB.del('operaScanCancel/'+tag);
 }
+function createResultPublisher(FB,path){
+ let previousEvidence='',previousMeta='';
+ return async result=>{
+  const meta=Object.fromEntries(['v','tag','hotel','target','at','state','scopes','updatedAt','stage','note','error','finishedAt','billTotal','billLimit'].filter(k=>result[k]!==undefined).map(k=>[k,result[k]]));
+  const evidence=JSON.stringify([(result.screens||[]).map(s=>[s.kind,s.state,s.snapshot?.total,s.snapshot?.rows?.length]),(result.reports||[]).map(r=>[r.kind,r.state,r.bytes,r.rows]),(result.bills||[]).map(b=>[b.conf,b.state])]),signature=JSON.stringify({...meta,updatedAt:0});
+  if(evidence===previousEvidence&&signature===previousMeta)return false;
+  const full=!previousMeta||evidence!==previousEvidence||['done','partial','failed','cancelled'].includes(result.state)||!FB.patch;
+  if(full)await FB.put(path,result);else await FB.patch(path,meta);
+  previousEvidence=evidence;previousMeta=signature;return true;
+ };
+}
 async function main(){
  const FB=await fbOpen(),tag=String(E.RUN_TAG||'');if(!/^osc[a-z0-9]{8,60}$/.test(tag))throw Error('Invalid scan tag.');
  if(E.MODE==='cleanup'){await cleanup(FB,tag,E.RUN_OUTCOME||'cancelled');return;}
  const key='operaScanRuns/'+tag,job=await FB.get(key+'/request');
  let result={v:1,tag,hotel:String(E.HOTELOPS_HOTEL||''),at:Date.now(),state:'failed',screens:[]};
  let browser;
- const write=async patch=>{result={...result,...patch,updatedAt:Date.now()};await FB.put(key+'/result',result);};
+ const publish=createResultPublisher(FB,key+'/result');
+ const write=async patch=>{result={...result,...patch,updatedAt:Date.now()};await publish(result);};
  const cancelled=async()=>!!(await FB.get('operaScanCancel/'+tag));
  try{
   const issue=Core.jobIssue(job);if(issue)throw Error(issue);
@@ -125,7 +138,10 @@ async function main(){
   }
   await FB.put('operaScanKnowledge/'+job.target.property,{version:658,at:Date.now(),property:job.target.property,screens:Object.fromEntries(result.screens.map(s=>[s.kind,{state:s.state,reason:s.reason||'',date:s.snapshot?.businessDate||''}])),reports:Object.fromEntries(result.reports.map(r=>[r.kind,{state:r.state,labels:r.inventory||[],reason:r.reason||''}])),readerMappings:{headers:Object.keys(teach.h).length,screens:Object.keys(teach.s).length}});
   const collected=result.reports.filter(r=>r.state==='collected').length,total=job.scopes.length+(job.reports||[]).length;
-  await write({state:complete+collected===total&&(!job.bills||result.bills.length===result.screens.find(s=>s.kind==='departures')?.snapshot?.total&&result.bills.every(b=>b.state==='read'))?'done':complete+collected?'partial':'failed',stage:'finished',finishedAt:Date.now(),note:complete+' daily lists and '+collected+' reports collected. No Opera records were changed.'});
+  const state=complete+collected===total&&(!job.bills||result.bills.length===result.screens.find(s=>s.kind==='departures')?.snapshot?.total&&result.bills.every(b=>b.state==='read'))?'done':complete+collected?'partial':'failed';
+  const blocker=result.screens.find(s=>s.state==='blocked')||result.screens.find(s=>s.reason)||result.reports.find(r=>r.reason);
+  await write({state,stage:'finished',finishedAt:Date.now(),note:complete+' daily lists and '+collected+' reports collected. No Opera records were changed.',...(state==='failed'?{error:blocker?.reason||'No verified lists or reports were collected. Existing hotel data was kept.'}:{})});
+  if(result.state==='failed')process.exitCode=1; // A completed GitHub job must not imply that zero collected evidence succeeded.
  }catch(e){
   const stopped=e.message==='SCAN_CANCELLED';
   // Provider messages can contain account details. Store the reason privately; never print it.
@@ -143,4 +159,4 @@ async function main(){
  }
 }
 if(require.main===module)main().catch(()=>{console.error('Opera scan could not connect to its private HotelOps state.');process.exitCode=1;});
-module.exports={readList,install,cleanup};
+module.exports={readList,install,cleanup,createResultPublisher};

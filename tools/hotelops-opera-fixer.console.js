@@ -84,13 +84,18 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
     const lab = fold(label), root = scope || document.body;
     const labels = [...root.querySelectorAll('label,span,div,th,td,oj-label,td span')].filter(n => vis(n) && n.children.length === 0 && fold(own(n)) === lab);
     const INPUT = 'input:not([type=hidden]):not([type=checkbox]):not([type=password]):not([type=submit]),select,textarea,[role=combobox]';
-    // pass 1: an editable box (label for=, or a box in the label's own row); pass 2: read-only display text
+    // Oracle can bind the label to a combobox wrapper. Only native fields accept the native value setter.
+    const native = node => {
+      if (!node) return null;
+      if (node.matches('input,select,textarea')) return vis(node) && node.matches(INPUT) ? node : null;
+      const choices = [...node.querySelectorAll(INPUT)].filter(e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && vis(e));
+      return choices.length === 1 ? choices[0] : null;
+    };
     for (const l of labels) {
-      let box = null;
-      if (l.tagName === 'LABEL' && l.htmlFor) box = document.getElementById(l.htmlFor);
+      let box = l.tagName === 'LABEL' && l.htmlFor ? native(document.getElementById(l.htmlFor)) : null;
       let p = l.parentElement;
-      for (let i = 0; i < 2 && p && !box; i++, p = p.parentElement) { const cand = p.querySelectorAll(INPUT); if (cand.length === 1) box = cand[0]; }
-      if (box && vis(box)) return { el: box, value: 'value' in box ? box.value : own(box), editable: true, label: l };
+      for (let i = 0; i < 2 && p && !box; i++, p = p.parentElement) box = native(p);
+      if (box) return { el: box, value: box.value, editable: !box.readOnly && !box.disabled, label: l };
     }
     for (const l of labels) {
       // read-only display: the text right after the label
@@ -131,8 +136,10 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
   }
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const setNative = (el, v) => {
-    const proto = el.tagName === 'SELECT' ? HTMLSelectElement.prototype : el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-    const d = Object.getOwnPropertyDescriptor(proto, 'value'); (d && d.set ? d.set : (x, y) => { x.value = y; }).call(el, v);
+    const realm = el.ownerDocument.defaultView, ctor = { INPUT: realm.HTMLInputElement, SELECT: realm.HTMLSelectElement, TEXTAREA: realm.HTMLTextAreaElement }[el.tagName];
+    if (!ctor || !(el instanceof ctor)) throw Error('Unsupported profile field control; no value was typed.');
+    const d = Object.getOwnPropertyDescriptor(ctor.prototype, 'value');
+    if (d && d.set) d.set.call(el, v); else el.value = v;
   };
   async function type(el, text) {
     el.focus(); setNative(el, ''); el.dispatchEvent(new Event('input', { bubbles: true }));
@@ -440,7 +447,7 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
     if (miss.length) return { ok: false, why: 'saved but could not confirm: ' + miss.join(', ') };
     return { ok: true, why: '' };
   }
-  const CODE_V = 'v645';
+  const CODE_V = 'v660';
   async function autoRun(from) {
     if (st.auto || !st.plan) return; st.auto = true; st.stop = false; setBtns();
     logIt({}, 'version', '', 'fixer code ' + CODE_V + ', helper ' + (window.__hoFxVer || 'unknown'));
