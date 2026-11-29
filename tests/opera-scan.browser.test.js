@@ -7,7 +7,7 @@ const read=f=>fs.readFileSync(__dirname+'/../'+f,'utf8');
   const page=await browser.newPage({viewport:{width,height:950}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><style>:root{--card:#171e28;--bg:#0b1018;--text:#edf0f8;--text2:#b1bed0;--text3:#9aa9bb;--border:#354052;--accent:#b184ff;--green:#23c698}body{margin:0;padding:16px;background:var(--bg);color:var(--text);font:14px Arial}.btn{border:1px solid var(--border);background:var(--card);color:var(--text);padding:10px 16px;border-radius:12px;cursor:pointer}.gold{background:#9462e5;color:white}button:disabled{opacity:.5}</style><span id="hotelName">Synthetic Hotel</span><main id="panel-opera-scan"><div id="operaScanRoot"></div></main><div id="panel-departures"></div><div id="panel-opera"></div>'}));await page.goto('https://hotelops.mock.test/');
   await page.evaluate(()=>{
-   window.HOTEL_ID='h1';window.currentProfile={role:'owner'};window.events=[];window.requests=[];window.imports=[];window.auditLoads=[];window.store={};window.listeners={};window.writes=[];
+   window.HOTEL_ID='h1';window.currentProfile=null;window.events=[];window.requests=[];window.imports=[];window.auditLoads=[];window.store={};window.listeners={};window.writes=[];
    window.emit=(p,v)=>{store[p]=v;(listeners[p]||[]).forEach(fn=>fn({val:()=>v}));};
    window.firebase={database:()=>({ref:path=>({once:async()=>({val:()=>store[path]??null}),set:async v=>{writes.push({path,v});emit(path,v);},remove:async()=>emit(path,null),on:(event,fn)=>{(listeners[path]||=[]).push(fn);fn({val:()=>store[path]??null});},off:()=>{listeners[path]=[];},transaction:async fn=>{const v=fn(store[path]??null);if(v===undefined)return {committed:false};writes.push({path,v});emit(path,v);return {committed:true,snapshot:{val:()=>v}};}})})};
    const url='https://example.oraclecloud.com/operacloud/OperaCloud';
@@ -19,6 +19,7 @@ const read=f=>fs.readFileSync(__dirname+'/../'+f,'utf8');
    window.dtcHandleFiles=files=>events.push({td:files.map(f=>f.name)});window.tdaLoadOperaFile=input=>events.push({tax:input.files[0].name});
   });
   await page.addStyleTag({content:read('opera-scan.css')});for(const f of ['opera-auto-core.js','opera-scan-core.js','opera-scan.js'])await page.addScriptTag({content:read(f)});
+  assert.equal(await page.evaluate(()=>OperaScan.state.hotel),'','no database scan binding before sign-in');await page.evaluate(async()=>{currentProfile={role:'owner'};await OperaScan.bind();});
   await page.waitForFunction(()=>document.getElementById('oscProperty').value==='AB123');
   // Start is one cloud dispatch even if tapped twice. All details remain private DB state.
   await page.evaluate(()=>{OperaScan.start();OperaScan.start();});await page.waitForFunction(()=>requests.some(r=>r.opts.method==='POST'));

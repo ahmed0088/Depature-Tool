@@ -7,7 +7,8 @@ const S={hotel:'',settings:null,active:null,result:null,want:null,starting:false
 const el=id=>D.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hid=()=>typeof HOTEL_ID!=='undefined'?String(HOTEL_ID||''):'';
 const db=()=>{try{return W.firebase?.database?.();}catch(_){return null;}};
-const permitted=()=>typeof currentProfile!=='undefined'&&currentProfile&&['owner','manager','supervisor'].includes(currentProfile.role);
+const profileReady=()=>typeof currentProfile!=='undefined'&&!!currentProfile;
+const permitted=()=>profileReady()&&['owner','manager','supervisor'].includes(currentProfile.role);
 const name=()=>el('hotelName')?.textContent?.trim()||S.hotel;
 const stamp=t=>t?new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
 const terminal=r=>!!r&&['done','partial','failed','cancelled'].includes(r.state);
@@ -48,8 +49,8 @@ function readSettings(){const link=A.validateOperaUrl(el('oscUrl').value);if(!li
 async function save(){if(busy()||!permitted())throw Error('Finish the current scan before changing its connection.');const c=readSettings(),hotel=S.hotel;await ref('operaScanSettings').set(c);if(hotel!==S.hotel)return;S.settings=c;el('oscSettings').open=false;error('');}
 async function api(path,options={}){const key=localStorage.getItem(KEY)||'';if(!key){el('oscSettings').open=true;throw Error('Save your GitHub start key in Connection settings first.');}const r=await fetch(API+path,{...options,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+key,'X-GitHub-Api-Version':'2022-11-28',...(options.headers||{})}});if(!r.ok)throw Error(r.status===401||r.status===403?'The GitHub start key needs access to Depature-Tool with Actions read and write.':'GitHub could not process this request ('+r.status+').');return r.status===204?null:r.json();}
 async function bind(){
- const hotel=hid();if(!hotel||!db()||hotel===S.hotel)return;
- detach();S.token++;S.hotel=hotel;S.active=null;S.result=null;S.want=null;S.run=null;S.starting=false;S.error='';S.imported='';S.resultSig='';S.history=[];shell();const tok=S.token;
+ const hotel=hid();if(!profileReady()||!hotel||!db()||hotel===S.hotel)return;
+ detach();S.token++;S.hotel=hotel;S.settings=null;S.active=null;S.result=null;S.want=null;S.run=null;S.starting=false;S.error='';S.imported='';S.resultSig='';S.history=[];shell();const tok=S.token;
  try{
   const prefs=(await ref('operaScanSettings').once('value')).val();if(tok!==S.token)return;
   const url=W.hoOpera?.operaUrl?.()||'',property=W.hoOpera?.prop?.()||'';
@@ -162,6 +163,6 @@ D.addEventListener('click',action);
 function shortcuts(){for(const [parent,id] of [['#panel-opera','oscOperaShortcut'],['#panel-departures','oscDeparturesShortcut']]){const p=D.querySelector(parent);if(p&&!el(id)){const b=D.createElement('button');b.id=id;b.className='btn osc-shortcut';b.type='button';b.textContent='◉ Run Opera scan';b.onclick=()=>open();p.prepend(b);}}}
 async function open(){W.showPanel?.('opera-scan');W.closeMobMore?.();await bind();paint();}
 W.OperaScan={open,start,stop,update,useAudit,useTd,state:S,bind};
-function tick(){if(!hid()&&S.hotel){detach();S.token++;S.hotel='';if(el('operaScanRoot'))el('operaScanRoot').innerHTML='Sign in to view Opera scans.';return;}if(hid()!==S.hotel){bind();return;}shortcuts();}
+function tick(){if((!hid()||!profileReady())&&S.hotel){detach();S.token++;S.hotel='';if(el('operaScanRoot'))el('operaScanRoot').innerHTML='Sign in to view Opera scans.';return;}if(hid()!==S.hotel){bind();return;}shortcuts();}
 if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',tick);else tick();setInterval(tick,2000);
 })(window,document);
