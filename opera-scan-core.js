@@ -46,6 +46,36 @@ function importIssue(result,ctx,now=Date.now()){
  if(new Set(accepted.map(x=>x.kind)).size!==accepted.length||new Set(accepted.map(x=>x.snapshot.businessDate)).size!==1)return 'The scan spans conflicting lists or business dates. Run it again.';
  return '';
 }
+function balanceCents(value){
+ if(typeof value!=='number'&&typeof value!=='string'||typeof value==='string'&&!/^-?\d+(?:\.\d{1,2})?$/.test(value.trim()))return null;
+ const amount=Number(value),cents=Math.round(amount*100);
+ return Number.isFinite(amount)&&Number.isSafeInteger(cents)&&Math.abs(amount*100-cents)<0.000001?cents:null;
+}
+function balanceReview(result,ctx,{minimum='',scope='guests',query='',now=Date.now()}={}){
+ const empty={rows:[],totalCents:0,dueCents:0,conflicts:0,unknown:0,pmCount:0,warnings:[]},min=minimum===''?0:balanceCents(minimum);
+ if(min===null||min<0)return {...empty,issue:'Enter a minimum of zero or more, with up to two decimal places.'};
+ const issue=importIssue(result,ctx,now);if(issue)return {...empty,issue};
+ const sources=(result.screens||[]).filter(s=>['departures','inhouse'].includes(s.kind)&&s.state==='complete');
+ if(!sources.length)return {...empty,issue:'Include In house or Departures in a fresh scan to read balances.'};
+ const warnings=['departures','inhouse'].filter(k=>!sources.some(s=>s.kind===k)).map(k=>LABELS[k]+' was not completely read. These amounts cover the verified lists only.');
+ const day=sources[0].snapshot.businessDate,groups=new Map();
+ for(const s of sources)for(const r of s.snapshot.rows){const conf=String(r.conf);if(!groups.has(conf))groups.set(conf,[]);groups.get(conf).push({...r,source:s.kind,cents:balanceCents(r.balance)});}
+ // A visible folio can be partial: differing bill evidence holds a balance for
+ // review rather than replacing the list with a guessed settled amount.
+ for(const b of result.bills||[]){const conf=String(b.conf),s=b.snapshot,prior=groups.get(conf);if(!prior||b.state!=='read'||s?.prop!==result.target.property||s.businessDate!==day||s.rows?.length!==1||String(s.rows[0].conf)!==conf)continue;const cents=balanceCents(s.folio?.balance);if(cents!==null)prior.push({...prior[0],...s.rows[0],source:'bill',cents});}
+ const candidates=[];let unknown=0,pmCount=0;
+ for(const [conf,observed] of groups){
+  const valid=observed.filter(r=>r.cents!==null),amounts=[...new Set(valid.map(r=>r.cents))].sort((a,b)=>a-b);
+  if(!amounts.length){unknown++;continue;}if(amounts.at(-1)<=0)continue;
+  const r=observed.find(r=>r.source==='inhouse')||observed[0],rooms=[...new Set(observed.map(r=>r.room).filter(Boolean))],pm=rooms.some(room=>/^\d+$/.test(room)&&Number(room)>=9000);
+  if(pm)pmCount++;
+  const dates=[...new Set(observed.map(r=>r.departure).filter(Boolean))],conflict=amounts.length>1;
+  candidates.push({conf,room:r.room||'',name:r.name,arrival:r.arrival||'',departure:r.departure||'',sources:[...new Set(observed.map(r=>r.source))],amounts,cents:conflict?null:amounts[0],maxCents:amounts.at(-1),conflict,pm,dueToday:dates.length===1&&dates[0]===day,stayChanged:dates.length>1});
+ }
+ const q=String(query).trim().toLowerCase(),rows=candidates.filter(r=>r.maxCents>=min&&(scope==='pm'?r.pm:!r.pm&&(scope==='departures'?r.dueToday:scope==='inhouse'?r.sources.includes('inhouse'):true))&&(!q||[r.conf,r.room,r.name].join(' ').toLowerCase().includes(q))).sort((a,b)=>b.maxCents-a.maxCents||a.conf.localeCompare(b.conf));
+ const stable=rows.filter(r=>!r.conflict),total=stable.reduce((sum,r)=>sum+r.cents,0),due=stable.filter(r=>r.dueToday).reduce((sum,r)=>sum+r.cents,0);
+ return {issue:'',rows,minimumCents:min,totalCents:Number.isSafeInteger(total)?total:null,dueCents:Number.isSafeInteger(due)?due:null,conflicts:rows.filter(r=>r.conflict).length,unknown,pmCount,warnings,businessDate:day};
+}
 function findings(screens,board=[]){
  const snaps={};for(const s of screens||[])if(s.state==='complete'&&s.snapshot)snaps[s.kind]=s.snapshot;
  const due=new Map(),departures=new Set((snaps.departures?.rows||[]).map(r=>String(r.conf))),inhouse=new Set((snaps.inhouse?.rows||[]).map(r=>String(r.conf)));
@@ -61,5 +91,5 @@ function findings(screens,board=[]){
  if(snaps.departures)for(const b of board.filter(b=>['due','late','na','dnd'].includes(b.status)))if(b.conf&&!departures.has(String(b.conf))&&!inhouse.has(String(b.conf)))add('check',b,'Not on the complete daily Departures list. Absence alone does not confirm checkout or extension.','departures');
  return out;
 }
-return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,reportTasks,reportGroupsComplete,coverage,importIssue,findings};
+return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,findings};
 });
