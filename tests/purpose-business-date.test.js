@@ -166,7 +166,7 @@ test('reader operating date parser excludes ordinary screen dates and rejects im
 test('reader date DOM accepts labelled readonly authority and ignores editable filters or data-grid dates', () => {
   const text = fs.readFileSync(path.join(ROOT, 'tools/hotelops-opera.console.js'), 'utf8');
   const block = text.slice(text.indexOf('  function businessDate(doc, order)'), text.indexOf('  // Never in Opera\'s way:'));
-  const read = new Function('txt', 'mine', 'inData', 'businessDateFromText', block + ';return businessDate;')(e => e.text || '', e => !!e.mine, e => !!e.data, R.businessDateFromText);
+  const read = new Function('txt', 'mine', 'inData', 'businessDateFromText', 'headerEvidence', block + ';return businessDate;')(e => e.text || '', e => !!e.mine, e => !!e.data, R.businessDateFromText, () => ({}));
   const node = (tagName, text, attr = {}) => ({ tagName, text, getAttribute: key => attr[key] || '', ...attr });
   const input = node('INPUT', '', { value: '13-Nov-2026', readOnly: true });
   const label = node('LABEL', 'Business Date', { for: 'bd' });

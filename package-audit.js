@@ -143,6 +143,8 @@ function pkgLoadGuests(input) {
 // newlines, so a record is only over when the next one begins — that is,
 // at a line starting with the report's 8-digit sort date.
 function _pkgParseResDetail(text) {
+  const parse=typeof window!=='undefined'&&window.ManualUpsells?.parseReservations;
+  if(parse){const out={};for(const r of parse(text).rows){out[r.CONFIRMATION_NO]={name:r.FULL_NAME,norm:_pkgNormGuestName(r.FULL_NAME),gid:r.GUEST_NAME_ID||'',room:r.ROOM_NO||r.DISP_ROOM_NO||'',arr:r.TRUNC_BEGIN,dep:r.TRUNC_END};}return out;}
   const lines = String(text || '').split(/\r?\n/);
   const hi    = lines.findIndex(l => l.includes('CONFIRMATION_NO'));
   if (hi < 0) return {};
@@ -528,6 +530,15 @@ async function _pkgParsePdfEvents(pdf, onPage, options) {
     const dateLines = body.filter(l => l.col === 'date');
     const rowStarts = [...new Set(dateLines.map(l => l.y))].sort((a, b) => b - a);
 
+    // A continued New Reservation can have no repeated Date cell. Its top-of-page
+    // description belongs to the final printed row on the preceding page.
+    if (p > 1 && Number.isFinite(headerY)) {
+      const top = body.filter(l => !rowStarts.length || l.y > rowStarts[0] + 0.5);
+      const part = col => top.filter(l => l.col === col).sort((a,b) => b.y-a.y).map(l => l.text);
+      const desc = part('desc').join(' ').replace(/\s+/g, ' ').trim();
+      if (desc) rows.push({user:part('user').join(''),desc,ts:0,page:p,continuation:true,firstOfPage:true,lastOfPage:!rowStarts.length});
+    }
+
     for (let i = 0; i < rowStarts.length; i++) {
       const yTop    = rowStarts[i];
       const yBottom = i + 1 < rowStarts.length ? rowStarts[i + 1] : -1e9;
@@ -546,7 +557,7 @@ async function _pkgParsePdfEvents(pdf, onPage, options) {
         user: rowLines.user.map(l => l.text).join(''),
         desc: rowLines.desc.map(l => l.text).join(' ').replace(/\s+/g, ' ').trim(),
         ts:   _pkgTimestamp(dateLines.find(l => l.y === yTop)?.text || '', rowLines.time[0]?.text || ''),
-        lastOfPage: i === rowStarts.length - 1,
+        lastOfPage: i === rowStarts.length - 1, firstOfPage: i === 0, page: p,
       });
     }
   }
@@ -554,8 +565,20 @@ async function _pkgParsePdfEvents(pdf, onPage, options) {
   // Stitch rows whose description ran past the bottom of a page, then read
   // the events out of each completed row.
   const events = {}; // conf -> [{action, code, price, from, to, user, ts}]
-  let carry = null;
+  const joined = [];
+  const confirmation = text => String(text||'').match(/Confirmation\s+No\.?\s*=?\s*(\d+)/i)?.[1] || '';
   for (const row of rows) {
+    const prev = joined[joined.length-1], a=confirmation(prev?.desc), b=confirmation(row.desc);
+    const user = value => String(value||'').replace(/\s+/g,'').toUpperCase();
+    const conflict = prev && /@/.test(prev.user) && /@/.test(row.user) && user(prev.user)!==user(row.user);
+    const boundary = prev?.lastOfPage && row.page===prev.page+1 && (row.continuation||row.firstOfPage);
+    const sameRow = row.continuation || prev?.ts>0 && prev.ts===row.ts && user(prev.user) && user(prev.user)===user(row.user) && (!a||!b||a===b);
+    if (boundary && sameRow && !conflict && (!a||!b||a===b)) {
+      joined[joined.length-1] = {...prev,desc:(prev.desc+' '+row.desc).replace(/\s+/g,' ').trim(),user:/@/.test(row.user)?row.user:prev.user||row.user,page:row.page,lastOfPage:row.lastOfPage};
+    } else joined.push(row);
+  }
+  let carry = null;
+  for (const row of joined) {
     let cur = row;
     if (carry) {
       // Crystal re-renders the row's User cell in full on the continuation

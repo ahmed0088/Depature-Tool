@@ -6,7 +6,7 @@ const snapshot={kind:'departures',prop:target.property,date:day,businessDate:day
 const job={v:1,tag:'oscsynthetic123',hotel:'h1',target,at:now,scopes:C.KINDS,reports:['journal','reservations','changes','tax'],bills:true,billLimit:20};
 test('only supported, current scan requests and private HTTPS hotel links',()=>{
  assert.equal(C.jobIssue(job,now),'');
- for(const change of [{target:{...target,url:'https://evil.test/'}},{target:{...target,property:''}},{scopes:['billing']},{reports:['unknown']},{bills:'yes'},{billLimit:1000},{at:now-31*60000},{period:{from:day,to:'2026-11-01'}}])assert(C.jobIssue({...job,...change},now));
+ for(const change of [{journalCodes:['0']},{journalCodes:['000']},{journalCodes:['2090','2090']},{journalCodes:['abc']},{journalCodes:'2090'},{target:{...target,url:'https://evil.test/'}},{target:{...target,property:''}},{scopes:['billing']},{reports:['unknown']},{bills:'yes'},{billLimit:1000},{at:now-31*60000},{period:{from:day,to:'2026-11-01'}}])assert(C.jobIssue({...job,...change},now));
 });
 test('completeness includes hotel, business date, filters, identities and daily scope',()=>{
  assert.equal(C.coverage(snapshot,target),'');
@@ -39,4 +39,13 @@ test('large report files are not resent with routine progress updates',async()=>
  const report={kind:'journal',state:'collected',bytes:1000000,rows:600,base64:'A'.repeat(1000000)},r={tag:job.tag,hotel:'h1',state:'running',stage:'reports',note:'Reading report 1',updatedAt:1,screens:[],reports:[report]};
  await publish(r);await publish({...r,updatedAt:2,note:'Reading report 2'});await publish({...r,updatedAt:3,note:'Reading report 2'});assert.equal(calls.length,2,'identical progress has no repeat write');assert.equal(calls[0].kind,'full');assert.equal(calls[1].kind,'progress');assert(calls[1].bytes<1000,'progress stays compact even with a 1 MB report');
  await publish({...r,state:'done',updatedAt:4});assert.equal(calls[2].kind,'full','final verified evidence is committed together');
+});
+test('both distinct activity exports are required to complete the changes report group',()=>{
+ const tasks=C.reportTasks(['journal','changes','tax']);assert.deepEqual(tasks.map(t=>t.kind),['journal','changes-new','changes-update','tax']);
+ const logs=[{kind:'changes-new',state:'collected',activity:'new'},{kind:'changes-update',state:'collected',activity:'update'}];
+ assert.equal(C.reportGroupsComplete(['changes'],logs),1);
+ assert.equal(C.reportGroupsComplete(['changes'],logs.slice(0,1)),0);
+ assert.equal(C.reportGroupsComplete(['changes'],[{...logs[0]},{...logs[0],kind:'changes-update'}]),0,'a copied New log is not Update evidence');
+ assert.equal(C.reportGroupsComplete(['changes'],[...logs,logs[0]]),0,'duplicate variants are not complete');
+ assert.equal(C.reportGroupsComplete(['changes'],[{kind:'changes',state:'collected'}]),0,'legacy single log does not complete the pair');
 });

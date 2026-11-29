@@ -72,8 +72,10 @@ jobs:
         if: matrix.group == 'Opera authentication'
         run: |
           node tests/opera-cloud.test.js
-          node --test tests/opera-scan.test.js
+          node --test tests/opera-scan.test.js tests/opera-reservation-export.test.js
           node tests/opera-scan-reader.browser.test.js
+          node tests/opera-adf-reports.browser.test.js
+          node tests/opera-activity-reports.browser.test.js
           node tests/opera-scan.browser.test.js
           node tests/opera-scan-background.browser.test.js
           node --test tests/opera-auth-window.test.js
@@ -109,7 +111,9 @@ jobs:
           node tests/opera-checkout.browser.test.js
       - name: Manual sales and seller requests
         if: matrix.group == 'Audit rules'
-        run: node tests/manual-upsells.test.js
+        run: |
+          node tests/manual-upsells.test.js
+          node --test tests/package-pdf-pages.test.js
       - name: Seller credit decisions and phone confirmation
         if: matrix.group == 'Audit rules'
         run: |

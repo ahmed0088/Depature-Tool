@@ -69,18 +69,22 @@
   function parseReservations(text) {
     const lines = textLines(text), { hi, fields } = header(lines, ['CONFIRMATION_NO','FULL_NAME','TRUNC_BEGIN','TRUNC_END','ROOM_NO','SHORT_RESV_STATUS']);
     const blocks = [], rows = [], warnings = [];
+    // Some Oracle res_detail templates leave GROUPBY1_SORT_COL empty. Identity fields precede
+    // the free-text address and still identify each record without splitting its raw newlines.
+    const anchors=['CONFIRMATION_NO','FULL_NAME','TRUNC_BEGIN','TRUNC_END'].map(k=>fields.indexOf(k)),anchorEnd=Math.max(...anchors);
+    const startsRecord=line=>{const c=line.split('\t');return c.length>anchorEnd&&!!clean(c[anchors[1]])&&(/^\d{6,20}$/.test(clean(c[anchors[0]]))||c.length>=fields.length&&date(c[anchors[2]])&&date(c[anchors[3]]));};
     for (let i = hi + 1; i < lines.length; i++) {
       // Opera appends a summary footer after the final reservation. Do not
       // attach footer rows to the last guest record as address continuations.
       if (/^(?:RMS_REPORT|LOGO|SUM_ADULTS|SUM_CHILDREN|SUM_ROOMS)(?:\t|$)/.test(lines[i])) break;
-      if (/^\d{8}\t/.test(lines[i])) blocks.push({ line: i + 1, text: lines[i] });
+      if (/^\d{8}\t/.test(lines[i]) || startsRecord(lines[i])) blocks.push({ line: i + 1, text: lines[i] });
       else if (blocks.length) blocks[blocks.length - 1].text += '\n' + lines[i];
     }
-    if (!blocks.length) throw new Error('Reservation Detail record boundaries were not found. Use the res_detail text report.');
+    if (!blocks.length) throw new Error('Reservation Detail record boundaries were not found. Export the original res_detail text report with confirmation and stay fields.');
     const requiredEnd = Math.max(...['CONFIRMATION_NO','FULL_NAME','TRUNC_BEGIN','TRUNC_END','ROOM_NO','SHORT_RESV_STATUS'].map(k => fields.indexOf(k)));
     for (const block of blocks) {
       const cells = block.text.split('\t'), r = Object.fromEntries(fields.map((k, i) => [k, clean(cells[i])]));
-      if (!/^\d+$/.test(r.CONFIRMATION_NO)) continue;
+      if (!/^\d+$/.test(r.CONFIRMATION_NO)) throw new Error(`Reservation Detail record at line ${block.line} has an invalid confirmation. Export the original report again.`);
       if (cells.length <= requiredEnd || !date(r.TRUNC_BEGIN) || !date(r.TRUNC_END)) throw new Error(`Reservation Detail record at line ${block.line} is incomplete or has invalid dates.`);
       if (cells.length > fields.length) warnings.push(`Reservation block at line ${block.line} has extra footer/continuation fields; matching uses its validated identity fields.`);
       rows.push({ ...r, line: block.line });

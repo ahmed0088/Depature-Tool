@@ -13,10 +13,13 @@ function jobIssue(j,now=Date.now()){
  if(j.bills!==undefined&&typeof j.bills!=='boolean')return 'Choose whether to read bills.';
  if(j.billLimit!==undefined&&(!Number.isInteger(j.billLimit)||j.billLimit<1||j.billLimit>100))return 'Choose between 1 and 100 bills per scan.';
  if(j.reports!==undefined&&(!Array.isArray(j.reports)||j.reports.some(k=>!['journal','reservations','changes','tax'].includes(k))||new Set(j.reports).size!==j.reports.length))return 'Choose supported report types.';
+ if(j.journalCodes!==undefined&&(!Array.isArray(j.journalCodes)||j.journalCodes.length>50||j.journalCodes.some(c=>typeof c!=='string'||(!/^\d{1,10}$/.test(c)||Number(c)===0))||new Set(j.journalCodes).size!==j.journalCodes.length))return 'Use unique journal transaction codes, separated by commas (up to 50 codes).';
  if(j.period&&(j.period.from||j.period.to)&&(!iso(j.period.from)||!iso(j.period.to)||j.period.from>j.period.to))return 'Choose a valid report date range.';
  if(!Number.isFinite(j.at)||now-j.at>30*60000||j.at>now+60000)return 'This scan request has expired. Start a new scan.';
  return '';
 }
+function reportTasks(reports=[]){return reports.flatMap(kind=>kind==='changes'?[{kind:'changes-new',group:'changes',activity:'new'},{kind:'changes-update',group:'changes',activity:'update'}]:[{kind,group:kind}]);}
+function reportGroupsComplete(reports,files=[]){return reports.filter(group=>reportTasks([group]).every(task=>files.filter(f=>f.kind===task.kind&&f.state==='collected'&&(!task.activity||f.activity===task.activity)).length===1)).length;}
 function coverage(s,target){
  if(!s||!KINDS.includes(s.kind))return 'The expected Opera list was not readable.';
  if(!property(s.prop)||s.prop!==target.property)return 'The Opera property could not be verified against the selected hotel.';
@@ -58,5 +61,5 @@ function findings(screens,board=[]){
  if(snaps.departures)for(const b of board.filter(b=>['due','late','na','dnd'].includes(b.status)))if(b.conf&&!departures.has(String(b.conf))&&!inhouse.has(String(b.conf)))add('check',b,'Not on the complete daily Departures list. Absence alone does not confirm checkout or extension.','departures');
  return out;
 }
-return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,coverage,importIssue,findings};
+return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,reportTasks,reportGroupsComplete,coverage,importIssue,findings};
 });

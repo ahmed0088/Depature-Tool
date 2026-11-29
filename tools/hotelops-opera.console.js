@@ -1162,7 +1162,7 @@
       || (c.heads || []).some(function (h) { return /report\s+parameters|changes?\s*log|user\s*activity\s*log|^\s*reports?\s*$/i.test(h); });
   }
   var H = { pinHash: pinHash, pinVerify: pinVerify, pinStep: pinStep, guardTake: guardTake, PIN_RE: PIN_RE, LOCK_TRIES: LOCK_TRIES, LOCK_MS: LOCK_MS,
-    setTaught: setTaught, screenKey: screenKey, shapeOf: shapeOf, headText: headText, structText: structText, pathShape: pathShape, classShape: classShape, mapName: mapName, reportLeaks: reportLeaks, makeReport: makeReport, reportText: reportText, linkDiag: linkDiag,
+    headerEvidence: headerEvidence, setTaught: setTaught, screenKey: screenKey, shapeOf: shapeOf, headText: headText, structText: structText, pathShape: pathShape, classShape: classShape, mapName: mapName, reportLeaks: reportLeaks, makeReport: makeReport, reportText: reportText, linkDiag: linkDiag,
     maskCards: maskCards, secretLabel: secretLabel, scrub: scrub, payType: payType, normRoomStatus: normRoomStatus, postFieldOf: postFieldOf, traceFieldOf: traceFieldOf, usablePost: usablePost, usableTrace: usableTrace,
     postingsFrom: postingsFrom, folioFrom: folioFrom, tracesFrom: tracesFrom, tableFrom: tableFrom, pairsExtra: pairsExtra, auditState: auditState, cleanLabel: cleanLabel, safeTitle: safeTitle,
     learningNoise: learningNoise, profilePairs: profilePairs, companyProfile: companyProfile, communicationEmail: communicationEmail, contactColumns: contactColumns, isRoomBlockTable: isRoomBlockTable, isRoomStatusSummary: isRoomStatusSummary, normH: normH, fieldOf: fieldOf, mapHeaders: mapHeaders, usable: usable, parseDate: parseDate, dateOrder: dateOrder, findDate: findDate, businessDateFromText: businessDateFromText, normStatus: normStatus, money: money,
@@ -1531,8 +1531,24 @@
     return '';
   }
 
+  // Oracle's application header shows current location and business date without field labels.
+  // Only the global ADF header qualifies: never guest grids, report fields, dialogs or page content.
+  function headerEvidence(doc, order) {
+    var props = [], dates = [], walk = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT), n, count = 0;
+    while ((n = walk.nextNode()) && count++ < 40000) {
+      var value = String(n.nodeValue || '').replace(/\s+/g, ' ').trim();
+      var p = value.match(/^([A-Z0-9]{3,8})\s+[-–]\s+.{2,110}$/), d = /^(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+\d{1,2}\s+[A-Za-z]{3,9},?\s+\d{4}$/.test(value);
+      if ((!p || !/[A-Z]/.test(p[1]) || !/\d/.test(p[1])) && !d) continue;
+      var e = n.parentElement;
+      if (!e || !e.closest('[id^="pt1:oc_pg_pt"]') || e.closest('main,[role=main],[id*="mainRegion"],table,[role=grid],[role=dialog],[role=alertdialog],[data-hotelops],[hidden],[aria-hidden=true],input,select,textarea')) continue;
+      var r = e.getBoundingClientRect(); if (!r.width || !r.height || r.top < 0 || r.bottom > 180 || getComputedStyle(e).visibility === 'hidden') continue;
+      if (p && /[A-Z]/.test(p[1]) && /\d/.test(p[1]) && props.indexOf(p[1]) < 0) props.push(p[1]);
+      if (d) { var iso = parseDate(value, order); if (iso && dates.indexOf(iso) < 0) dates.push(iso); }
+    }
+    return { property: props.length === 1 ? props[0] : '', businessDate: props.length === 1 && dates.length === 1 ? dates[0] : '' };
+  }
   function businessDate(doc, order) {
-    var found = [];
+    var found = [], header = headerEvidence(doc, order); if (header.businessDate) found.push(header.businessDate);
     function editable(node) { return node && (/^(?:INPUT|SELECT|TEXTAREA)$/.test(node.tagName) && !node.readOnly && !node.disabled || node.getAttribute('contenteditable') === 'true' || node.querySelector && node.querySelector('input:not([readonly]):not([disabled]), select:not([disabled]), textarea:not([readonly]):not([disabled]), [contenteditable="true"]')); }
     function hidden(node) { return node && (node.closest && node.closest('[hidden], [aria-hidden="true"]') || node.getClientRects && !node.getClientRects().length); }
     doc.querySelectorAll('label, span, h1, h2, h3, time, [role="heading"], [class*="date" i], [id*="date" i], [name*="businessDate" i], [aria-label*="business" i], [title*="business" i], [data-label*="business" i]').forEach(function (e) {
@@ -1986,6 +2002,7 @@
   function readProp() {
     if (Date.now() - propAt < 30000) return PROP; propAt = Date.now();
     try {
+      var header = headerEvidence(document); if (header.property) { PROP = header.property; try { sessionStorage.setItem('ho_op_prop', PROP); } catch (_) {} return PROP; }
       var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null), n, k = 0;
       while ((n = w.nextNode()) && k < 40000) { k++;
         if (!/^\s*property\s*:?\s*$/i.test(n.nodeValue)) continue;
@@ -2317,7 +2334,7 @@
   iv = setInterval(tick, 15000);
   var uiIv = setInterval(function () { if (Date.now() - linked > 40000 || lastErr) render(); }, 2500);   // the linking checklist after 10 s (render returns at once when nothing changed)
   window.__hoOp = { guard: { idle: LOCK.idle, state: LOCK.state },
-    stop: stop, scan: scan, connect: connect, min: setMin, tab: function (k) { setTab(k); }, report: manualReport, v: VERSION,
+    dateValue: function (value) { var a = parseDate(value, 'dmy'), b = parseDate(value, 'mdy'); return a && a === b ? a : ''; }, header: function () { return headerEvidence(document); }, stop: stop, scan: scan, connect: connect, min: setMin, tab: function (k) { setTab(k); }, report: manualReport, v: VERSION,
     state: function () { return { pendingAction: pendingAction ? { type: pendingAction.type, room: pendingAction.row.room, conf: pendingAction.row.conf } : null, unacknowledged: confirmedQueue.length, draft: !!draftContext, kind: view.kind, date: view.date, businessDate: view.businessDate || '', title: view.title, total: view.total, countKnown: !!view.countKnown, filtered: !!view.filtered, prop: readProp(), rows: view.rows.slice(), folio: view.folio || null, traces: (view.traces || []).slice(), tables: (view.tables || []).slice(), audit: view.audit || null,
       sent: sentN, sentAt: sentAt, linked: Date.now() - linked < 45000, ack: lastAck, err: lastErr, ext: !!EXT, frame: FRAME, learn: LEARN, steps: steps.length, hint: hintNow, cost: Math.round(cost * 10) / 10,
       link: linkNow(), relay: relay, stuckSent: doneToday().slice(), stuckQ: stuckQ.length, timeline: TL.slice() }; } };
