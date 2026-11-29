@@ -39,12 +39,13 @@ const read=p=>fs.readFileSync(__dirname+'/../'+p,'utf8');
   }
   {
    const {p,errors}=await setup();
+   await p.locator('#immigAuthMethod').selectOption('push');
    await p.evaluate(()=>{document.getElementById('immigCloudOne').onclick();document.getElementById('immigCloudOne').onclick();});
    await p.waitForFunction(()=>requests.some(r=>r.method==='POST'));
    const data=await p.evaluate(()=>({requests,writes}));
    assert.equal(data.requests.filter(r=>r.method==='POST').length,1,'double start dispatches once');
    const planWrites=data.writes.filter(w=>w.path.endsWith('/operaCloudPlan')&&w.v.code);assert.equal(planWrites.length,1,'double start writes one reviewed plan');
-   const input=data.requests.find(r=>r.method==='POST').body.inputs;assert.equal(input.hotel,'h1');assert.equal(input.mode,'save');assert.equal(input.limit,'5');assert.equal(input.tag,planWrites[0].v.tag);assert(input.tag.startsWith('im'));
+   const input=data.requests.find(r=>r.method==='POST').body.inputs;assert.equal(input.hotel,'h1');assert.equal(input.auth_method,'push');assert.equal(input.mode,'save');assert.equal(input.limit,'5');assert.equal(input.tag,planWrites[0].v.tag);assert(input.tag.startsWith('im'));
    const plan=require('../immig-fixer-core').decodePlan(planWrites[0].v.code);assert.equal(plan.origin,'https://fake-hotel.oraclecloud.com');assert.deepEqual(plan.items[0].fields,[{field:'nationality',value:'OM'}]);
    await p.waitForFunction(()=>document.getElementById('immigCloudOne').disabled);
    await p.evaluate(tag=>{
@@ -61,6 +62,9 @@ const read=p=>fs.readFileSync(__dirname+'/../'+p,'utf8');
    },input.tag);
    assert.match(await p.locator('#immigCloudStartMsg').innerText(),/Entering the Opera account password/);
    assert.equal(await p.evaluate(()=>writes.find(w=>w.path.endsWith('/operaCloudCode')).v.tag),input.tag);
+   await p.evaluate(tag=>emit('hotels/h1/operaCloudWant',{state:'approval',number:'42',tag,at:Date.now(),expiresAt:Date.now()+300000}),input.tag);assert.equal(await p.locator('#immigCloudApprovalBox').isVisible(),true);assert.equal(await p.locator('#immigCloudApprovalNumber').innerText(),'42');await p.locator('#immigCloudUseCode').click();assert.equal(await p.evaluate(()=>writes.find(w=>w.path.endsWith('/operaCloudAuthChoice')).v.method),'code');
+   await p.evaluate(tag=>emit('hotels/h1/operaCloudWant',{state:'waiting',tag,at:Date.now(),expiresAt:Date.now()+300000}),input.tag);await p.locator('#immigCloudCode').fill('654 321');await p.waitForFunction(()=>writes.filter(w=>w.path.endsWith('/operaCloudCode')).length===2);assert.equal(await p.locator('#immigCloudSend').isDisabled(),true,'six digits auto-send without an extra tap');
+
    await p.evaluate(tag=>emit('hotels/h1/operaCloudResult',{state:'failed',mode:'save',tag,error:'Microsoft requires a supported sign-in method',lines:[]}),input.tag);
    assert.match(await p.locator('#immigCloudRes').innerText(),/Opera sign-in needs attention/);assert.equal(await p.locator('#immigCloudOne').isDisabled(),false);
    await p.evaluate(async()=>{document.getElementById('immigCloudCode').value='111111';HOTEL_ID='h2';await immigFixerRender();});

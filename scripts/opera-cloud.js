@@ -59,16 +59,29 @@ async function fbOpen() {
 }
 // HotelOps waits five minutes for a CURRENT code; this never extends the provider's code validity.
 const CODE_WAIT_MS=5*60*1000;
-async function codeFromHotelOps(FB,notThis,tag='',{now=Date.now,delay=ms=>new Promise(r=>setTimeout(r,ms))}={}) {
+async function codeFromHotelOps(FB,notThis,tag='',{now=Date.now,cancel=async()=>false,delay=ms=>new Promise(r=>setTimeout(r,ms))}={}) {
   const t0=now(),expiresAt=t0+CODE_WAIT_MS;
   await FB.put('operaCloudWant',{at:t0,expiresAt,state:'waiting',tag});
   while(now()<expiresAt){
+    if(await cancel()){const want=await FB.get('operaCloudWant');if(!tag||want?.tag===tag)await FB.del('operaCloudWant');throw Error('SCAN_CANCELLED');}
     const v = await FB.get('operaCloudCode');
     const age=now()-Number(v?.at||0);
     if (v && (!tag||v.tag===tag) && /^\d{6}$/.test(String(v.code || '')) && age>=0 && age < 120000 && String(v.code) !== notThis) { await FB.del('operaCloudCode');const want=await FB.get('operaCloudWant');if(!tag||want?.tag===tag)await FB.del('operaCloudWant'); return String(v.code); }
-    await delay(1000);
+    await delay(250);
   }
   const want=await FB.get('operaCloudWant');if(!tag||want?.tag===tag)await FB.del('operaCloudWant');return '';
+}
+
+function phoneApprovalFromHotelOps(FB,tag){
+ let at=0,number='';
+ return async info=>{
+  if(!info){const want=await FB.get('operaCloudWant');if(want?.tag===tag&&want.state==='approval')await FB.del('operaCloudWant');at=0;number='';return '';}
+  const next=/^\d{1,3}$/.test(String(info.number||''))?String(info.number):'';
+  if(!at||number!==next){at=Date.now();number=next;await FB.put('operaCloudWant',{state:'approval',tag,at,expiresAt:Number(info.expiresAt)||at+300000,number});}
+  const choice=await FB.get('operaCloudAuthChoice');
+  if(choice?.tag===tag&&choice.method==='code'&&Number(choice.at)>=at&&Date.now()-Number(choice.at)<300000){await FB.del('operaCloudAuthChoice');return 'code';}
+  return 'push';
+ };
 }
 
 async function main() {
@@ -77,7 +90,7 @@ async function main() {
     const F = await fbOpen(), max = parseFloat(E.CLEANUP_MAX_MIN || '');
     const pl = await F.get('operaCloudPlan');
     if (pl !== null && (!RUN_TAG||pl?.tag===RUN_TAG) && (!max || !pl || Date.now() - Number(pl.at || 0) > max * 60000)) { await F.del('operaCloudPlan'); say('cleanup: removed an unused plan'); } else say('cleanup: no stale plan');
-    for (const k of ['operaCloudCode', 'operaCloudWant']) { const v = await F.get(k); if (v !== null && (!RUN_TAG||v?.tag===RUN_TAG) && (!max || Date.now() - Number(v && v.at || 0) > max * 60000)) await F.del(k); }
+    for (const k of ['operaCloudCode', 'operaCloudWant','operaCloudAuthChoice']) { const v = await F.get(k); if (v !== null && (!RUN_TAG||v?.tag===RUN_TAG) && (!max || Date.now() - Number(v && v.at || 0) > max * 60000)) await F.del(k); }
     const r = await F.get('operaCloudResult'); if (r !== null && Date.now() - Number(r && r.at || 0) > 864e5) await F.del('operaCloudResult');
     return;
   }
@@ -111,7 +124,7 @@ async function main() {
     await reportStatus('starting','Cloud computer ready; opening the selected Opera link');
     say('mode ' + MODE + (limit ? ', first ' + limit + ' room(s)' : '') + ': opening Opera');
     await page.goto(url, { waitUntil: 'domcontentloaded' });
-    await msSignIn(page, E.OPERA_USER, E.OPERA_PASS, getCode,{progress:reportStatus});
+    await msSignIn(page, E.OPERA_USER, E.OPERA_PASS, getCode,{progress:reportStatus,authMethod:E.AUTH_METHOD==='push'?'push':'code',onApproval:phoneApprovalFromHotelOps(FB,RUN_TAG)});
     await page.waitForTimeout(4000);
     await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, 'tools/hotelops-opera-fixer.console.js'), 'utf8') });
     const counts = { total: 0 }; 
@@ -135,7 +148,7 @@ async function main() {
     }
   } catch (e) { try { if (FB) await FB.put('operaCloudResult', { at: Date.now(), state: 'failed', mode: MODE, tag:RUN_TAG,target,error: mask(e && e.message || e).slice(0, 200), lines: [] }); } catch (_) {} throw e;
   // a sign-in test never touches a plan that was sent for a check
-  } finally { try { if (FB) { for(const key of ['operaCloudCode','operaCloudWant',...(MODE==='signin'?[]:['operaCloudPlan'])]){const value=await FB.get(key);if(!RUN_TAG||value?.tag===RUN_TAG)await FB.del(key);} } } catch (_) {} await browser.close(); }
+  } finally { try { if (FB) { for(const key of ['operaCloudCode','operaCloudWant','operaCloudAuthChoice',...(MODE==='signin'?[]:['operaCloudPlan'])]){const value=await FB.get(key);if(!RUN_TAG||value?.tag===RUN_TAG)await FB.del(key);} } } catch (_) {} await browser.close(); }
 }
 if (require.main === module) main().catch(e => fail(/^(audit|save)$/i.test(String(E.MODE || 'audit')) ? 'Runner stopped (details are only in the HotelOps card, not in this public log)' : 'Runner stopped: ' + (e && e.message || e)));
-module.exports = { fbOpen, NO_PASSKEY, totp, freshTotp, CODE_WAIT_MS, b32, okUrl, codeFromHotelOps, msSignIn };
+module.exports = { fbOpen, NO_PASSKEY, totp, freshTotp, CODE_WAIT_MS, phoneApprovalFromHotelOps, b32, okUrl, codeFromHotelOps, msSignIn };

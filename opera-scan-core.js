@@ -9,6 +9,7 @@ function jobIssue(j,now=Date.now()){
  if(!j||j.v!==1||!/^osc[a-z0-9]{8,60}$/.test(j.tag||''))return 'The scan request is invalid. Start a new scan.';
  if(!A?.validateOperaUrl(j.target?.url).ok||!property(j.target?.property)||!j.hotel||!/^[\w-]{1,80}$/.test(j.hotel))return 'Choose this hotel’s Opera link and property code before scanning.';
  if(!Array.isArray(j.scopes)||!j.scopes.length||j.scopes.some(k=>!KINDS.includes(k))||new Set(j.scopes).size!==j.scopes.length)return 'Choose at least one supported daily list.';
+ if(j.authMethod!==undefined&&!['code','push'].includes(j.authMethod))return 'Choose an authenticator code or phone approval.';
  if(j.bills!==undefined&&typeof j.bills!=='boolean')return 'Choose whether to read bills.';
  if(j.billLimit!==undefined&&(!Number.isInteger(j.billLimit)||j.billLimit<1||j.billLimit>100))return 'Choose between 1 and 100 bills per scan.';
  if(j.reports!==undefined&&(!Array.isArray(j.reports)||j.reports.some(k=>!['journal','reservations','changes','tax'].includes(k))||new Set(j.reports).size!==j.reports.length))return 'Choose supported report types.';

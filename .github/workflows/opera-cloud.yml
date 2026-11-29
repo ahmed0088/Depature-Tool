@@ -23,6 +23,10 @@ on:
         description: 'HotelOps workspace for the reviewed plan and authentication code'
         required: false
         default: ''
+      auth_method:
+        description: 'Microsoft authentication: code or push approval'
+        required: false
+        default: 'code'
       limit:
         description: 'Only the first N rooms (0 = all)'
         required: false
@@ -50,6 +54,7 @@ jobs:
         run: node scripts/opera-cloud.js
         env:
           MODE: ${{ inputs.mode }}
+          AUTH_METHOD: ${{ inputs.auth_method }}
           LIMIT: ${{ inputs.limit }}
           OPERA_URL: ${{ inputs.url || secrets.OPERA_URL }}
           OPERA_USER: ${{ secrets.OPERA_USER }}

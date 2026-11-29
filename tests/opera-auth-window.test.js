@@ -28,3 +28,15 @@ test('automatic codes never reuse the previously submitted code',async()=>{
 test('a code with enough time remaining is available immediately',async()=>{
  let waited=false;assert.equal(await freshTotp(KEY,'',{now:()=>61000,delay:async()=>{waited=true;}}),totp(KEY,61000));assert.equal(waited,false);
 });
+test('cloud code pickup polls every 250ms and consumes the current code once',async()=>{
+ let time=1000000;const waits=[],store={};
+ const db={put:async(k,v)=>{store[k]=v;},get:async k=>k==='operaCloudCode'&&time>1000000?{tag:'fast',code:'123456',at:time}:store[k]||null,del:async k=>{delete store[k];}};
+ assert.equal(await codeFromHotelOps(db,'','fast',{now:()=>time,delay:async ms=>{waits.push(ms);time+=ms;}}),'123456');assert.deepEqual(waits,[250]);
+});
+test('phone approval requests and code fallback stay bound to the correct run',async()=>{
+ const {phoneApprovalFromHotelOps}=require('../scripts/opera-cloud'),store={},writes=[];
+ const db={put:async(k,v)=>{store[k]=v;writes.push(k);},get:async k=>store[k]||null,del:async k=>{delete store[k];}};
+ const approve=phoneApprovalFromHotelOps(db,'run-a');await approve({number:'42',expiresAt:Date.now()+300000});assert.equal(store.operaCloudWant.state,'approval');assert.equal(store.operaCloudWant.number,'42');await approve({number:'42'});assert.equal(writes.length,1,'stable number is not repeatedly broadcast');
+ store.operaCloudAuthChoice={tag:'other',method:'code',at:Date.now()};assert.equal(await approve({number:'42'}),'push');store.operaCloudAuthChoice={tag:'run-a',method:'code',at:Date.now()};assert.equal(await approve({number:'42'}),'code');assert.equal(store.operaCloudAuthChoice,undefined);await approve(null);assert.equal(store.operaCloudWant,undefined);
+ store.operaCloudWant={tag:'other',state:'approval',number:'77'};await approve(null);assert.equal(store.operaCloudWant.tag,'other');
+});

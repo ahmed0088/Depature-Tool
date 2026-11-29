@@ -1,7 +1,7 @@
 'use strict';
 // Opera is read only. Guest rows go only to the private hotel database, never Actions logs/artifacts.
 const fs=require('node:fs'),path=require('node:path'),Core=require('../opera-scan-core');
-const E=process.env,ROOT=path.join(__dirname,'..'),{fbOpen,NO_PASSKEY,msSignIn,freshTotp,codeFromHotelOps}=require('./opera-cloud');
+const E=process.env,ROOT=path.join(__dirname,'..'),{fbOpen,NO_PASSKEY,msSignIn,freshTotp,codeFromHotelOps,phoneApprovalFromHotelOps}=require('./opera-cloud');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function install(page){
  await page.evaluate(()=>{window.__hoOp?.stop(true);sessionStorage.removeItem('ho_op_prop');window.__hoOpExt={v:'658',post:()=>true,on:()=>{}};});
@@ -61,7 +61,7 @@ async function cleanup(FB,tag,status='cancelled'){
   const r={...(old||{}),v:1,tag,hotel:request?.hotel||E.HOTELOPS_HOTEL||'',target:old?.target||request?.target||null,at:old?.at||request?.at||Date.now(),finishedAt:Date.now(),state:status==='cancelled'?'cancelled':'failed',screens:old?.screens||[],reports:old?.reports||[],error:status==='cancelled'?'Stopped. No successful Opera changes are inferred.':'The cloud computer stopped before returning a complete result. Open its run for the startup error.'};
   await FB.put(key+'/result',r);
  }
- for(const p of ['operaCloudWant','operaCloudCode']){const v=await FB.get(p);if(v?.tag===tag)await FB.del(p);}
+ for(const p of ['operaCloudWant','operaCloudCode','operaCloudAuthChoice']){const v=await FB.get(p);if(v?.tag===tag)await FB.del(p);}
  await FB.del(key+'/request');await FB.del('operaScanCancel/'+tag);
 }
 async function main(){
@@ -83,7 +83,8 @@ async function main(){
   browser=await chromium.launch({executablePath:[E.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&fs.existsSync(p)),headless:true,args:['--no-sandbox']});
   const ctx=await browser.newContext({viewport:{width:1400,height:900}});await ctx.addInitScript(NO_PASSKEY);const page=await ctx.newPage();page.setDefaultTimeout(15000);
   await page.goto(job.target.url,{waitUntil:'domcontentloaded'});
-  await msSignIn(page,E.OPERA_USER,E.OPERA_PASS,previous=>E.OPERA_TOTP?freshTotp(E.OPERA_TOTP,previous):codeFromHotelOps(FB,previous,tag),{progress:async(stage,note)=>{if(await cancelled())throw Error('SCAN_CANCELLED');await write({stage,note});}});
+  const reportApproval=phoneApprovalFromHotelOps(FB,tag);
+  await msSignIn(page,E.OPERA_USER,E.OPERA_PASS,previous=>E.OPERA_TOTP?freshTotp(E.OPERA_TOTP,previous):codeFromHotelOps(FB,previous,tag,{cancel:cancelled}),{authMethod:job.authMethod==='push'?'push':'code',onApproval:async info=>{if(await cancelled())throw Error('SCAN_CANCELLED');return reportApproval(info);},progress:async(stage,note)=>{if(await cancelled())throw Error('SCAN_CANCELLED');await write({stage,note});}});
   const [headers,screens]=await Promise.all([FB.get('operaTeach'),FB.get('operaScreens')]);
   const teach={h:{},s:{}};for(const [key,rows] of [['h',headers],['s',screens]])for(const row of Object.values(rows||{}))if(row&&typeof row.k==='string'&&typeof row.v==='string')teach[key][row.k]=row.v;
   await page.evaluate(t=>localStorage.setItem('ho_op_teach',JSON.stringify(t)),teach);
@@ -132,7 +133,7 @@ async function main(){
   if(!stopped)process.exitCode=1;
  }finally{
   if(browser)await browser.close();
-  for(const p of ['operaCloudWant','operaCloudCode']){const v=await FB.get(p).catch(()=>null);if(v?.tag===tag)await FB.del(p);}
+  for(const p of ['operaCloudWant','operaCloudCode','operaCloudAuthChoice']){const v=await FB.get(p).catch(()=>null);if(v?.tag===tag)await FB.del(p);}
   await FB.del(key+'/request');await FB.del('operaScanCancel/'+tag);
   await FB.put('operaScanHistory/'+tag,{at:result.at,finishedAt:result.finishedAt||Date.now(),state:result.state,target:result.target||null,lists:result.screens.filter(s=>s.state==='complete').length,reports:(result.reports||[]).filter(s=>s.state==='collected').length});
   const history=await FB.get('operaScanHistory')||{};

@@ -10,7 +10,7 @@
 (function () {
   'use strict';
   const C = window.hoImmigFix; if (!C || !window.hoOperaAuto) return;
-  const S = { plan: null, ok: {}, shared: {}, uaeType: '', opera: '', scope: '5', links: {}, selectedHotel: '', linkBusy: false };
+  const S = { plan: null, ok: {}, shared: {}, uaeType: '', opera: '', scope: '5', authMethod:'code', links: {}, selectedHotel: '', linkBusy: false };
   const A = window.hoOperaAuto;
   const lsKey = () => 'hoOperaUrl_' + (typeof HOTEL_ID !== 'undefined' ? HOTEL_ID : '');   // ok: { itemId: { field: true } }
   const esc = s => (typeof escapeHtml === 'function' ? escapeHtml(s) : String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])));
@@ -38,10 +38,12 @@
     const selected=(S.plan?.items||[]).filter(it=>selectedFields(it).length).length;
     return '<section id="immigCloudBox" class="imm-run"><div class="imm-cloud-heading"><div><div class="imm-eyebrow">GITHUB CLOUD</div><h2>Run selected fixes</h2></div><span id="immigCloudState" class="imm-state">Ready</span></div><p class="imm-cloud-sub">Your computer can stay off.</p><p class="imm-run-hotel" id="immigCloudHotel"></p><div class="imm-selection" id="immigSelectionCount">'+selected+' guests · '+approvedCount()+' fields selected</div>'+
       '<div class="imm-run-actions"><label class="imm-scope" for="immigRunScope">Guests to fix<select id="immigRunScope"><option value="5"'+(S.scope==='5'?' selected':'')+'>First 5 selected guests</option><option value="all"'+(S.scope==='all'?' selected':'')+'>All selected guests</option></select></label><button class="btn gold imm-big" id="immigCloudOne">'+(S.scope==='all'?'Fix selected guests':'Fix first 5 guests')+'</button></div>'+
+      '<label class="imm-scope" for="immigAuthMethod">Microsoft authentication<select id="immigAuthMethod"><option value="code">Six-digit authenticator code</option><option value="push">Approve on my phone</option></select></label>'+
       '<p class="imm-small">Saves the ticked details to guest profiles. It never overwrites a value and never touches folios, postings or cashiering.</p>'+
       '<ol class="imm-run-steps" id="immigCloudSteps" aria-label="Automation progress"><li data-cloud-step="0">Connect</li><li data-cloud-step="1">Sign in</li><li data-cloud-step="2">Fix details</li><li data-cloud-step="3">Results</li></ol>'+
       '<div id="immigCloudStartMsg" class="imm-run-note" role="status" aria-live="polite"></div>'+
-      '<div id="immigCloudCodeBox" class="imm-code" hidden><b>Enter your authentication code</b><p class="imm-small" id="immigCloudWant"></p><p class="imm-code-time" id="immigCloudTime" role="timer" aria-live="off"></p><p class="imm-small">Your authenticator has its own code timer. If that code is about to change, wait for the next one before typing it here.</p><div class="imm-row"><input id="immigCloudCode" aria-label="Six-digit authentication code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="6-digit code"><button class="btn gold" id="immigCloudSend">Send code</button></div></div>'+
+      '<div id="immigCloudCodeBox" class="imm-code" hidden><b>Enter your authentication code</b><p class="imm-small" id="immigCloudWant"></p><p class="imm-code-time" id="immigCloudTime" role="timer" aria-live="off"></p><p class="imm-small">Your authenticator has its own code timer. If that code is about to change, wait for the next one before typing it here.</p><div class="imm-row"><input id="immigCloudCode" aria-label="Six-digit authentication code" inputmode="numeric" pattern="[0-9]{6}" maxlength="12" autocomplete="one-time-code" placeholder="6-digit code"><button class="btn gold" id="immigCloudSend">Send code</button></div></div>'+
+      '<div id="immigCloudApprovalBox" class="imm-code" hidden><b>Approve sign-in on your phone</b><p>Open Microsoft Authenticator. If it asks for a matching number, use the number shown here.</p><strong id="immigCloudApprovalNumber" style="display:block;font-size:40px;margin:12px 0"></strong><p id="immigCloudApprovalNote"></p><button type="button" class="btn" id="immigCloudUseCode">Use a six-digit code instead</button></div>'+
       '<div id="immigCloudRes" class="imm-result" aria-live="polite"></div>'+
       '<div id="immigCloudKeyRow" class="imm-setup-key" style="display:none"><b>Connect cloud automation on this device</b><p class="imm-small">Use the same start key as Neorcha. You only need to save it once.</p><div class="imm-row"><input id="immigCloudKey" type="password" aria-label="GitHub start key" autocomplete="off" placeholder="Paste your GitHub start key"><button class="btn" id="immigCloudKeySave">Save key</button></div></div>'+
       '<details class="imm-more" id="immigCloudAdv"><summary>Connection help & details</summary><div class="imm-support-actions"><button class="btn" id="immigCloudStartSignin">Check Opera sign-in only</button><button class="btn" id="immigCloudStartAudit">Preview without saving</button><a id="immigCloudRunLink" class="btn" target="_blank" rel="noopener" hidden>Open cloud run</a></div><p class="imm-small">Connection checks and previews do not save guest details.</p></details></section>';
@@ -52,12 +54,15 @@
     if(!document.getElementById('immigCloudBox')){
       dock.innerHTML=cloudPanelHtml();
       document.getElementById('immigCloudSend').onclick=sendCloudCode;
+      const auth=document.getElementById('immigAuthMethod');auth.onchange=()=>{S.authMethod=auth.value==='push'?'push':'code';try{localStorage.setItem('hoOperaAuthMethod_'+String(HOTEL_ID),S.authMethod);}catch(_){}};document.getElementById('immigCloudUseCode').onclick=useCloudCode;
+      const codeInput=document.getElementById('immigCloudCode');codeInput.oninput=()=>{codeInput.value=codeInput.value.replace(/\D/g,'').slice(0,6);if(codeInput.value.length===6&&wantedCode)sendCloudCode();};codeInput.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();sendCloudCode();}};
       document.getElementById('immigCloudOne').onclick=()=>oneButton(S.scope==='all');
       document.getElementById('immigCloudStartSignin').onclick=()=>startCloud('signin');
       document.getElementById('immigCloudStartAudit').onclick=()=>startCloud('audit',null,()=>sendCloudPlan(false));
       document.getElementById('immigCloudKeySave').onclick=saveCloudKey;
       document.getElementById('immigRunScope').onchange=e=>{S.scope=e.target.value==='all'?'all':'5';cloudControls();};
     }
+    const auth=document.getElementById('immigAuthMethod');if(auth)auth.value=S.authMethod;
     const res=document.getElementById('immigResults2'),review=!!(S.plan&&res&&res.style.display!=='none');
     document.getElementById('immigWorkArea')?.classList.toggle('has-review',review);
     if(review)document.getElementById('immigCloudSetup').open=true;
@@ -81,7 +86,7 @@
     if(typeof clearImmig==='function'&&document.getElementById('immigFileInput2')&&document.getElementById('immigInhouseXmlInput'))clearImmig();
     else{if(typeof immigAllRows2!=='undefined')immigAllRows2=[];if(typeof _immigInhouseList!=='undefined')_immigInhouseList=[];const result=document.getElementById('immigResults2');if(result)result.style.display='none';}
     S.plan=null;S.ok={};S.shared={};S.uaeType='';S.lastRows=null;S.lastList=null;S.reviewIds=null;S.fxNote='';
-    cloudResult=null;cloudWant=null;cloudTag='';cloudNote='';cloudStage=-1;wantedCode=null;codeSentChallenge='';focusedChallenge='';const code=document.getElementById('immigCloudCode');if(code)code.value='';
+    cloudResult=null;cloudWant=null;cloudTag='';cloudNote='';cloudStage=-1;wantedCode=null;codeSentChallenge='';codeSendingChallenge='';focusedChallenge='';const code=document.getElementById('immigCloudCode');if(code)code.value='';
   }
   function activateHotel(id){
     if(linkLocked()){const picker=document.getElementById('immigHotelSelect');if(picker)picker.value=S.selectedHotel;return linkMessage('Wait for the current cloud run or link save before changing hotels.',true);}
@@ -235,7 +240,7 @@
   }
   // All cloud launches share one guard; preparing a new plan must wait until no run is active.
   const GH_KEY = 'ho_gh_start_key_v1', GH_API = 'https://api.github.com/repos/ahmed0088/Depature-Tool/actions/workflows/opera-cloud.yml/dispatches';
-  let cloudNote='',cloudBad=false,cloudResult=null,cloudWant=null,codeSentChallenge='',focusedChallenge='',cloudStage=-1;
+  let cloudNote='',cloudBad=false,cloudResult=null,cloudWant=null,codeSentChallenge='',codeSendingChallenge='',focusedChallenge='',cloudStage=-1;
   function codeDeadline(want){
     const at=Number(want?.at||0),expires=Number(want?.expiresAt||0);
     return Math.min(at+300000,expires>at?expires:at+180000);
@@ -265,18 +270,20 @@
     const v=cloudResult,terminal=v&&['done','failed'].includes(v.state),age=Date.now()-Number(cloudWant?.at||0);
     wantedCode=cloudWant&&cloudWant.state==='waiting'&&age>=0&&Date.now()<codeDeadline(cloudWant)&&(!cloudTag||cloudWant.tag===cloudTag)&&!terminal?cloudWant:null;
     const challenge=wantedCode?String(wantedCode.tag||'')+'|'+wantedCode.at:'';
+    wantedApproval=cloudWant&&cloudWant.state==='approval'&&age>=0&&Date.now()<codeDeadline(cloudWant)&&(!cloudTag||cloudWant.tag===cloudTag)&&!terminal?cloudWant:null;
+    const approval=document.getElementById('immigCloudApprovalBox');if(approval){approval.hidden=!wantedApproval;if(wantedApproval){const id=String(wantedApproval.tag||'')+'|'+wantedApproval.at;document.getElementById('immigCloudApprovalNumber').textContent=/^\d{1,3}$/.test(wantedApproval.number||'')?wantedApproval.number:'—';document.getElementById('immigCloudApprovalNote').textContent=approvalChoice===id?'Switching to a six-digit code…':wantedApproval.number?'Waiting for your approval in Authenticator.':'If a matching number is required but is not visible here, choose the code option below.';document.getElementById('immigCloudUseCode').disabled=approvalChoice===id;const d=document.getElementById('immigCloudSetup');if(d)d.open=true;if(focusedChallenge!=='approval|'+id&&approval.getClientRects().length){focusedChallenge='approval|'+id;approval.scrollIntoView({block:'nearest'});}}}
     box.hidden=!wantedCode;const setup=document.getElementById('immigCloudSetup');if(wantedCode&&setup)setup.open=true;
-    const pill=document.getElementById('immigCloudState');if(pill){const label=wantedCode?'Code needed':v?.state==='failed'?'Needs attention':v?.state==='done'?'Finished':cloudStarting?'Starting':cloudRunning||v?.state==='running'?'Running':'Ready';pill.textContent=label;pill.dataset.state=label.toLowerCase().replace(/ /g,'-');}
-    const sent=!!challenge&&codeSentChallenge===challenge;
+    const pill=document.getElementById('immigCloudState');if(pill){const label=wantedApproval?'Approve on phone':wantedCode?'Code needed':v?.state==='failed'?'Needs attention':v?.state==='done'?'Finished':cloudStarting?'Starting':cloudRunning||v?.state==='running'?'Running':'Ready';pill.textContent=label;pill.dataset.state=label.toLowerCase().replace(/ /g,'-');}
+    const sent=!!challenge&&codeSentChallenge===challenge,sending=!!challenge&&codeSendingChallenge===challenge;
     const input=document.getElementById('immigCloudCode'),send=document.getElementById('immigCloudSend');
-    input.disabled=sent;send.disabled=sent;
-    document.getElementById('immigCloudWant').textContent=sent?'Code sent. Waiting for Opera to continue…':'Open your authenticator app, type the current 6 digits, then press Send code.';
+    input.disabled=sent||sending;send.disabled=sent||sending;
+    document.getElementById('immigCloudWant').textContent=sent?'Code sent. Waiting for Opera to continue…':sending?'Sending your code…':'Enter or paste the current 6 digits. Your code sends automatically.';
     updateCodeCountdown();
-    if(wantedCode&&!sent&&focusedChallenge!==challenge){focusedChallenge=challenge;input.focus({preventScroll:true});if(box.getClientRects().length)box.scrollIntoView({block:'nearest'});}
+    if(wantedCode&&!sent&&!sending&&focusedChallenge!==challenge&&input.getClientRects().length){focusedChallenge=challenge;input.focus({preventScroll:true});if(box.getClientRects().length)box.scrollIntoView({block:'nearest'});}
     let stage=cloudStage;
-    if(v?.state==='running')stage=['starting'].includes(v.stage)?0:['email','password','signin','passkey','code','code-submit','signed-in'].includes(v.stage)?1:2;
+    if(v?.state==='running')stage=['starting'].includes(v.stage)?0:['email','password','signin','passkey','code','code-submit','approval','signed-in'].includes(v.stage)?1:2;
     if(terminal)stage=v.state==='done'?3:/Microsoft|sign.in|password|passkey|authenticat|code/i.test(v.error||'')?1:Math.max(0,stage);
-    if(wantedCode)stage=1;
+    if(wantedCode||wantedApproval)stage=1;
     document.querySelectorAll('#immigCloudSteps li').forEach((el,i)=>{if(i===2)el.textContent=v?.mode==='signin'?'Check access':v?.mode==='audit'?'Preview details':'Fix details';el.classList.toggle('is-done',stage>i||(v?.state==='done'&&i===3));el.classList.toggle('is-active',stage===i&&!terminal);el.classList.toggle('is-stopped',stage===i&&v?.state==='failed');if(stage===i)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');});
     msg.textContent=v?.state==='running'?(v.note||'Working through the reviewed guest list…'):cloudNote;
     msg.classList.toggle('is-error',cloudBad&&!terminal);
@@ -296,12 +303,12 @@
     if (!v) return toast('Paste the start key first.', 'err');
     try { localStorage.setItem(GH_KEY, v); el.value = ''; const r = document.getElementById('immigCloudKeyRow'); if (r) r.style.display = 'none'; toast('Key saved on this device. Press Start again.', 'ok'); } catch (_) { toast('Could not save the key on this device.', 'err'); }
   }
-  let cloudStarting=false, cloudRunning=false, cloudTag='', wantedCode=null;
+  let cloudStarting=false, cloudRunning=false, cloudTag='', wantedCode=null,wantedApproval=null,approvalChoice='';
   let cloudHotel='';
   function cloudContext(){
     const hotel=typeof HOTEL_ID==='undefined'?'':String(HOTEL_ID||'');
     if(cloudHotel===hotel)return;
-    const changed=!!cloudHotel;cloudHotel=hotel;watchTok++;cloudStarting=false;cloudRunning=false;cloudTag='';wantedCode=null;cloudNote='';cloudBad=false;cloudResult=null;cloudWant=null;codeSentChallenge='';focusedChallenge='';cloudStage=-1;
+    const changed=!!cloudHotel;cloudHotel=hotel;try{S.authMethod=localStorage.getItem('hoOperaAuthMethod_'+hotel)==='push'?'push':'code';}catch(_){S.authMethod='code';}watchTok++;cloudStarting=false;cloudRunning=false;cloudTag='';wantedCode=null;cloudNote='';cloudBad=false;cloudResult=null;cloudWant=null;codeSentChallenge='';codeSendingChallenge='';focusedChallenge='';cloudStage=-1;
     if(resRef){resRef.off();resRef=null;}if(wantRef){wantRef.off();wantRef=null;}
     if(changed){++linkLoadToken;clearTargetReview();if(document.activeElement?.closest?.('#immigOperaSetup'))document.activeElement.blur();S.links={};S.selectedHotel='';const code=document.getElementById('immigCloudCode');if(code)code.value='';S.opera='';S.shared={};S.lastRows=null;S.lastList=null;loadOperaLink();}
   }
@@ -312,6 +319,7 @@
   }
   function cloudControls(){
     const review=!!(S.plan&&document.getElementById('immigResults2')?.style.display!=='none');
+    const auth=document.getElementById('immigAuthMethod');if(auth)auth.disabled=cloudStarting||cloudRunning;
     const busy=cloudStarting||cloudRunning,reportError=!!document.getElementById('immigError2')?.classList.contains('show');
     for(const id of ['immigCloudOne','immigCloudStartSignin','immigCloudStartAudit','immigRunScope','immigReportsClear','immigInhouseXmlInput','immigFileInput2','immigGo']){const el=document.getElementById(id);if(el)el.disabled=busy||(['immigCloudOne','immigCloudStartAudit'].includes(id)&&(!review||!approvedCount()||reportError||needsHotel()||S.linkBusy));}
     for(const id of ['immigHotelSelect','immigHotelAdd','immigHotelRemove','immigHotelName','immigOperaUrl','immigOperaSave','immigHotelCancel']){const el=document.getElementById(id);if(el)el.disabled=busy||S.linkBusy;}
@@ -343,12 +351,12 @@
       if(!active.ok)throw Error('Cannot check existing Opera runs (GitHub '+active.status+'). Check the start key’s Actions permission.');
       const running=(await active.json()).workflow_runs?.find(r=>['queued','in_progress','waiting','requested','pending'].includes(r.status));
       if(running){cloudRunning=true;cloudTag=(String(running.display_title||'').match(/\bim[a-z0-9]+\b/)||[])[0]||'';cloudMsg('An Opera run is already active. Following its progress; no second run was started.');watchRun(key,Date.parse(running.created_at)||t0,mode,cloudTag,running.id);return;}
-      cloudTag='im'+Date.now().toString(36)+Math.random().toString(36).slice(2,9);cloudResult=null;cloudWant=null;codeSentChallenge='';focusedChallenge='';
+      cloudTag='im'+Date.now().toString(36)+Math.random().toString(36).slice(2,9);cloudResult=null;cloudWant=null;codeSentChallenge='';codeSendingChallenge='';focusedChallenge='';
       if(prepare&&!(await prepare())){if(!cloudBad)cloudMsg('Load the reports and tick at least one verified fix before starting.',true);return;}
       if(hotel!==String(HOTEL_ID))return;
       if (mode !== 'signin') {const plan=(await d.ref('hotels/'+hotel+'/operaCloudPlan').once('value')).val();if(hotel!==String(HOTEL_ID))return;if(!plan)return cloudMsg('Check your selected fields, then press Fix again.',true);if(mode==='save'&&plan.mode!=='save')return cloudMsg('The plan is not approved for saving. Review the selected fixes again.',true);await d.ref('hotels/'+hotel+'/operaCloudPlan').update({tag:cloudTag});if(hotel!==String(HOTEL_ID))return;}
       cloudMsg('Starting the cloud computer…');
-      const r = await fetch(GH_API, { method: 'POST', headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + key, 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: 'main', inputs: { mode, url, tag:cloudTag, hotel, limit: mode === 'signin' ? '2' : (lim === 'all' ? '0' : lim === '5' ? '5' : '0') } }) });
+      const r = await fetch(GH_API, { method: 'POST', headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + key, 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' }, body: JSON.stringify({ ref: 'main', inputs: { mode, url, tag:cloudTag, hotel,auth_method:S.authMethod, limit: mode === 'signin' ? '2' : (lim === 'all' ? '0' : lim === '5' ? '5' : '0') } }) });
       if(keyProblem(r.status))return;
       if (!r.ok) return cloudMsg('GitHub answered ' + r.status + '.', true);
       cloudMsg('Starting the automation. If Opera needs a code, the code box will appear here.');
@@ -387,13 +395,18 @@
     try {await startCloud('save', all ? 'all' : '5',()=>sendCloudPlan(true));}catch(e){cloudMsg('Could not start ('+String(e&&e.message||e).slice(0,120)+').',true);}
   }
   // the authenticator code for the GitHub cloud run: written once to a private path, the run reads it and deletes it
+  async function useCloudCode(){
+    const w=wantedApproval;if(!w||Date.now()>=codeDeadline(w)||!db())return;const id=String(w.tag||'')+'|'+w.at;if(approvalChoice===id)return;
+    const hotel=String(HOTEL_ID);approvalChoice=id;renderCloudState();try{await db().ref('hotels/'+hotel+'/operaCloudAuthChoice').set({tag:w.tag,at:Date.now(),method:'code'});}catch(_){if(hotel===String(HOTEL_ID)){approvalChoice='';renderCloudState();toast('Could not switch the authentication method. Try again.','err');}}
+  }
   async function sendCloudCode() {
     const el = document.getElementById('immigCloudCode'), v = String(el && el.value || '').replace(/\D/g, ''), d = db();
     if (!/^\d{6}$/.test(v)) return toast('Type the 6 digits from your authenticator app.', 'err');
     if (!d) return toast('Not connected to the database.', 'err');
     if(!wantedCode||codeSentChallenge===String(wantedCode.tag||'')+'|'+wantedCode.at||Date.now()>=codeDeadline(wantedCode))return toast('Wait for the cloud run to request a fresh authentication code first.','err');
     const request=wantedCode,hotel=String(HOTEL_ID),challenge=String(request.tag||'')+'|'+request.at;
-    try { await d.ref('hotels/' + hotel + '/operaCloudCode').set({ code:v,at:Date.now(),tag:request.tag||'' });if(hotel!==String(HOTEL_ID))return;codeSentChallenge=challenge;el.value='';renderCloudState();toast('Code sent. The cloud run uses it once.', 'ok'); } catch (_) { toast('Could not send the code.', 'err'); }
+    if(codeSendingChallenge===challenge)return;codeSendingChallenge=challenge;renderCloudState();
+    try { await d.ref('hotels/' + hotel + '/operaCloudCode').set({ code:v,at:Date.now(),tag:request.tag||'' });if(hotel!==String(HOTEL_ID))return;codeSentChallenge=challenge;if(!wantedCode||String(wantedCode.tag||'')+'|'+wantedCode.at===challenge)el.value='';renderCloudState();toast('Code sent. The cloud run uses it once.', 'ok'); } catch (_) { toast('Could not send the code. Press Send to retry this current code.', 'err'); }finally{if(codeSendingChallenge===challenge)codeSendingChallenge='';if(hotel===String(HOTEL_ID))renderCloudState();}
   }
   // the plan for the GitHub cloud run: a private temporary path, read and deleted by the run when it starts. Names are needed to find the guests; they never go in a log.
   async function sendCloudPlan(forceSave,hotel=String(HOTEL_ID)) {
