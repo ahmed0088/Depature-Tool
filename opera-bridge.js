@@ -2756,7 +2756,7 @@ W.hoOpera = {
   rows: () => Object.values(LAST).reduce((a, k) => a.concat(k.rows || []), []),
   find: room => { const k = roomKey(room); for (const L of Object.values(LAST).sort((a, b) => b.at - a.at)) { const r = (L.rows || []).find(x => roomKey(x.room) === k); if (r) return Object.assign({ seenOn: L.kind, at: L.at }, r); } return null; },
   log: () => readLog().slice(), linked: linkedNow, cfg: () => Object.assign({}, CFG), setCfg, pending: () => Object.keys(PENDING), applyPending, discardPending,
-  receive, plan: planNow, render: paint,
+  receive, ready, plan: planNow, render: paint,
   /** Opera's folio for a room read today: {balance, zero, settled, windows, pays, at, src} or null */
   folio: room => { const f = folioFor(room); return f ? JSON.parse(JSON.stringify(f)) : null; },
   /** Opera's room status read today: {rs: clean|dirty|inspected|pickup|ooo|oos, text, fo, hk, disc, at} or null */

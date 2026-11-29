@@ -1,0 +1,167 @@
+// Run Opera scan: private cloud reads, existing reader and audit integrations.
+(function(W,D){
+'use strict';const C=W.OperaScanCore,A=W.hoOperaAuto;if(!C||!A)return;
+const API='https://api.github.com/repos/ahmed0088/Depature-Tool/actions/',KEY='ho_gh_start_key_v1';
+let updateTimer=null;
+const S={hotel:'',settings:null,active:null,result:null,want:null,starting:false,error:'',run:null,imported:'',query:'',filter:'operations',token:0,refs:[],sentCode:'',history:[],resultSig:''};
+const el=id=>D.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hid=()=>typeof HOTEL_ID!=='undefined'?String(HOTEL_ID||''):'';
+const db=()=>{try{return W.firebase?.database?.();}catch(_){return null;}};
+const permitted=()=>typeof currentProfile!=='undefined'&&currentProfile&&['owner','manager','supervisor'].includes(currentProfile.role);
+const name=()=>el('hotelName')?.textContent?.trim()||S.hotel;
+const stamp=t=>t?new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
+const terminal=r=>!!r&&['done','partial','failed','cancelled'].includes(r.state);
+const busy=()=>S.starting||!!S.active&&!terminal(S.result)&&Date.now()-Number(S.active.at||0)<2*3600000;
+const ref=p=>db()?.ref('hotels/'+S.hotel+'/'+p);
+const context=()=>({hotel:S.hotel,url:S.settings?.url||'',property:S.settings?.property||''});
+const error=m=>{S.error=String(m||'');paint();};
+function detach(){clearTimeout(updateTimer);for(const r of S.refs)r.off();S.refs=[];}
+function listen(path,fn){const r=ref(path);if(!r)return;r.on('value',s=>{fn(s.val());},()=>error('Cannot read this hotel’s private scan state. Check the database connection.'));S.refs.push(r);}
+function shell(){
+ const root=el('operaScanRoot');if(!root)return;
+ root.innerHTML=`<header class="osc-hero"><div class="osc-mark" aria-hidden="true">◉</div><div><p class="osc-eyebrow">OPERA CLOUD · READ & CHECK</p><h1>Run Opera scan</h1><p>Collect the evidence. See what needs attention.</p></div><span class="osc-pill" id="oscState">Ready</span></header>
+ <div class="osc-main"><section class="osc-card"><div class="osc-heading"><div><h2 id="oscHotel">${esc(name())}</h2><p>Runs on GitHub. You can close this screen and return.</p></div></div>
+ <details id="oscSettings"><summary>Hotel connection & scan settings</summary><div class="osc-form"><label>Opera Cloud link<input id="oscUrl" type="url" placeholder="https://…oraclecloud.com/…/OperaCloud" autocomplete="off"></label><label>Opera property code<input id="oscProperty" maxlength="8" placeholder="Code shown beside Property in Opera" autocomplete="off"></label>
+ <fieldset><legend>Daily lists</legend>${C.KINDS.map(k=>`<label class="osc-check"><input type="checkbox" data-osc-scope="${k}" checked>${C.LABELS[k]}</label>`).join('')}</fieldset>
+ <fieldset><legend>Collect audit reports</legend>${[['journal','Journal by Transaction Code'],['reservations','Reservation Detail'],['changes','User Activity Log'],['tax','Tourism Dirham tax journal']].map(([k,n])=>`<label class="osc-check"><input type="checkbox" data-osc-report="${k}" checked>${n}</label>`).join('')}</fieldset>
+ <div class="osc-row"><label>Report dates from<input type="date" id="oscFrom"></label><label>Through<input type="date" id="oscTo"></label></div><p class="osc-note">Leave both dates empty to use Opera’s business month to date. Dates never advance using the phone clock.</p>
+ <label class="osc-check"><input type="checkbox" id="oscBills">Read bills for current departures (optional; takes longer)</label><label>Bills per scan<input id="oscBillLimit" type="number" min="1" max="100" value="20"></label><p class="osc-note">If Opera requests a cashier PIN, the runner uses OPERA_CASHIER_PIN from GitHub Secrets. Do not paste your PIN in HotelOps or chat.</p><label class="osc-check"><input type="checkbox" id="oscSync" checked>Update linked HotelOps lists after a complete read</label><p class="osc-note">Uses your existing reader settings and Undo. Checkout and extension in Opera are never performed by a scan. Partial lists never replace the board.</p>
+ <div class="osc-row"><button class="btn" type="button" data-osc-action="save">Save connection</button><button class="btn" type="button" data-osc-go="opera">Reader settings</button></div>
+ <details><summary>GitHub start key</summary><label>Start key on this device<input id="oscKey" type="password" autocomplete="off" placeholder="Use the same key as your other cloud tools"></label><button class="btn" type="button" data-osc-action="key">Save key</button><p class="osc-note">Opera passwords stay in GitHub Secrets. Never paste one here.</p></details></div></details>
+ <div class="osc-start"><button class="btn gold osc-big" type="button" id="oscStart" data-osc-action="start">Run Opera scan</button><button class="btn" type="button" id="oscStop" data-osc-action="stop" hidden>Stop scan</button><a id="oscRunLink" class="btn" target="_blank" rel="noopener" hidden>Open cloud run ↗</a></div><p class="osc-note">Reads Opera and downloads supported reports. Financial changes still go through Review & apply.</p></section>
+ <section class="osc-card osc-progress"><ol class="osc-steps" aria-label="Scan progress">${[['starting','Connect'],['signin','Sign in'],['departures','Daily lists'],['reports','Reports'],['finished','Results']].map(([k,n])=>`<li data-osc-step="${k}"><span></span>${n}</li>`).join('')}</ol><p id="oscProgress" role="status" aria-live="polite">Choose the hotel connection once, then start a scan.</p><p id="oscError" role="alert" hidden></p>
+ <div id="oscCodeBox" class="osc-code" hidden><h3>Authentication code needed</h3><p id="oscCodeNote">Enter the current code from your authenticator.</p><div class="osc-row"><input id="oscCode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-label="Six-digit authentication code" placeholder="6-digit code"><button class="btn gold" type="button" id="oscCodeSend" data-osc-action="code">Send code</button></div></div>
+ <div id="oscImportNote" class="osc-note"></div></section>
+ <section class="osc-card" id="oscResults" hidden><div class="osc-heading"><div><h2>Scan results</h2><p id="oscResultDate"></p></div><button class="btn" type="button" id="oscUpdate" data-osc-action="update">Update linked tools</button></div><div id="oscCoverage" class="osc-coverage"></div>
+ <div id="oscReports"></div><div class="osc-heading"><h3>What needs attention</h3><span id="oscFindCount" class="osc-pill"></span></div><div class="osc-row"><label class="osc-search">Search<input id="oscSearch" type="search" placeholder="Confirmation, room or guest"></label><label>Show<select id="oscFilter"><option value="operations">Operational checks</option><option value="all">All findings</option><option value="balance">Open balances</option><option value="extension">Changed departures</option><option value="check">Bookings to check</option><option value="email">Email not visible</option><option value="nationality">Nationality not visible</option></select></label></div><div id="oscFindings" class="osc-findings"></div><details class="osc-records"><summary>View scanned reservations</summary><div id="oscRecords"></div></details></section>
+ <section class="osc-card"><details><summary><b>Connected tools & coverage</b></summary><div class="osc-links">${[['departures','Departures','Current departures, balances and verified stay changes.'],['arrivals','Arrivals','Today’s arrival list.'],['purpose','Purpose of Stay','Confirmed business date and visible guest details.'],['package-audit','Package Audit','Collected journal, reservations and changes logs use the existing audit rules.'],['dtcm','Tourism Dirham','Collect Opera TD evidence and compare it with the DTCM source.'],['td-audit','TD 30-day audit','Use the tax journal with DTCM dates to check the night cap.'],['immig','Immigration Check','Visible details help triage; external document evidence is still required.']].map(([k,n,t])=>`<button type="button" data-osc-go="${k}"><b>${n} ↗</b><small>${t}</small></button>`).join('')}</div><p class="osc-note">Uses your saved Opera reader column and screen mappings. Newly encountered report labels are saved per property for review. A missing email on a list does not prove the profile is empty. Enrollment still needs guest agreement. Monthly totals are verified from financial reports, not room balances.</p></details></section>
+ <section class="osc-card"><div class="osc-heading"><h2>Recent scans</h2><button class="btn" type="button" data-osc-action="history">Refresh history</button></div><div id="oscHistory"></div><p class="osc-note">Each completed scan prunes evidence older than 7 days and keeps at most 10 scans. Download reports you need to retain.</p></section></div>`;
+ el('oscSearch').oninput=e=>{S.query=e.target.value;paintFindings();};el('oscFilter').onchange=e=>{S.filter=e.target.value;paintFindings();};
+}
+function fillSettings(){const c=S.settings||{};el('oscUrl').value=c.url||'';el('oscProperty').value=c.property||'';el('oscFrom').value=c.period?.from||'';el('oscTo').value=c.period?.to||'';el('oscSync').checked=c.sync!==false;el('oscBills').checked=!!c.bills;el('oscBillLimit').value=c.billLimit||20;
+ D.querySelectorAll('[data-osc-scope]').forEach(e=>e.checked=(c.scopes||C.KINDS).includes(e.dataset.oscScope));D.querySelectorAll('[data-osc-report]').forEach(e=>e.checked=(c.reports||['journal','reservations','changes','tax']).includes(e.dataset.oscReport));
+ if(!c.url||!c.property)el('oscSettings').open=true;
+}
+function readSettings(){const link=A.validateOperaUrl(el('oscUrl').value);if(!link.ok)throw Error(link.reason);const property=el('oscProperty').value.trim().toUpperCase();if(!C.property(property))throw Error('Enter the property code shown in Opera (3–8 letters or numbers).');
+ const c={url:link.url,property,name:name(),scopes:[...D.querySelectorAll('[data-osc-scope]:checked')].map(e=>e.dataset.oscScope),reports:[...D.querySelectorAll('[data-osc-report]:checked')].map(e=>e.dataset.oscReport),sync:el('oscSync').checked,bills:el('oscBills').checked,billLimit:Number(el('oscBillLimit').value),period:{from:el('oscFrom').value,to:el('oscTo').value}};
+ const issue=C.jobIssue({v:1,tag:'oscsynthetic000',hotel:S.hotel,target:c,scopes:c.scopes,reports:c.reports,period:c.period,bills:c.bills,billLimit:c.billLimit,at:Date.now()});if(issue)throw Error(issue);return c;}
+async function save(){if(busy()||!permitted())throw Error('Finish the current scan before changing its connection.');const c=readSettings(),hotel=S.hotel;await ref('operaScanSettings').set(c);if(hotel!==S.hotel)return;S.settings=c;el('oscSettings').open=false;error('');}
+async function api(path,options={}){const key=localStorage.getItem(KEY)||'';if(!key){el('oscSettings').open=true;throw Error('Save your GitHub start key in Connection settings first.');}const r=await fetch(API+path,{...options,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+key,'X-GitHub-Api-Version':'2022-11-28',...(options.headers||{})}});if(!r.ok)throw Error(r.status===401||r.status===403?'The GitHub start key needs access to Depature-Tool with Actions read and write.':'GitHub could not process this request ('+r.status+').');return r.status===204?null:r.json();}
+async function bind(){
+ const hotel=hid();if(!hotel||!db()||hotel===S.hotel)return;
+ detach();S.token++;S.hotel=hotel;S.active=null;S.result=null;S.want=null;S.run=null;S.starting=false;S.error='';S.imported='';S.resultSig='';S.history=[];shell();const tok=S.token;
+ try{
+  const prefs=(await ref('operaScanSettings').once('value')).val();if(tok!==S.token)return;
+  const url=W.hoOpera?.operaUrl?.()||'',property=W.hoOpera?.prop?.()||'';
+  S.settings=prefs||{url,property,scopes:C.KINDS,reports:['journal','reservations','changes','tax'],sync:true,period:{from:'',to:''}};fillSettings();
+  listen('operaScanActive',v=>{if(tok!==S.token)return;if(v?.tag&&v.tag!==S.active?.tag){S.active=v;follow(v.tag);}else S.active=v;paint();});
+  listen('operaCloudWant',v=>{if(tok!==S.token)return;const old=S.want?.tag+'|'+S.want?.at,next=v?.tag+'|'+v?.at;if(old!==next)el('oscCode').value='';S.want=v;paint();});
+  await history();paint();
+ }catch(e){error(e.message);}
+}
+let resultRef=null;
+function follow(tag){if(resultRef){resultRef.off();S.refs=S.refs.filter(r=>r!==resultRef);}S.result=null;S.resultSig='';S.run=null;const hotel=S.hotel,tok=S.token;
+ resultRef=ref('operaScanRuns/'+tag+'/result');if(!resultRef)return;resultRef.on('value',snap=>{if(tok!==S.token||hotel!==S.hotel||S.active?.tag!==tag)return;const r=snap.val();if(r&&(r.tag!==tag||r.hotel!==hotel))return;S.result=r;paint();if(terminal(r)){history().catch(e=>error(e.message));if(S.settings?.sync&&r.target?.property===S.settings.property)update(true).catch(e=>error(e.message));}});S.refs.push(resultRef);
+ pollRun(tag,tok).catch(e=>{if(tok===S.token)error(e.message);});
+}
+async function start(){
+ if(S.starting||busy())return;if(!permitted())throw Error('Sign in with a role that can import Opera data.');if(!db())throw Error('Connect to the database before starting.');
+ const c=readSettings(),hotel=S.hotel,tok=S.token,previousTag=S.active?.tag,previousFinished=terminal(S.result);S.starting=true;S.error='';S.imported='';S.result=null;paint();let reserved=false,dispatched=false,tag='';
+ try{
+  const runs=await Promise.all(['opera-cloud.yml','opera-scan.yml'].map(w=>api('workflows/'+w+'/runs?per_page=10')));if(tok!==S.token)return;
+  if(runs.some(x=>x.workflow_runs?.some(r=>['queued','in_progress','waiting','requested','pending'].includes(r.status))))throw Error('An Opera cloud run is already active. Let it finish or stop it before starting a scan.');
+  tag='osc'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);const at=Date.now(),active={tag,at,target:{url:c.url,property:c.property,name:c.name}};
+  const activeRef=ref('operaScanActive'),held=await activeRef.transaction(old=>old&&C.active(old)&&!(old.tag===previousTag&&previousFinished)?undefined:active);if(tok!==S.token)return;
+  if(!held.committed)throw Error('Another scan has just started. Refresh its progress before starting another.');reserved=true;
+  S.settings=c;S.active=active;await ref('operaScanSettings').set(c);if(tok!==S.token)return;
+  const job={v:1,tag,hotel,at,target:active.target,scopes:c.scopes,reports:c.reports,period:c.period,bills:c.bills,billLimit:c.billLimit};
+  await ref('operaScanRuns/'+tag+'/request').set(job);if(tok!==S.token)return;
+  await api('workflows/opera-scan.yml/dispatches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref:'main',inputs:{hotel,tag}})});dispatched=true;
+  if(tok!==S.token)return;S.error='';el('oscSettings').open=false;
+ }catch(e){if(tok===S.token)error(e.message);}
+ finally{if(tok===S.token){S.starting=false;if(reserved&&!dispatched){S.result={tag,hotel,state:'failed',at:Date.now(),finishedAt:Date.now(),target:S.active.target,error:S.error||'The scan did not start.'};await ref('operaScanRuns/'+tag+'/result').set(S.result).catch(()=>{});await ref('operaScanRuns/'+tag+'/request').remove().catch(()=>{});}paint();}}
+}
+async function pollRun(tag,tok){for(let i=0;i<180&&tok===S.token&&S.active?.tag===tag;i++){
+ if(terminal(S.result))return;
+ try{const j=await api('workflows/opera-scan.yml/runs?event=workflow_dispatch&per_page=20');if(tok!==S.token)return;
+  const run=j.workflow_runs?.find(r=>String(r.display_title||'').includes(tag));if(run){S.run=run;paint();if(run.status==='completed'&&!terminal(S.result)){await new Promise(r=>setTimeout(r,1500));if(tok!==S.token||terminal(S.result))return;S.result={...(S.result||{}),tag,hotel:S.hotel,target:S.active.target,state:run.conclusion==='cancelled'?'cancelled':'failed',finishedAt:Date.now(),error:'The cloud run '+(run.conclusion||'finished')+' without a complete private result. Open the run for its startup error. No update is inferred.'};paint();return;}}
+ }catch(e){if(tok===S.token){error(e.message);return;}}
+ await new Promise(r=>setTimeout(r,10000));
+ }if(tok===S.token&&!terminal(S.result))error('Live status has paused. Open the cloud run before starting another.');}
+async function stop(){if(!busy()||!permitted())return;const tok=S.token,runId=S.run?.id;await ref('operaScanCancel/'+S.active.tag).set({at:Date.now()});if(tok!==S.token)return;if(runId&&/^\d+$/.test(String(runId)))await api('runs/'+runId+'/cancel',{method:'POST'});if(tok===S.token)error('Stop requested. Wait for the cloud run to finish.');}
+async function sendCode(){const w=S.want;if(!w||w.tag!==S.active?.tag||terminal(S.result)||Date.now()>Number(w.expiresAt||Number(w.at)+300000))throw Error('Wait for this scan to request a current code.');const code=el('oscCode').value.trim(),challenge=w.tag+'|'+w.at;if(!/^\d{6}$/.test(code))throw Error('Enter the current six-digit code.');if(S.sentCode===challenge)return;await ref('operaCloudCode').set({tag:w.tag,code,at:Date.now()});S.sentCode=challenge;el('oscCode').value='';paint();}
+async function update(automatic=false){
+ const r=S.result;if(!r||!permitted())return;const issue=C.importIssue(r,context());if(issue){if(!automatic)throw Error(issue);return;}
+ const key='ho_opera_scan_applied_'+S.hotel;if(localStorage.getItem(key)===r.tag){S.imported='Already sent to the linked tools. Reader settings determine which updates are applied or held for review.';paint();return;}
+ if(!W.hoOpera?.receive)throw Error('The Opera reader integration is not ready. Refresh the app.');
+ if(W.hoOpera.prop()&&W.hoOpera.prop()!==r.target.property)throw Error('The reader is bound to a different Opera property. Choose the matching HotelOps hotel before updating.');
+ if(typeof W.hoOpera.ready==='function'&&!W.hoOpera.ready()){S.imported='Waiting for HotelOps lists to finish loading. The complete scan will be checked again automatically.';paint();clearTimeout(updateTimer);const tok=S.token,tag=r.tag;updateTimer=setTimeout(()=>{if(tok===S.token&&S.result?.tag===tag)update(true).catch(e=>error(e.message));},2000);return;}
+ const messages=[];
+ for(const screen of r.screens.filter(x=>x.state==='complete')){
+  const last=W.hoOpera.last(screen.kind);if(last&&last.at>r.finishedAt){messages.push(C.LABELS[screen.kind]+': a newer reader result was kept');continue;}
+  const reply=W.hoOpera.receive({...screen.snapshot,url:r.target.url},r.tag+'-'+screen.kind);messages.push(C.LABELS[screen.kind]+': '+reply);
+ }
+ for(const b of r.bills||[])if(b.state==='read'&&b.snapshot?.prop===r.target.property&&b.snapshot.rows?.length===1&&String(b.snapshot.rows[0].conf)===String(b.conf)){W.hoOpera.receive({...b.snapshot,url:r.target.url},r.tag+'-bill-'+b.conf);}
+ localStorage.setItem(key,r.tag);S.imported=messages.join(' · ');paint();
+}
+async function history(){const tok=S.token;const data=(await ref('operaScanHistory').once('value')).val()||{};if(tok!==S.token)return;S.history=Object.entries(data).sort((a,b)=>Number(b[1].at)-Number(a[1].at)).slice(0,10);paintHistory();}
+function paintHistory(){if(!el('oscHistory'))return;el('oscHistory').innerHTML=S.history.length?S.history.map(([tag,r])=>`<div class="osc-history-row"><span><b>${esc(r.target?.name||r.target?.property||'Opera scan')}</b><small>${stamp(r.at)} · ${esc(r.state)} · ${r.lists||0} lists · ${r.reports||0} reports</small></span><button class="btn" type="button" data-osc-history="${esc(tag)}"${busy()?' disabled':''}>View results</button></div>`).join(''):'<p class="osc-note">Finished scans will appear here with their date and outcome.</p>';}
+function paintFindings(){
+ const all=C.findings(S.result?.screens,typeof depRooms!=='undefined'?depRooms:[]),q=S.query.toLowerCase(),filtered=all.filter(r=>(S.filter==='all'||S.filter==='operations'&&['balance','extension','check'].includes(r.type)||S.filter===r.type)&&(!q||[r.conf,r.room,r.name,r.why].join(' ').toLowerCase().includes(q)));
+ if(!el('oscFindings'))return;const groups=new Map();for(const f of filtered){const k=f.conf||f.room+'|'+f.name;if(!groups.has(k))groups.set(k,{...f,items:[]});groups.get(k).items.push(f);}
+ const rows=[...groups.values()];el('oscFindCount').textContent=rows.length+' bookings';
+ el('oscFindings').innerHTML=rows.length?rows.slice(0,100).map(r=>`<article class="osc-finding"><div><b>Room ${esc(r.room||'—')} · ${esc(r.name)}</b><small>Confirmation ${esc(r.conf||'not visible')}</small><ul>${r.items.map(f=>`<li>${esc(f.why)}</li>`).join('')}</ul></div><div class="osc-row">${r.conf?`<button class="btn" type="button" data-osc-copy="${esc(r.conf)}">Copy confirmation</button>`:''}${[...new Set(r.items.map(f=>f.go))].map(go=>`<button class="btn" type="button" data-osc-go="${go}">Review ${esc({departures:'departure',purpose:'guest details',immig:'guest checks'}[go]||'booking')} ↗</button>`).join('')}</div></article>`).join('')+(rows.length>100?'<p>Search to narrow the remaining bookings.</p>':''):'<p class="osc-note">No operational corrections identified in this view. You can select All findings for guest details that were not visible. Unread screens appear in the coverage cards.</p>';
+}
+function reportName(k){return {journal:'Journal by Transaction Code',reservations:'Reservation Detail',changes:'User Activity Log',tax:'Tourism Dirham tax journal'}[k]||k;}
+function paintResults(){const r=S.result;el('oscResults').hidden=!terminal(r);if(!terminal(r))return;
+ const sig=JSON.stringify(r);if(sig===S.resultSig)return;S.resultSig=sig;
+ el('oscResultDate').textContent=stamp(r.finishedAt||r.at)+' Dubai · Property '+(r.target?.property||'unverified');
+ el('oscCoverage').innerHTML=C.KINDS.map(k=>{const s=r.screens?.find(s=>s.kind===k);return `<article class="osc-coverage-card ${s?.state==='complete'?'is-complete':''}"><b>${C.LABELS[k]}</b><strong>${s?.state==='complete'?s.snapshot.total+' reservations':esc(s?.state||'Not scanned')}</strong><small>${esc(s?.reason||s?.snapshot?.businessDate||'Not included in this scan.')}</small></article>`;}).join('');
+ el('oscReports').innerHTML='<h3>Bill checks</h3><p class="osc-note">'+(r.bills?.length?r.bills.length+' of '+(r.billTotal||r.bills.length)+' departure bills checked (limit '+(r.billLimit||20)+'). Bills show observed evidence only; a partial folio is never used as a full monthly journal.':'Not included, or no verified departure bill was available.')+'</p>'+(r.bills||[]).map(b=>'<div class="osc-report"><div><b>Confirmation '+esc(b.conf)+'</b><small>'+esc(b.state==='read'?'Bill read · balance '+String(b.snapshot.folio.balance??'not visible'):b.reason)+'</small></div></div>').join('')+'<h3>Collected reports</h3>'+(['journal','reservations','changes','tax'].map(k=>{const f=r.reports?.find(f=>f.kind===k);return `<div class="osc-report"><div><b>${reportName(k)}</b><small>${f?.state==='collected'?esc(f.name)+' · '+Math.ceil(f.bytes/1024)+' KB':esc(f?.reason||'Not collected in this scan.')}</small>${f?.inventory?.length?'<details><summary>Report labels found</summary><small>'+f.inventory.map(esc).join(' · ')+'</small></details>':''}</div>${f?.state==='collected'?`<button class="btn" type="button" data-osc-download="${k}">Download</button>`:''}</div>`;}).join(''))+`<div class="osc-row"><button class="btn gold" type="button" data-osc-action="audit">Use collected reports in Package Audit</button></div><div class="osc-row"><button class="btn" type="button" data-osc-action="td">Use reports in TD checks</button></div><p class="osc-note">Reports use the existing parsers. Unsupported navigation or report settings are shown above and never counted as successful. Missing changes evidence still blocks seller attribution.</p>`;
+ el('oscRecords').innerHTML=(r.screens||[]).filter(s=>s.state==='complete').map(s=>`<h3>${C.LABELS[s.kind]} · ${s.snapshot.total}</h3><div class="osc-table-wrap"><table><thead><tr><th>Room</th><th>Confirmation</th><th>Guest</th><th>Arrival</th><th>Departure</th><th>Balance</th></tr></thead><tbody>${s.snapshot.rows.map(x=>`<tr><td>${esc(x.room)}</td><td>${esc(x.conf)}</td><td>${esc(x.name)}</td><td>${esc(x.arrival)}</td><td>${esc(x.departure)}</td><td>${esc(x.balance??'—')}</td></tr>`).join('')}</tbody></table></div>`).join('');paintFindings();
+}
+function paint(){if(!el('oscState'))return;
+ const r=S.result,working=busy(),state=S.starting?'Starting':({done:'Complete',partial:'Partly read',failed:'Needs attention',cancelled:'Stopped',running:'Running'}[r?.state]||'Ready');el('oscState').textContent=state;el('oscState').dataset.state=state.toLowerCase();
+ el('oscStart').disabled=working||!permitted();el('oscStart').textContent=working?'Scan running…':'Run Opera scan';el('oscStop').hidden=!working;el('oscStop').disabled=!permitted();
+ D.querySelectorAll('#oscSettings input,#oscSettings select,#oscSettings button').forEach(e=>e.disabled=!permitted()||working&&e.id!=='oscKey'&&e.dataset.oscAction!=='key');
+ el('oscProgress').textContent=r?.error||r?.note||(S.starting?'Checking the cloud connection…':working?'Waiting for GitHub to start this scan…':'Ready to scan the selected hotel.');
+ el('oscError').hidden=!S.error;el('oscError').textContent=S.error;
+ const stages=['starting','signin','departures','reports','finished'],stage=terminal(r)?4:r?.stage==='reports'?3:C.KINDS.includes(r?.stage)||r?.stage==='bills'?2:r?.stage==='starting'?0:working?1:-1;
+ D.querySelectorAll('[data-osc-step]').forEach(e=>{const n=stages.indexOf(e.dataset.oscStep);e.classList.toggle('is-current',n===stage);const incomplete=n===2&&terminal(r)&&C.KINDS.some(k=>r.scopes?.includes(k)&&!r.screens?.some(s=>s.kind===k&&s.state==='complete'))||n===3&&terminal(r)&&r.reports?.some(f=>f.state!=='collected');e.classList.toggle('is-done',n<stage&&!incomplete);e.classList.toggle('is-incomplete',!!incomplete);});
+ const want=S.want,waiting=!!want&&want.tag===S.active?.tag&&want.state==='waiting'&&working&&Date.now()<Number(want.expiresAt||Number(want.at)+300000);el('oscCodeBox').hidden=!waiting;
+ el('oscCodeSend').disabled=!waiting||S.sentCode===want?.tag+'|'+want?.at;if(waiting)el('oscCodeNote').textContent=S.sentCode===want.tag+'|'+want.at?'Code sent once. Waiting for Opera.':'Use your authenticator’s current code. If it is about to change, enter the next one.';
+ const url=S.run?.html_url;if(/^https:\/\/github\.com\/ahmed0088\/Depature-Tool\/actions\/runs\/\d+$/.test(url||'')){el('oscRunLink').href=url;el('oscRunLink').hidden=false;}else el('oscRunLink').hidden=true;
+ el('oscImportNote').textContent=S.imported;el('oscUpdate').disabled=working||!permitted()||!!C.importIssue(r,context());
+ paintResults();paintHistory();
+}
+function fileFor(kind){const f=S.result?.reports?.find(f=>f.kind===kind&&f.state==='collected');if(!f)throw Error('This report was not collected.');const bytes=Uint8Array.from(atob(f.base64),c=>c.charCodeAt(0));if(bytes.length!==f.bytes||bytes.length>4*1024*1024)throw Error('The saved report is incomplete. Run another scan.');return new File([bytes],f.name,{type:f.type});}
+async function useAudit(){const r=S.result;if(!permitted()||!terminal(r)||r.hotel!==S.hotel||r.target?.property!==S.settings.property)throw Error('Choose the matching hotel and scan results first.');
+ const audit=W.InGaugeWorkspace;if(!audit)throw Error('Package Audit is not loaded. Refresh the app.');audit.open();
+ const b=audit.state.binding;if(!b)throw Error('Connect the matching IN-Gauge hotel in Package Audit, then return to use these reports.');
+ const normal=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');if(normal(b.property)!==normal(r.target.name))throw Error('The Package Audit hotel is '+b.property+'. Match it to '+r.target.name+' before importing reports.');
+ if(audit.state.selected.size||audit.state.busy)throw Error('Apply or unselect your current reviewed changes before loading new evidence.');
+ const files=(r.reports||[]).filter(f=>f.state==='collected'&&['journal','reservations','changes'].includes(f.kind));if(!files.length)throw Error('No supported reports were collected in this scan.');
+ const hotel=S.hotel,binding=b;for(const f of files){if(hotel!==hid()||audit.state.binding!==binding)throw Error('The audit hotel changed. Import stopped.');await audit.upload(f.kind,fileFor(f.kind));}
+ const period=files.find(f=>f.kind==='journal')?.period;if(period)await audit.choosePeriod(period);
+ S.imported='Collected reports loaded into the existing Package Audit. Refresh live IN-Gauge records and check the reports before selecting changes.';paint();
+}
+async function useTd(){const r=S.result;if(!permitted()||!terminal(r)||r.hotel!==S.hotel||r.target?.property!==W.hoOpera?.prop?.())throw Error('Choose the HotelOps property matching this scan before loading TD evidence.');
+ const kinds=['journal','tax'].filter(k=>r.reports?.some(f=>f.kind===k&&f.state==='collected'));if(!kinds.length)throw Error('No Opera TD source reports were collected.');
+ if(typeof W.dtcHandleFiles!=='function')throw Error('TD reconciliation is not ready. Refresh the app.');
+ W.dtcHandleFiles(kinds.map(fileFor));if(kinds.includes('tax')&&typeof W.tdaLoadOperaFile==='function')W.tdaLoadOperaFile({files:[fileFor('tax')]});
+ S.imported='Opera evidence loaded into TD reconciliation and the tax report into the 30-day check. Add the matching DTCM export to compare both sources. Nothing has been marked fixed.';paint();W.showPanel?.('dtcm');
+}
+async function action(e){const t=e.target.closest?.('[data-osc-action],[data-osc-go],[data-osc-copy],[data-osc-download],[data-osc-history]');if(!t)return;try{
+ if(t.dataset.oscGo){W.showPanel?.(t.dataset.oscGo);W.closeMobMore?.();return;}
+ if(t.dataset.oscCopy){await navigator.clipboard.writeText(t.dataset.oscCopy);t.textContent='Copied';return;}
+ if(t.dataset.oscDownload){const f=fileFor(t.dataset.oscDownload),url=URL.createObjectURL(f),a=D.createElement('a');a.href=url;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}
+ if(t.dataset.oscHistory){if(busy())return;const v=(await ref('operaScanRuns/'+t.dataset.oscHistory+'/result').once('value')).val();if(!v)throw Error('This scan’s private evidence has expired.');S.result=v;S.resultSig='';paint();return;}
+ switch(t.dataset.oscAction){case 'save':await save();break;case 'start':await start();break;case 'stop':await stop();break;case 'code':await sendCode();break;case 'update':await update();break;case 'audit':await useAudit();break;case 'td':await useTd();break;case 'history':await history();break;case 'key':{const value=el('oscKey').value.trim();if(!value)throw Error('Paste the GitHub start key first.');localStorage.setItem(KEY,value);el('oscKey').value='';error('');if(busy()&&S.active?.tag)pollRun(S.active.tag,S.token).catch(e=>error(e.message));break;}}
+ }catch(e){error(e.message);}}
+D.addEventListener('click',action);
+function shortcuts(){for(const [parent,id] of [['#panel-opera','oscOperaShortcut'],['#panel-departures','oscDeparturesShortcut']]){const p=D.querySelector(parent);if(p&&!el(id)){const b=D.createElement('button');b.id=id;b.className='btn osc-shortcut';b.type='button';b.textContent='◉ Run Opera scan';b.onclick=()=>open();p.prepend(b);}}}
+async function open(){W.showPanel?.('opera-scan');W.closeMobMore?.();await bind();paint();}
+W.OperaScan={open,start,stop,update,useAudit,useTd,state:S,bind};
+function tick(){if(!hid()&&S.hotel){detach();S.token++;S.hotel='';if(el('operaScanRoot'))el('operaScanRoot').innerHTML='Sign in to view Opera scans.';return;}if(hid()!==S.hotel){bind();return;}shortcuts();}
+if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',tick);else tick();setInterval(tick,2000);
+})(window,document);

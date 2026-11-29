@@ -8,21 +8,21 @@
 const ROLES = {
   owner: {
     label: 'Owner', color: '#f0a43a', icon: '👑',
-    panels: ['home','departures','arrivals','xref','purpose','shifts','checklist','nationality','rent','audit','immig','tourism','td-audit','dtcm','arrivals-proc','inhouse-tally','package-audit','noshow','reports','standards','pipeline','history','settings','learn','roster','wakeups','rates','handover-book'],
+    panels: ['home','departures','arrivals','xref','purpose','shifts','checklist','nationality','rent','audit','immig','opera-scan','tourism','td-audit','dtcm','arrivals-proc','inhouse-tally','package-audit','noshow','reports','standards','pipeline','history','settings','learn','roster','wakeups','rates','handover-book'],
     canManageUsers: true, canExport: true, canImport: true, canClear: true,
     canEditChecklist: true, canEditShifts: true, canReports: true,
     canDelete: true, canViewAll: true, canForceLogout: true, canViewLogs: true,
   },
   manager: {
     label: 'Manager', color: '#8b7cf8', icon: '🏅',
-    panels: ['home','departures','arrivals','xref','purpose','shifts','checklist','nationality','rent','audit','immig','tourism','td-audit','dtcm','arrivals-proc','inhouse-tally','package-audit','noshow','standards','pipeline','history','settings','learn','roster','wakeups','rates','handover-book'],
+    panels: ['home','departures','arrivals','xref','purpose','shifts','checklist','nationality','rent','audit','immig','opera-scan','tourism','td-audit','dtcm','arrivals-proc','inhouse-tally','package-audit','noshow','standards','pipeline','history','settings','learn','roster','wakeups','rates','handover-book'],
     canManageUsers: true, canExport: true, canImport: false, canClear: true,
     canEditChecklist: true, canEditShifts: true, canReports: true,
     canDelete: true, canViewLogs: true,
   },
   supervisor: {
     label: 'Supervisor', color: '#5ab4e8', icon: '⭐',
-    panels: ['home','departures','arrivals','xref','purpose','shifts','checklist','nationality','rent','audit','immig','tourism','td-audit','dtcm','arrivals-proc','inhouse-tally','package-audit','noshow','standards','pipeline','history','settings','learn','roster','wakeups','rates','handover-book'],
+    panels: ['home','departures','arrivals','xref','purpose','shifts','checklist','nationality','rent','audit','immig','opera-scan','tourism','td-audit','dtcm','arrivals-proc','inhouse-tally','package-audit','noshow','standards','pipeline','history','settings','learn','roster','wakeups','rates','handover-book'],
     canManageUsers: false, canExport: true, canImport: false, canClear: true,
     canEditChecklist: true, canEditShifts: true, canReports: true,
     canDelete: true, canViewLogs: true,

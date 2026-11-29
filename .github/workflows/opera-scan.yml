@@ -1,0 +1,51 @@
+name: Opera scan (cloud)
+run-name: Opera scan · ${{ inputs.tag }}
+on:
+  workflow_dispatch:
+    inputs:
+      hotel:
+        description: HotelOps workspace for this private scan
+        required: true
+      tag:
+        description: Private scan reference prepared in HotelOps
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: opera-cloud
+  cancel-in-progress: false
+jobs:
+  scan:
+    if: github.repository == 'ahmed0088/Depature-Tool'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Prepare browser
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1.49.1
+          if [ -x /usr/bin/google-chrome ]; then echo "CHROME_PATH=/usr/bin/google-chrome" >> "$GITHUB_ENV"; else npx playwright-core install --with-deps chromium; fi
+      - name: Read Opera lists
+        run: node scripts/opera-scan-cloud.js
+        env:
+          RUN_TAG: ${{ inputs.tag }}
+          HOTELOPS_HOTEL: ${{ inputs.hotel }}
+          OPERA_USER: ${{ secrets.OPERA_USER }}
+          OPERA_PASS: ${{ secrets.OPERA_PASS }}
+          OPERA_TOTP: ${{ secrets.OPERA_TOTP }}
+          OPERA_CASHIER_PIN: ${{ secrets.OPERA_CASHIER_PIN }}
+          HOTELOPS_EMAIL: ${{ secrets.HOTELOPS_EMAIL }}
+          HOTELOPS_PASS: ${{ secrets.HOTELOPS_PASS }}
+      - name: Finish private scan state
+        if: always()
+        run: node scripts/opera-scan-cloud.js
+        env:
+          MODE: cleanup
+          RUN_OUTCOME: ${{ job.status }}
+          RUN_TAG: ${{ inputs.tag }}
+          HOTELOPS_HOTEL: ${{ inputs.hotel }}
+          HOTELOPS_EMAIL: ${{ secrets.HOTELOPS_EMAIL }}
+          HOTELOPS_PASS: ${{ secrets.HOTELOPS_PASS }}

@@ -34,10 +34,11 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-check-compat.js"></script>
 
 <!-- App styles -->
-<meta name="ho-version" content="v657"/>
+<meta name="ho-version" content="v658"/>
 <link rel="stylesheet" href="styles.css"/>
 <link rel="stylesheet" href="pro.css"/>
 <link rel="stylesheet" href="immig-page.css"/>
+<link rel="stylesheet" href="opera-scan.css"/>
 <link rel="stylesheet" href="themes.css"/>
 <link rel="stylesheet" href="themes-pro.css"/>
 <link rel="stylesheet" href="login.css"/>
@@ -492,6 +493,7 @@
     <div class="nav-icon">🌙</div>PM Rooms
     <span class="nav-badge" id="naTabCount">Compare</span>
   </div>
+  <div class="nav-item" onclick="OperaScan.open()" id="nav-opera-scan" data-panel="opera-scan"><div class="nav-icon">◉</div>Run Opera scan</div>
   <div class="nav-item" onclick="showPanel('immig')" id="nav-immig" data-panel="immig">
     <div class="nav-icon">🛂</div>Immigration Check
     <span class="nav-badge" id="immigTabCount">Upload</span>
@@ -1346,6 +1348,8 @@
     </div>
   </div>
 </div>
+
+<div class="panel" id="panel-opera-scan"><div id="operaScanRoot"></div></div>
 
 <!-- ════════════════ IMMIGRATION ════════════════ -->
 <div class="panel" id="panel-immig">
@@ -4461,7 +4465,7 @@ function mobMoreFilter(q) {
     if (b.id === 'mobAdminBtn' && b.dataset.hiddenByRole !== undefined) return;
     const KW = { dtcm: 'td tourism dirham recon reconcile dtcm xml', tourism: 'td tourism dirham portal date', 'td-audit': 'td 30 nights cap long stay',
       purpose: 'purpose stay email nationality origin', pipeline: 'neorcha excel adagio spreadsheet email all enroll scraper loyalty', noshow: 'no show na40 pdf',
-      immig: 'immigration passport police', 'inhouse-tally': 'vicas inhouse in-house', audit: 'pm rooms night audit excel',
+      'opera-scan': 'opera cloud scan automatic reports journal departures arrivals inhouse', immig: 'immigration passport police', 'inhouse-tally': 'vicas inhouse in-house', audit: 'pm rooms night audit excel',
       standards: 'accor standards help guide all loyalty rules', history: 'history log audit who did what activity', roster: 'roster rota schedule my shifts day off who is working staff week', settings: 'settings options preferences hide show theme text size menu', learn: 'learn guide training help tutorial new staff how to', rent: 'rented rooms beds', xref: 'extension arrivals departures',
       nationality: 'country nationality report', adagio: 'long stay collections balance cheque', trends: 'month charts history',
       'package-audit': 'upsell in-gauge package', 'arrivals-proc': 'arrivals processor package codes' };
@@ -5327,6 +5331,7 @@ async function appInit() {
       <span class="mob-item-icon">🌙</span>
       <span class="mob-more-badge" id="mob-badge-audit"></span>PM Rooms
     </button>
+    <button class="mob-more-item" data-panel="opera-scan" onclick="OperaScan.open()"><span class="mob-item-icon">◉</span>Run Opera scan</button>
     <button class="mob-more-item" data-panel="immig"          onclick="showPanel('immig');closeMobMore()">
       <span class="mob-item-icon">🛂</span>
       <span class="mob-more-badge" id="mob-badge-immig"></span>Immigration
@@ -5622,6 +5627,8 @@ async function appInit() {
 <script src="words-page.js"></script>
 <script src="opera-folder.js"></script>
 <script src="opera-bridge.js"></script>
+<script src="opera-scan-core.js"></script>
+<script src="opera-scan.js"></script>
 <script src="voice.js"></script>
 <script src="guest-autofill.js"></script>
 <script>

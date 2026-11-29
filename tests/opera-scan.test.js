@@ -1,0 +1,36 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),C=require('../opera-scan-core');
+const target={property:'AB123',name:'Synthetic Hotel',url:'https://example.oraclecloud.com/operacloud/OperaCloud'},now=Date.now(),day='2026-11-29';
+const row={room:'0102',conf:'123456789',name:'Guest, Test',arrival:'2026-11-28',departure:day,balance:10};
+const snapshot={kind:'departures',prop:target.property,date:day,businessDate:day,countKnown:true,total:1,filtered:false,rows:[row]};
+const job={v:1,tag:'oscsynthetic123',hotel:'h1',target,at:now,scopes:C.KINDS,reports:['journal','reservations','changes','tax'],bills:true,billLimit:20};
+test('only supported, current scan requests and private HTTPS hotel links',()=>{
+ assert.equal(C.jobIssue(job,now),'');
+ for(const change of [{target:{...target,url:'https://evil.test/'}},{target:{...target,property:''}},{scopes:['billing']},{reports:['unknown']},{bills:'yes'},{billLimit:1000},{at:now-31*60000},{period:{from:day,to:'2026-11-01'}}])assert(C.jobIssue({...job,...change},now));
+});
+test('completeness includes hotel, business date, filters, identities and daily scope',()=>{
+ assert.equal(C.coverage(snapshot,target),'');
+ for(const change of [{prop:'ZZ999'},{date:'2026-11-28'},{businessDate:''},{filtered:true},{countKnown:false},{total:2},{rows:[{...row,conf:''}]},{rows:[{...row,departure:'2026-11-30'}]},{total:2,rows:[row,row]},{total:601}])assert(C.coverage({...snapshot,...change},target));
+ assert.equal(C.coverage({...snapshot,total:0,rows:[]},target),'','verified zero is supported');
+});
+test('imports reject cross-hotel, stale, inconsistent or nonterminal evidence',()=>{
+ const result={tag:job.tag,hotel:'h1',state:'done',target,finishedAt:now,screens:[{kind:'departures',state:'complete',snapshot}]},ctx={hotel:'h1',url:target.url,property:target.property};
+ assert.equal(C.importIssue(result,ctx,now),'');
+ assert(C.importIssue(result,{...ctx,hotel:'h2'},now));assert(C.importIssue(result,{...ctx,property:'ZZ999'},now));assert(C.importIssue(result,{...ctx,url:'https://other.oraclecloud.com/'},now));
+ assert(C.importIssue({...result,state:'running'},ctx,now));assert(C.importIssue({...result,finishedAt:now-31*60000},ctx,now));
+ assert(C.importIssue({...result,screens:[...result.screens,...result.screens]},ctx,now));
+ assert(C.importIssue({...result,screens:[{kind:'departures',state:'complete',snapshot:{...snapshot,total:2}}]},ctx,now));
+});
+test('findings do not infer checkout from absence or empty profiles from missing list values',()=>{
+ const source=[{kind:'departures',state:'complete',snapshot},{kind:'inhouse',state:'complete',snapshot:{...snapshot,kind:'inhouse',rows:[{...row,departure:'2026-12-01'}]}}];
+ const board=[{...row,status:'due'},{conf:'987654321',name:'Another Guest',status:'due'}];
+ const out=C.findings(source,board);assert(out.some(x=>x.type==='extension'));assert(out.some(x=>x.type==='balance'));
+ assert(out.find(x=>x.type==='check').why.includes('does not confirm checkout'));assert(out.find(x=>x.type==='nationality').why.includes('does not prove'));
+ assert.equal(C.findings(source,[{...board[0],conf:'111111111'}]).filter(x=>x.type==='extension').length,0,'shared room alone is not an extension');
+});
+test('cancelled workers clear only their own challenge and preserve completed financial evidence',async()=>{
+ const {cleanup}=require('../scripts/opera-scan-cloud'),tag=job.tag,store={operaCloudWant:{tag:'im-other'},operaCloudCode:{tag:'im-other',code:'123456'},['operaScanRuns/'+tag+'/request']:job};
+ const FB={get:async k=>store[k]??null,put:async(k,v)=>{store[k]=v;},del:async k=>{delete store[k];}};
+ await cleanup(FB,tag);assert.equal(store.operaCloudCode.tag,'im-other');assert.equal(store.operaCloudWant.tag,'im-other');assert.equal(store['operaScanRuns/'+tag+'/result'].state,'cancelled');assert.equal(store['operaScanRuns/'+tag+'/request'],undefined);
+ store['operaScanRuns/'+tag+'/result']={state:'done',reports:[{name:'evidence.txt'}]};await cleanup(FB,tag);assert.equal(store['operaScanRuns/'+tag+'/result'].state,'done');assert.equal(store['operaScanRuns/'+tag+'/result'].reports[0].name,'evidence.txt');
+});

@@ -1,0 +1,31 @@
+# Run Opera scan
+
+This is an optional, read-only Opera cloud workflow. Existing report uploads, the Opera extension reader, Package Audit and TD tools remain available.
+
+Open **Run Opera scan**, save the current hotel's Opera link and its displayed property code, then start. Default collection is Departures, In house, Arrivals, Journal by Transaction Code, Reservation Detail, User Activity Log and the TD tax journal. Blank report dates use Opera's labelled business month to date. Optional departure bill reads have a visible per-run limit.
+
+The worker uses the existing `OPERA_USER`, `OPERA_PASS`, `HOTELOPS_EMAIL` and `HOTELOPS_PASS` GitHub Secrets. `OPERA_TOTP` is optional; otherwise the matching scan's current authentication challenge appears in HotelOps. Optional `OPERA_CASHIER_PIN` is used only at a labelled cashier login gate, once per run. Do not put passwords or cashier PINs in app settings, report files or chat.
+
+## What is verified
+
+- Property code is read afresh from the visible Opera page, rather than accepted from a previous session's cached property.
+- Daily lists must have a verified business date, a consistent result count, unique confirmations, the correct daily dates and all results loaded. Filtered or partially loaded lists do not replace a board. The current integration supports up to 600 reservations per daily list.
+- Report navigation supports exact report names, labelled date controls, an explicit supported export format and native downloads. Unknown populated report parameters, ambiguous controls or unsupported layouts stop that report's collection. Journal and Reservation Detail downloads pass their existing parsers; journal posting dates must fit the requested period. PDF files must actually be PDFs. Tax files must carry the expected tax-report schema.
+- Report files are limited to 4 MB each. Rows, downloaded files and sign-in errors are kept in the authenticated hotel database, never in public Actions logs or artifacts. GitHub receives only a workspace identifier and opaque scan tag.
+- Bill reads require the same confirmation and property before and after navigation. A bill's observed folio is not proof of full monthly journal coverage. A refused cashier sign-in stops bill checks without another PIN attempt.
+
+## Connected tools
+
+Complete daily reads use `hoOpera.receive` and the current reader settings, including review mode and Undo. Results wait until the linked lists finish loading; older scan evidence cannot override a newer reader result. The same received business date feeds Purpose of Stay. A guest absent from Departures is held for checking, not assumed to have checked out. Missing email or nationality in a list is not proof that the underlying profile is empty.
+
+**Use collected reports in Package Audit** checks the selected hotel name, refuses to clear existing reviewed selections and uses the existing upload entry points. It does not approve, deny or edit financial records. Read the current IN-Gauge snapshot and run the existing audit before choosing corrections.
+
+**Use reports in TD checks** supplies the journal and tax report to the current TD tools. Matching DTCM portal evidence is still required for the reconciliation and the 30-day cap audit. No issue is marked fixed by the scan.
+
+The cloud reader loads existing hotel-specific column and screen mappings. Scan coverage and encountered report labels are recorded under `operaScanKnowledge/<property>`. This is navigation evidence, not a claim that every Opera feature has been learned. New or unsupported layouts require a verified adapter rather than guessed actions.
+
+## Runs and limits
+
+Runs share the Opera cloud concurrency group with Immigration Check to avoid simultaneous sign-in jobs. An atomic per-hotel scan reservation prevents duplicate starts. A reopened app follows the private active tag. Stop requests cooperative cancellation and cancels the GitHub run when its ID is known; an always-run cleanup step clears only that run's authentication challenge and request. A completed scan prunes evidence older than seven days and keeps at most ten recent scans.
+
+Local verification uses synthetic Opera screens, actual reader extraction, native synthetic report downloads, mocked GitHub/Firebase, both phone and desktop layouts, cancellation and original reader/audit regressions. No real Opera account or financial records are changed by those tests. Live sign-in and navigation for the hotel's current Opera layout still need verification. The previously attempted live Opera sign-in was refused; deploying this scan does not resolve an account sign-in problem.
