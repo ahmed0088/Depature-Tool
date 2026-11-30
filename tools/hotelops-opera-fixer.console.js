@@ -66,10 +66,22 @@
     if (!A.length || A.length !== B.length) return false;
     return [...A].sort().join('|')===[...B].sort().join('|');
   }
+  // Oracle repeats Nationality in Profile Summary. Gender identifies the separate
+  // Identification component; its dynamic component prefix scopes reads and actions.
+  function identificationPrefix(){
+    const labels=[...document.querySelectorAll('label[for]')].filter(e=>vis(e)&&fold(own(e))==='gender'),prefixes=[...new Set(labels.map(e=>e.htmlFor.match(/^(.*:oc_pnl_cmp:[^:]+)(?=:)/)?.[1]).filter(Boolean))];return prefixes.length===1?prefixes[0]:'';
+  }
+  function actionButtons(name){
+    const all=[...document.querySelectorAll('button,a,[role=button],oj-button')].filter(e=>vis(e)&&!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&!/p_AFDisabled/.test(e.className||'')&&fold(e.getAttribute('aria-label')||own(e))===fold(name)),prefix=identificationPrefix();
+    if(!prefix)return all;const scoped=all.filter(e=>String(e.id||'').startsWith(prefix+':'));if(scoped.length||fold(name)!=='save')return scoped;
+    const cancel=[...document.querySelectorAll('a,button,[role=button]')].filter(e=>vis(e)&&String(e.id||'').startsWith(prefix+':')&&fold(e.getAttribute('aria-label')||own(e))==='cancel'&&e.getAttribute('aria-disabled')!=='true'),editable=[...document.querySelectorAll('input,select,textarea')].some(e=>vis(e)&&String(e.id||'').startsWith(prefix+':')&&!e.readOnly&&!e.disabled);
+    return cancel.length===1&&editable?all:[];
+  }
   /** Read the native field or the value cell belonging to its exact visible label. */
   function fieldFor(label, scope) {
     const lab=fold(label),root=scope||document.body;
-    const labels=[...root.querySelectorAll('label,span,div,th,td,oj-label,td span')].filter(n=>vis(n)&&n.children.length===0&&fold(own(n))===lab).sort((a,b)=>(b.tagName==='LABEL'&&!!b.htmlFor)-(a.tagName==='LABEL'&&!!a.htmlFor));
+    let labels=[...root.querySelectorAll('label,span,div,th,td,oj-label,td span')].filter(n=>vis(n)&&n.children.length===0&&fold(own(n))===lab).sort((a,b)=>(b.tagName==='LABEL'&&!!b.htmlFor)-(a.tagName==='LABEL'&&!!a.htmlFor));
+    const prefix=identificationPrefix();if(prefix){const scoped=labels.filter(e=>String(e.htmlFor||e.id||'').startsWith(prefix+':'));if(scoped.length)labels=scoped;}
     const reads=[];
     const INPUT='input:not([type=hidden]):not([type=checkbox]):not([type=password]):not([type=submit]),select,textarea';
     const native=node=>{if(!node)return null;if(node.matches(INPUT))return vis(node)?node:null;const choices=[...node.querySelectorAll(INPUT)].filter(vis);return choices.length===1?choices[0]:null;};
@@ -84,22 +96,26 @@
   }
   const FIELD_LABELS={gender:['Gender'],nationality:['Nationality'],idType:['ID Type','Document Type'],idNumber:['ID Number','Document Number']};
   function documentField(field){
-    const headers=field==='idType'?FIELD_LABELS.idType:FIELD_LABELS.idNumber,found=[];
+    const headers=field==='idType'?FIELD_LABELS.idType:FIELD_LABELS.idNumber,found=[],prefix=identificationPrefix();
     for(const table of document.querySelectorAll('table')){
-      if(!vis(table))continue;const rows=[...table.querySelectorAll('tr')].filter(r=>vis(r)&&r.closest('table')===table),head=rows.find(r=>[...r.cells].some(c=>/^id type|^document type/i.test(own(c)))&&[...r.cells].some(c=>/^id number|^document number/i.test(own(c))));if(!head)continue;
+      if(!vis(table)||prefix&&!String(table.id||'').startsWith(prefix+':'))continue;
+      const ownRows=[...table.querySelectorAll('tr')].filter(r=>vis(r)&&r.closest('table')===table),head=ownRows.find(r=>[...r.cells].some(c=>/^id type|^document type/i.test(own(c)))&&[...r.cells].some(c=>/^id number|^document number/i.test(own(c))));if(!head)continue;
       const cells=[...head.cells],index=cells.findIndex(c=>headers.some(h=>fold(own(c))===fold(h)));if(index<0)continue;
-      const data=rows.filter(r=>r!==head&&r.cells.length>=cells.length&&!r.querySelector('th')&&!/^(no data|no records|no results)/i.test(own(r)));
-      if(!data.length){found.push({el:null,value:'',editable:false,label:cells[index],emptyDocumentTable:true});continue;}
-      const primary=data.filter(r=>/\bprimary\b/i.test(own(r))||r.querySelector('input[type=checkbox]:checked')),chosen=primary.length===1?primary[0]:data.length===1?data[0]:null;
+      const split=/::ch::t$/.test(table.id||''),gridId=split?table.id.replace(/::ch::t$/,''):'',body=split?document.getElementById(gridId+'::db'):table;
+      if(!body){found.push({el:null,value:'[document list not ready]',editable:false,label:cells[index],documentAmbiguous:true});continue;}
+      const data=[...body.querySelectorAll('tr')].filter(r=>vis(r)&&!r.querySelector('tr')&&r!==head&&r.cells.length>=cells.length&&!r.querySelector('th')&&!/^(no data|no records|no results)/i.test(own(r))&&(own(r)||r.querySelector('input,select,textarea')||r.hasAttribute('_afrrk')));
+      if(!data.length){const confirmed=!split||/no (?:data|records|results|documents)/i.test(own(body));found.push({el:null,value:confirmed?'':'[document list not ready]',editable:false,label:cells[index],emptyDocumentTable:confirmed,documentAmbiguous:!confirmed});continue;}
+      const valueCell=(row,i)=>[...row.cells].find(c=>cells[i].id&&(c.getAttribute('headers')||'').split(/\s+/).includes(cells[i].id))||row.cells[i],primaryIndex=cells.findIndex(c=>fold(own(c))==='primary');
+      const primary=data.filter(r=>{if(/\bprimary\b/i.test(own(r)))return true;if(primaryIndex<0)return false;const cell=valueCell(r,primaryIndex);return !!cell?.querySelector('input[type=checkbox]:checked,[aria-checked=true],[_adfsbv=true],[alt=Primary],[title=Primary],.p_AFSelected');}),chosen=primary.length===1?primary[0]:data.length===1?data[0]:null;
       if(!chosen){found.push({el:null,value:'[multiple documents: primary not verified]',editable:false,label:cells[index],documentAmbiguous:true});continue;}
-      const cell=chosen.cells[index],inputs=[...cell.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(vis),box=inputs.length===1?inputs[0]:null;
-      found.push({el:box,value:box?box.value:own(cell),editable:!!box&&!box.readOnly&&!box.disabled,label:cells[index],documentRow:chosen});
+      const cell=valueCell(chosen,index),inputs=[...cell.querySelectorAll('input:not([type=hidden]):not([type=checkbox]),select,textarea')].filter(vis),box=inputs.length===1?inputs[0]:null;
+      found.push({el:box,value:box?box.value:own(cell),editable:!!box&&!box.readOnly&&!box.disabled,label:cells[index],documentRow:chosen,documentPrimary:primary.includes(chosen)});
     }
     return found.length===1?found[0]:null;
   }
   function readField(f){
-    if(f==='idType'||f==='idNumber'){const doc=documentField(f);if(doc)return doc;}
-    for(const lb of FIELD_LABELS[f]){const r=fieldFor(lb);if(r)return r;}return null;
+    let display=null;for(const lb of FIELD_LABELS[f]){const r=fieldFor(lb);if(r?.el&&(!['idType','idNumber'].includes(f)||!r.label?.closest('th,[role=columnheader]')))return r;if(r&&(!display||r.label?.tagName==='LABEL'))display=r;}
+    if(f==='idType'||f==='idNumber'){const doc=documentField(f);if(doc)return doc;return display?.label?.tagName==='LABEL'?display:null;}return display;
   }
   function sameValue(field,shown,wanted){
     const a=fold(shown),b=fold(wanted);if(a===b)return true;
@@ -129,9 +145,7 @@
     logIt(item, 'idNumber', '', 'opened Show Masked Information (numbers on screen are not logged)');
     return true;
   }
-  function findEditButtons() {
-    return [...document.querySelectorAll('button,a,[role=button],oj-button')].filter(b => vis(b) && /^edit$/i.test((b.getAttribute('aria-label') || own(b)).trim()));
-  }
+  function findEditButtons(){return actionButtons('Edit');}
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const setNative = (el, v) => {
     const realm = el.ownerDocument.defaultView, ctor = { INPUT: realm.HTMLInputElement, SELECT: realm.HTMLSelectElement, TEXTAREA: realm.HTMLTextAreaElement }[el.tagName];
@@ -140,6 +154,7 @@
     if (d && d.set) d.set.call(el, v); else el.value = v;
   };
   async function type(el, text, field) {
+    if(typeof window.__hoProfileInput==='function'&&field&&el.id)return !!(await window.__hoProfileInput({field,id:el.id,value:text}));
     el.focus(); setNative(el, ''); el.dispatchEvent(new Event('input', { bubbles: true }));
     if (el.tagName === 'SELECT') {
       const matches=[...el.options].filter(o=>sameValue(field,o.value,text)||sameValue(field,o.textContent,text)),o=matches.length===1?matches[0]:null;
@@ -202,11 +217,17 @@
     if (cb && cb.type === 'checkbox' && !cb.checked) { cb.click(); logIt(item, 'primary', '', 'ticked Primary'); }
   }
   async function fill(item) {
-    const res = { done: 0, changed: [], bad: [], note: '' };
+    const res = { done: 0, changed: [], bad: [], note: '', verifyPrimary:false };
     if (st.busy) { res.bad.push('busy'); return res; } st.busy = true;
     try {
       let c = check(item);
       if (!c.ok) { say(c.why, true); item.fields.forEach(f => logIt(item, f.field, f.value, 'refused: wrong or no profile')); res.bad.push('wrong or no profile'); return res; }
+      const beforeType=readField('idType'),beforeNumber=readField('idNumber'),noDocumentBefore=(!beforeType&&!beforeNumber)||(beforeType?.emptyDocumentTable&&beforeNumber?.emptyDocumentTable);
+      let firstBlankDocument=false;
+      if(!st.dry&&identificationPrefix()&&c.rows.some(r=>!r.found||r.empty&&!r.editable)){
+        const edits=actionButtons('Edit');if(edits.length!==1){res.bad.push('the Identification Edit action is unavailable or ambiguous');return res;}
+        safeClick(edits[0]);const ready=await waitFor(()=>!busy()&&actionButtons('Cancel').length===1&&[...document.querySelectorAll('input,select,textarea')].some(e=>vis(e)&&String(e.id||'').startsWith(identificationPrefix()+':')&&!e.readOnly&&!e.disabled),15000);if(!ready){res.bad.push('Identification edit mode did not open');return res;}logIt(item,'edit','','Identification edit mode opened');const type=readField('idType'),number=readField('idNumber');firstBlankDocument=!!noDocumentBefore&&!!type?.editable&&!!number?.editable&&isEmpty(type.value)&&isEmpty(number.value);c=check(item);if(!c.ok){res.bad.push('the guest identity changed while opening Identification');return res;}
+      }
       // a masked ID number cannot be told from a filled one: with the user's OK, open Show Masked Information once and look again
       const idRow = c.rows.find(r => r.f.field === 'idNumber' && r.found && isMaskedVal(r.current));
       if (idRow) {
@@ -226,7 +247,7 @@
         const btns = findEditButtons();
         if (!btns.length) { say('The fields are read-only and no Edit button was found. Open Edit yourself, then press Fill again.', true); res.bad.push('no Edit button'); return res; }
         // the Edit of the panel that holds the first needed field (nearest ancestor that contains one)
-        const first = readField(todo[0].f.field); let scopeBtn = null;
+        const first = readField('gender')||readField(todo[0].f.field); let scopeBtn = null;
         for (let p = first && first.label ? first.label.parentElement : null; p && !scopeBtn; p = p.parentElement) { const inside = btns.filter(b => p.contains(b)); if (inside.length===1) scopeBtn = inside[0];else if(inside.length>1)break; }
         if (!scopeBtn&&btns.length===1) scopeBtn=btns[0];if(!scopeBtn){res.bad.push('the Edit action for the approved fields is ambiguous');return res;}
         safeClick(scopeBtn); const tE = Date.now(); await waitFor(() => !busy() && (todo.some(r => { const x = readField(r.f.field); return x && x.editable; }) || [...document.querySelectorAll('button,a,[role=button],oj-button')].some(b => vis(b) && /^save$/i.test((b.getAttribute('aria-label') || own(b)).trim()))), 12000); logIt(item, 'edit', '', 'edit mode ready after ' + (Date.now() - tE) + ' ms');
@@ -246,6 +267,11 @@
       if (pendingId.length) {
         const n0 = res.done; await addIdDocument(item, pendingId.find(r => r.f.field === 'idType'), pendingId.find(r => r.f.field === 'idNumber'), res);
         for (let i = n0; i < res.done; i++) done.push('ID');
+      }
+      if(firstBlankDocument&&res.changed.some(f=>f.field==='idType')&&!res.changed.some(f=>f.field==='idNumber')){res.bad.push('the new ID number was not accepted; incomplete document held');res.blockSave=true;}
+      if(firstBlankDocument&&res.changed.some(f=>f.field==='idType')&&res.changed.some(f=>f.field==='idNumber')){
+        const prefix=identificationPrefix(),checks=[...document.querySelectorAll('input[type=checkbox]')].filter(e=>vis(e)&&!e.disabled&&String(e.id||'').startsWith(prefix+':')&&[...e.labels||[]].some(l=>fold(own(l))==='primary'));
+        if(checks.length!==1){res.bad.push('the first document Primary control could not be verified');res.blockSave=true;}else{if(!checks[0].checked)checks[0].click();res.verifyPrimary=checks[0].checked;if(!res.verifyPrimary){res.bad.push('the first document did not retain Primary');res.blockSave=true;}else logIt(item,'primary','','set the first approved document as Primary');}
       }
       say(done.length ? 'Filled ' + done.join(', ') + '.' + (res.bad.length ? ' Problem: ' + res.bad.join(', ') + '.' : '') + ' Check them, then press Save in Opera yourself.' : 'Could not fill (' + (res.bad.join(', ') || 'nothing') + '). Use the values shown in the list and type them yourself.', !done.length);
     } catch (e) { say(String(e.message || e), true); res.bad.push(String(e.message || e).slice(0, 60)); }
@@ -434,10 +460,10 @@
   }
   // Save the profile after filling (only called outside dry run): press Save, wait, read any dialog, re-read the fields
   async function saveProfile(item) {
-    if(!nameOnScreen(item.name))return {ok:false,why:'The profile identity changed before Save; no Save was sent.'};
-    const btn = [...document.querySelectorAll('button,a,[role=button],oj-button')].find(b => vis(b) && /^save$/i.test((b.getAttribute('aria-label') || own(b)).trim()));
-    if (!btn) return { ok: false, why: 'no Save button found' };
-    logIt(item, 'save', '', 'pressing Save ' + dsc(btn)); btn.click();   // the one deliberate Save, profile fields only
+    if(!nameOnScreen(item.name))return {ok:false,sent:false,why:'The profile identity changed before Save; no Save was sent.'};
+    const buttons=actionButtons('Save'),btn=buttons.length===1?buttons[0]:null;
+    if (!btn) return { ok: false, sent:false, why: 'no Identification Save action found; Save was not sent' };
+    logIt(item, 'save', '', 'pressing Save ' + dsc(btn));if(typeof window.__hoProfileSave==='function'){if(!await window.__hoProfileSave({id:btn.id}))return {ok:false,sent:true,why:'The reviewed Save could not be confirmed by the cloud browser.'};}else btn.click();   // the one deliberate Save, profile fields only
     {
       const tS = Date.now(); let sawBusy = false, idle = 0;
       const dlgNow = () => [...document.querySelectorAll('[role=dialog],[role=alertdialog],oj-dialog,.oj-dialog')].some(vis);
@@ -446,14 +472,14 @@
       logIt(item, 'save', '', 'save settled after ' + (Date.now() - tS) + ' ms'); await sleep(200);
     }
     const dlg = [...document.querySelectorAll('[role=dialog],[role=alertdialog],oj-dialog,.oj-dialog,[class*=messages],[class*=error-message]')].filter(vis).map(own).join(' ').replace(/\s+/g, ' ').trim();
-    if (dlg) { logIt(item, 'save', '', 'Opera message: ' + dlg.slice(0, 200)); return { ok: false, why: dlg, dialog: true }; }
-    if(!nameOnScreen(item.name))return {ok:false,why:'The profile identity changed after Save. Verify the outcome in Opera.'};
-    const miss = [];
+    if (dlg) { logIt(item, 'save', '', 'Opera message: ' + dlg.slice(0, 200)); return { ok: false, sent:true, why: dlg, dialog: true }; }
+    if(!nameOnScreen(item.name))return {ok:false,sent:true,why:'The profile identity changed after Save. Verify the outcome in Opera.'};
+    const miss = [];if(item.verifyPrimary&&!documentField('idType')?.documentPrimary)miss.push('Primary document not confirmed');
     for (const f of item.fields) { if (!f.value) continue; const r = readField(f.field); if (!r) { miss.push(FIELDS[f.field] + ' not visible'); continue; } if(r.editable&&btn.isConnected&&vis(btn)){miss.push(FIELDS[f.field]+' still in Edit; save not confirmed');continue;} if (f.field === 'idNumber') { if (!sameValue(f.field,r.value,f.value)) miss.push('ID number could not be confirmed'); } else if (!sameValue(f.field,r.value,f.value)&&!(r.el?.tagName==='SELECT'&&sameValue(f.field,r.el.selectedOptions[0]?.textContent,f.value))) miss.push(FIELDS[f.field] + ' differs'); }
-    if (miss.length) return { ok: false, why: 'saved but could not confirm: ' + miss.join(', ') };
-    return { ok: true, why: '' };
+    if (miss.length) return { ok: false, sent:true, why: 'saved but could not confirm: ' + miss.join(', ') };
+    return { ok: true, sent:true, why: '' };
   }
-  const CODE_V = 'v667';
+  const CODE_V = 'v669';
   async function autoRun(from) {
     if (st.auto || !st.plan) return; st.auto = true; st.stop = false; setBtns();
     logIt({}, 'version', '', 'fixer code ' + CODE_V + ', helper ' + (window.__hoFxVer || 'unknown'));
@@ -470,8 +496,9 @@
         const res = await fill(it);
         logIt(it, 'guest', '', (res.bad.length ? (res.done ? 'PARTIAL ' : 'FAILED ') + res.bad.join('; ').slice(0, 90) + ' ' : 'DONE ' + (st.dry ? '(dry run) ' : '')) + (Date.now() - TG) + ' ms');
         if (!st.dry && res.done) {
-          const sv = await saveProfile({...it,fields:res.changed});
-          logIt(it, 'guest', '', sv.ok ? 'SAVED ' + res.done + ' field(s) ' + (Date.now() - TG) + ' ms' : 'SAVE FAILED ' + sv.why.slice(0, 120));
+          if(res.blockSave){logIt(it,'guest','','SAVE NOT SENT Primary document could not be verified');st.paused=true;return;}
+          const sv = await saveProfile({...it,fields:res.changed,verifyPrimary:res.verifyPrimary});
+          logIt(it, 'guest', '', sv.ok ? 'SAVED ' + res.done + ' field(s) ' + (Date.now() - TG) + ' ms' : (sv.sent===false?'SAVE NOT SENT ':'SAVE FAILED ') + sv.why.slice(0,120));
           summ.push([it.room, sv.ok ? 'saved' : 'failed', sv.ok ? '' : sv.why.slice(0, 60)]);
           if (!sv.ok) { st.paused = true; say('Room ' + it.room + ': Save needs checking: ' + sv.why.slice(0,150) + '. Verify the profile in Opera before retrying.', true); return; }
         } else summ.push([it.room, st.dry ? 'dry run' : res.bad.length ? 'failed' : 'nothing to fill', res.bad.join('; ').slice(0, 60)]);
@@ -514,5 +541,5 @@
   document.documentElement.appendChild(host); renderLog();
   // helper mode (the Chrome extension sets __hoFixerLazy): the window stays hidden until HotelOps hands it a list
   if (window.__hoFixerLazy) host.style.display = 'none';
-  window.__hoFixer = { open() { host.style.display = ''; }, setHook(f) { st.hook = f; }, loadCode(code) { st.plan = decode(code); st.cur = null; st.paused = false; renderList(); setBtns(); host.style.display = ''; sh.getElementById('plan').value = ''; say('List loaded: ' + st.plan.items.length + ' room(s). Dry run is on. Press Start.', false); return st.plan.items.length; }, _test: { readField, sameValue, saveProfile, ensureInHouse, roomRows, decode, check, fill, st, nameOk, profileName, safeClick, setPlan(p) { st.plan = p; renderList(); setBtns(); }, autoRun, goToGuest, setDry(v) { st.dry = v; } } };
+  window.__hoFixer = { open() { host.style.display = ''; }, setHook(f) { st.hook = f; }, loadCode(code) { st.plan = decode(code); st.cur = null; st.paused = false; renderList(); setBtns(); host.style.display = ''; sh.getElementById('plan').value = ''; say('List loaded: ' + st.plan.items.length + ' room(s). Dry run is on. Press Start.', false); return st.plan.items.length; }, _test: { busy, identificationPrefix, actionButtons, readField, sameValue, saveProfile, ensureInHouse, roomRows, decode, check, fill, st, nameOk, profileName, safeClick, setPlan(p) { st.plan = p; renderList(); setBtns(); }, autoRun, goToGuest, setDry(v) { st.dry = v; } } };
 })();

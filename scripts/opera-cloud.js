@@ -127,6 +127,7 @@ async function main() {
     await msSignIn(page, E.OPERA_USER, E.OPERA_PASS, getCode,{progress:reportStatus,authMethod:E.AUTH_METHOD==='push'?'push':'code',onApproval:phoneApprovalFromHotelOps(FB,RUN_TAG)});
     await page.waitForTimeout(4000);
     await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, 'tools/hotelops-opera-fixer.console.js'), 'utf8') });
+    await require('./opera-profile-driver').attachProfileDriver(page,{allowSave:MODE==='save'&&(!job||job.mode==='save')});
     const counts = { total: 0 }; 
     const lines = []; let lastPush = 0;
     const pushResult = async (state, extra) => { if (FB) await FB.put('operaCloudResult', Object.assign({ at: Date.now(), state, mode: MODE, tag:RUN_TAG, target, lines: lines.slice(-400) }, extra || {})); };
@@ -148,7 +149,7 @@ async function main() {
       const outcome = require('../immig-fixer-core').cloudOutcome(lines, n, wantSave, processed);
       say('finished: ' + counts.total + ' steps (room details are only in the HotelOps card)');
       const {state, ...details} = outcome;
-      await pushResult(state, { rooms: n, guests:n, mode: wantSave ? 'save' : 'audit', ...details });
+      await pushResult(state, { stage:'results', rooms: n, guests:n, mode: wantSave ? 'save' : 'audit', ...details });
       if (state === 'failed') process.exitCode = 1;
     }
   } catch (e) { try { if (FB) await FB.put('operaCloudResult', { at: Date.now(), state: 'failed', mode: MODE, tag:RUN_TAG,target,error: mask(e && e.message || e).slice(0, 200), lines: [] }); } catch (_) {} throw e;

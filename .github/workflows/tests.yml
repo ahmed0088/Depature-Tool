@@ -64,6 +64,8 @@ jobs:
           node tests/immig-fixer-card.browser.test.js
           node tests/immig-native-controls.browser.test.js
           node tests/immig-profile-save.browser.test.js
+          node tests/immig-identification-panel.browser.test.js
+          node tests/opera-profile-driver.browser.test.js
           node --test tests/immig-cloud-outcomes.test.js
           node tests/immig-fixer.browser.test.js
           node tests/immig-fixer-auto.browser.test.js
