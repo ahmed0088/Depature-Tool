@@ -78,6 +78,7 @@ jobs:
           node tests/opera-activity-reports.browser.test.js
           node tests/opera-scan.browser.test.js
           node tests/opera-scan-background.browser.test.js
+          node tests/opera-scan-storage.browser.test.js
           node --test tests/opera-auth-window.test.js
           node tests/opera-auth-code.browser.test.js
           node tests/opera-signin-flow.test.js

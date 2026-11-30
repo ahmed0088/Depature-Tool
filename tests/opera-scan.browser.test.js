@@ -21,7 +21,7 @@ const read=f=>fs.readFileSync(__dirname+'/../'+f,'utf8');
   await page.addStyleTag({content:read('opera-scan.css')});for(const f of ['opera-auto-core.js','opera-scan-core.js','opera-scan.js'])await page.addScriptTag({content:read(f)});
   assert.equal(await page.evaluate(()=>OperaScan.state.hotel),'','no database scan binding before sign-in');await page.evaluate(async()=>{currentProfile={role:'owner'};await OperaScan.bind();});
   await page.waitForFunction(()=>document.getElementById('oscProperty').value==='AB123');
-  await page.locator('#oscSettings').evaluate(e=>e.open=true);await page.locator('#oscAuthMethod').selectOption('push');
+  await page.locator('#oscSettings').evaluate(e=>e.open=true);assert.equal(await page.locator('#oscSync').isChecked(),false);await page.locator('#oscSync').check();await page.locator('#oscAuthMethod').selectOption('push');
   // Start is one cloud dispatch even if tapped twice. All details remain private DB state.
   await page.evaluate(()=>{OperaScan.start();OperaScan.start();});await page.waitForFunction(()=>requests.some(r=>r.opts.method==='POST'));
   let data=await page.evaluate(()=>({writes,requests,active:OperaScan.state.active}));const tag=data.active.tag;await page.evaluate(()=>OperaScan.stop());assert.equal(await page.evaluate(tag=>!!store['hotels/h1/operaScanCancel/'+tag],tag),true,'stop request stays private');
