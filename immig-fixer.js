@@ -269,7 +269,7 @@
     if(!msg||!result||!box)return;
     if(S.selectedHotel&&cloudResult&&['done','failed'].includes(cloudResult.state)&&!cloudTag&&(!cloudResult.target||cloudResult.target.url!==S.opera||cloudResult.target.id&&cloudResult.target.id!==S.selectedHotel)){cloudResult=null;cloudStage=-1;}
     const v=cloudResult,terminal=v&&['done','failed'].includes(v.state),age=Date.now()-Number(cloudWant?.at||0);
-    const sm=v?.summary||C.cloudSummary(v?.lines,!!terminal),needsAttention=v?.state==='failed'||v?.state==='done'&&v.mode!=='signin'&&sm.bad.length>0;
+    const rawSm=v?.summary,sm=rawSm?{...rawSm,saved:rawSm.saved||[],bad:rawSm.bad||[],none:rawSm.none||[],total:rawSm.total||0}:C.cloudSummary(v?.lines,!!terminal),needsAttention=v?.state==='failed'||v?.state==='done'&&v.mode!=='signin'&&sm.bad.length>0;
     wantedCode=cloudWant&&cloudWant.state==='waiting'&&age>=0&&Date.now()<codeDeadline(cloudWant)&&(!cloudTag||cloudWant.tag===cloudTag)&&!terminal?cloudWant:null;
     const challenge=wantedCode?String(wantedCode.tag||'')+'|'+wantedCode.at:'';
     wantedApproval=cloudWant&&cloudWant.state==='approval'&&age>=0&&Date.now()<codeDeadline(cloudWant)&&(!cloudTag||cloudWant.tag===cloudTag)&&!terminal?cloudWant:null;
