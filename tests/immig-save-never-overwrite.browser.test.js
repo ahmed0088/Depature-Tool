@@ -6,7 +6,7 @@ const fixer = fs.readFileSync(__dirname + '/../tools/hotelops-opera-fixer.consol
 const m = /const html=`([\s\S]*?)`;\nconst plan=/.exec(fs.readFileSync(__dirname + '/immig-fixer-auto.browser.test.js', 'utf8'));
 assert(m, 'mock Opera page found');
 let html = m[1];
-html = html.replace("document.getElementById('save').onclick=()=>{window.__saved=true};", "document.getElementById('save').onclick=()=>{window.__saved=true;(window.__savedRooms=window.__savedRooms||[]).push(room)};")
+html = html.replace("document.getElementById('save').onclick=()=>{window.__saved=true;", "document.getElementById('save').onclick=()=>{window.__saved=true;(window.__savedRooms=window.__savedRooms||[]).push(room);")
   .replace("document.getElementById('edit').onclick=e=>{e.preventDefault();", "document.getElementById('edit').onclick=e=>{e.preventDefault();(window.__edited=window.__edited||[]).push(room);");
 assert(/__savedRooms/.test(html) && /__edited/.test(html), 'mock hooks applied');
 // the plan WANTS gender M for both guests; room 0302 already has F in Opera, so it must stay F and not be saved
