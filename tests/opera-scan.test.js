@@ -49,3 +49,9 @@ test('both distinct activity exports are required to complete the changes report
  assert.equal(C.reportGroupsComplete(['changes'],[...logs,logs[0]]),0,'duplicate variants are not complete');
  assert.equal(C.reportGroupsComplete(['changes'],[{kind:'changes',state:'collected'}]),0,'legacy single log does not complete the pair');
 });
+
+test('separate scan sections keep report requests independent of daily lists and saved full-scan options',()=>{
+ const settings={scopes:['arrivals'],reports:['tax'],bills:false};
+ for(const [mode,reports]of [['journal',['journal']],['reservations',['reservations']],['changes',['changes']],['tax',['tax']],['audit',['journal','reservations','changes']]]){const plan=C.scanPlan(mode,settings);assert.deepEqual(plan.scopes,[]);assert.deepEqual(plan.reports,reports);assert.equal(plan.bills,false);assert.equal(C.jobIssue({...job,...plan},now),'');}
+ assert.deepEqual(C.scanPlan('lists',settings).reports,[]);assert.deepEqual(C.scanPlan('balances',settings).scopes,['departures','inhouse']);assert.deepEqual(C.scanPlan('full',settings).reports,['tax']);assert.deepEqual(settings,{scopes:['arrivals'],reports:['tax'],bills:false});assert(C.jobIssue({...job,scopes:[],reports:[],bills:false},now));assert(C.jobIssue({...job,scopes:[],reports:['journal'],bills:true},now));assert.throws(()=>C.scanPlan('unknown',settings));assert.equal(C.jobIssue({...job,scopes:undefined,reportOnly:true,reports:['journal'],bills:false},now),'','Firebase omits an empty scopes array');assert(C.jobIssue({...job,scopes:undefined,reportOnly:false,reports:['journal'],bills:false},now));assert(C.jobIssue({...job,scopes:['departures'],reportOnly:true,reports:['journal'],bills:false},now));
+});

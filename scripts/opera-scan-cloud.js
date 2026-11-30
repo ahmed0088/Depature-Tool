@@ -9,6 +9,16 @@ async function install(page){
  await page.addScriptTag({content:fs.readFileSync(path.join(ROOT,'tools/hotelops-opera-scan.console.js'),'utf8')});
  await page.evaluate(()=>{const panel=document.querySelector('[data-hotelops="opera-reader"]');if(panel)panel.style.setProperty('display','none','important');});
 }
+async function readReportHeader(page,target,{cancel=async()=>false,pause=delay}={}){
+ for(let i=0;i<40;i++){
+  if(await cancel())throw Error('SCAN_CANCELLED');
+  const h=await page.evaluate(()=>({property:window.__hoOperaScanDom.property(),businessDate:window.__hoOp?.header?.().businessDate||''}));
+  if(h.property&&h.property!==target.property)return {...h,reason:'Opera shows a different property. No reports were requested.'};
+  if(h.property===target.property&&Core.iso(h.businessDate))return h;
+  await pause(300);
+ }
+ return {property:'',businessDate:'',reason:'The Opera header did not provide a verified property and business date. No reports were requested.'};
+}
 async function readList(page,kind,target,{cancel=async()=>false,progress=async()=>{},pause=delay}={}){
  let navigated=false;
  for(let attempt=0;attempt<5;attempt++){
@@ -70,7 +80,7 @@ async function cleanup(FB,tag,status='cancelled'){
 function createResultPublisher(FB,path){
  let previousEvidence='',previousMeta='';
  return async result=>{
-  const meta=Object.fromEntries(['v','tag','hotel','target','at','state','scopes','updatedAt','stage','note','error','finishedAt','billTotal','billLimit'].filter(k=>result[k]!==undefined).map(k=>[k,result[k]]));
+  const meta=Object.fromEntries(['v','tag','hotel','target','at','state','scopes','requestedReports','businessDate','updatedAt','stage','note','error','finishedAt','billTotal','billLimit'].filter(k=>result[k]!==undefined).map(k=>[k,result[k]]));
   const evidence=JSON.stringify([(result.screens||[]).map(s=>[s.kind,s.state,s.snapshot?.total,s.snapshot?.rows?.length]),(result.reports||[]).map(r=>[r.kind,r.state,r.bytes,r.rows]),(result.bills||[]).map(b=>[b.conf,b.state])]),signature=JSON.stringify({...meta,updatedAt:0});
   if(evidence===previousEvidence&&signature===previousMeta)return false;
   const full=!previousMeta||evidence!==previousEvidence||['done','partial','failed','cancelled'].includes(result.state)||!FB.patch;
@@ -81,7 +91,7 @@ function createResultPublisher(FB,path){
 async function main(){
  const FB=await fbOpen(),tag=String(E.RUN_TAG||'');if(!/^osc[a-z0-9]{8,60}$/.test(tag))throw Error('Invalid scan tag.');
  if(E.MODE==='cleanup'){await cleanup(FB,tag,E.RUN_OUTCOME||'cancelled');return;}
- const key='operaScanRuns/'+tag,job=await FB.get(key+'/request');
+ const key='operaScanRuns/'+tag,stored=await FB.get(key+'/request'),job=stored?.reportOnly===true&&stored.scopes==null?{...stored,scopes:[]}:stored;
  let result={v:1,tag,hotel:String(E.HOTELOPS_HOTEL||''),at:Date.now(),state:'failed',screens:[]};
  let browser;
  const publish=createResultPublisher(FB,key+'/result');
@@ -90,7 +100,7 @@ async function main(){
  try{
   const issue=Core.jobIssue(job);if(issue)throw Error(issue);
   if(job.tag!==tag||job.hotel!==E.HOTELOPS_HOTEL)throw Error('This scan request belongs to a different hotel or run.');
-  result={...result,hotel:job.hotel,target:job.target,scopes:job.scopes,reports:[],bills:[]};
+  result={...result,hotel:job.hotel,target:job.target,scopes:job.scopes,requestedReports:job.reports||[],reports:[],bills:[]};
   for(const key of ['OPERA_USER','OPERA_PASS'])if(!E[key])throw Error('The Opera account secrets are missing.');
   if(await cancelled())throw Error('SCAN_CANCELLED');
   await write({state:'running',stage:'starting',note:'Opening the selected hotel in Opera.'});
@@ -114,7 +124,9 @@ async function main(){
   const dates=new Set(result.screens.filter(x=>x.state==='complete').map(x=>x.snapshot.businessDate));
   if(dates.size>1){result.screens=result.screens.map(s=>s.state==='complete'?{kind:s.kind,state:'partial',reason:'Opera changed its business date during the scan. Run it again.'}:s);}
   const complete=result.screens.filter(s=>s.state==='complete').length;
-  const businessDate=result.screens.find(s=>s.state==='complete')?.snapshot.businessDate;
+  const header=job.scopes.length?null:await readReportHeader(page,job.target,{cancel:cancelled});
+  const businessDate=result.screens.find(s=>s.state==='complete')?.snapshot.businessDate||(!header?.reason?header?.businessDate:'');
+  if(businessDate)result.businessDate=businessDate;
   if(job.bills){
    const departures=result.screens.find(s=>s.kind==='departures'&&s.state==='complete');
    result.billTotal=departures?.snapshot.total||0;result.billLimit=job.billLimit||20;
@@ -131,7 +143,7 @@ async function main(){
    const {kind,group,activity}=task;
    if(await cancelled())throw Error('SCAN_CANCELLED');
    await write({stage:'reports',note:'Collecting '+({journal:'Journal by Transaction Code',reservations:'Reservation Detail',changes:'User Activity Log',tax:'Financial Transactions by Tax Type'}[group])+(activity?' — '+(activity==='new'?'New Reservation':'Update Reservation'):'')+'.'});
-   if(!businessDate)result.reports.push({kind,state:'unavailable',reason:'A verified Opera property and business date are required before collecting reports.'});
+   if(!businessDate)result.reports.push({kind,state:'unavailable',reason:header?.reason||'A verified Opera property and business date are required before collecting reports.'});
    else{
     const period=job.period?.from?job.period:{from:businessDate.slice(0,7)+'-01',to:businessDate};
     if(period.to>businessDate)result.reports.push({kind,state:'unavailable',reason:'The report end date is later than the Opera business date.'});
@@ -163,4 +175,4 @@ async function main(){
  }
 }
 if(require.main===module)main().catch(()=>{console.error('Opera scan could not connect to its private HotelOps state.');process.exitCode=1;});
-module.exports={readList,install,cleanup,createResultPublisher};
+module.exports={readList,readReportHeader,install,cleanup,createResultPublisher};

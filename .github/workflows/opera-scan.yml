@@ -28,7 +28,7 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund playwright-core@1.49.1
           if [ -x /usr/bin/google-chrome ]; then echo "CHROME_PATH=/usr/bin/google-chrome" >> "$GITHUB_ENV"; else npx playwright-core install --with-deps chromium; fi
-      - name: Read Opera lists
+      - name: Read selected Opera data
         run: node scripts/opera-scan-cloud.js
         env:
           RUN_TAG: ${{ inputs.tag }}

@@ -75,6 +75,7 @@ jobs:
           node --test tests/opera-scan.test.js tests/opera-reservation-export.test.js tests/opera-high-balances.test.js tests/opera-balances-export.test.js
           node tests/opera-scan-reader.browser.test.js
           node tests/opera-adf-reports.browser.test.js
+          node tests/opera-report-transport.browser.test.js
           node tests/opera-activity-reports.browser.test.js
           node tests/opera-scan.browser.test.js
           node tests/opera-scan-background.browser.test.js

@@ -56,27 +56,41 @@ async function prepareAdf(page,kind,target,period,journalCodes,activity){
  return {ok:true,adf:true,format:kind==='changes'?'pdf':'txt',codes:kind==='journal'?journalCodes:undefined,guard:state.fields.map(f=>({id:f.id,value:f.value,checked:!!f.checked}))};
 }
 async function verifyAdf(page,kind,prep){const state=await page.evaluate(k=>__hoOperaReports.adf(k),kind);return !!state?.matched&&prep.guard.every(f=>{const now=state.fields.find(x=>x.id===f.id);return now&&now.value===f.value&&!!now.checked===f.checked;});}
-// Oracle's PDF action opens an inline viewer, which is not a Playwright download.
-// Capture only a fresh PDF response from this action's same-origin report-viewer popup.
-async function pdfCollector(page){
- const context=page.context(),origin=new URL(page.url()).origin,sessions=[],popups=[];let data=null,stopped=false,tooLarge=false;
- const attach=async popup=>{
-  if(stopped||await popup.opener()!==page)return;
-  popups.push(popup);let session;
-  try{session=await context.newCDPSession(popup);sessions.push(session);session.on('Fetch.requestPaused',async event=>{
+// Only this action's main page and fresh report popups may supply a file.
+// Oracle can deliver text/PDF inline from reportviewer, or download from the popup.
+async function reportCollector(page,kind){
+ const context=page.context(),origin=new URL(page.url()).origin,limit=kind==='changes'?MAX_PDF_BYTES:kind==='tax'?MAX_TAX_BYTES:MAX_BYTES;
+ const sessions=[],popups=[],handlers=[],pending=new Set();let data=null,stopped=false,tooLarge=0,failure='',seen=false,transport='';
+ const accept=(bytes,via)=>{if(stopped||data)return;if(bytes.length>limit){tooLarge=bytes.length;return;}if(kind==='changes'&&bytes.subarray(0,5).toString()!=='%PDF-')return;data=bytes;transport=via;};
+ const native=async(download,owner)=>{seen=true;try{const file=await download.path();if(stopped)return;if(!file||await download.failure()){failure='Opera did not finish downloading this report.';return;}const stat=fs.statSync(file);if(!stat.size){failure='Opera returned an empty report file.';return;}if(stat.size>limit){tooLarge=stat.size;return;}accept(fs.readFileSync(file),owner===page?'page-download':'popup-download');}catch(_){if(!stopped)failure='Opera could not finish saving the downloaded report.';}};
+ const attach=async owner=>{
+  if(stopped)return;
+  // Register immediately, before awaiting the opener: an attachment can arrive during popup creation.
+  const onDownload=d=>{const task=(async()=>{if(owner===page||await owner.opener()===page)await native(d,owner);})().catch(()=>{});pending.add(task);task.finally(()=>pending.delete(task));};
+  owner.on('download',onDownload);handlers.push([owner,onDownload]);
+  if(owner!==page){if(await owner.opener()!==page){owner.off('download',onDownload);return;}popups.push(owner);}if(stopped)return;
+  try{const session=await context.newCDPSession(owner);if(stopped){await session.detach().catch(()=>{});return;}sessions.push(session);session.on('Fetch.requestPaused',async event=>{
    try{
     const url=new URL(event.request.url),type=event.responseHeaders?.find(h=>h.name.toLowerCase()==='content-type')?.value||'';
-    if(!stopped&&url.origin===origin&&/\/operacloud\/reportviewer$/i.test(url.pathname)&&event.responseStatusCode===200&&/^application\/pdf(?:;|$)/i.test(type)){
-     const length=Number(event.responseHeaders?.find(h=>h.name.toLowerCase()==='content-length')?.value||0);
-     if(length>MAX_PDF_BYTES)tooLarge=length;
-     else{const body=await session.send('Fetch.getResponseBody',{requestId:event.requestId}),bytes=Buffer.from(body.body,body.base64Encoded?'base64':'utf8');if(bytes.length>MAX_PDF_BYTES)tooLarge=bytes.length;else if(bytes.subarray(0,5).toString()==='%PDF-')data=bytes;}
+    const supported=kind==='changes'?/^application\/pdf(?:;|$)/i.test(type):/^(?:text\/(?:plain|csv|tab-separated-values)|application\/(?:octet-stream|csv|x-download))(?:;|$)/i.test(type);
+    if(!stopped&&url.origin===origin&&/\/operacloud\/reportviewer$/i.test(url.pathname)&&event.responseStatusCode===200&&supported){
+     seen=true;const length=Number(event.responseHeaders?.find(h=>h.name.toLowerCase()==='content-length')?.value||0);
+     if(length>limit)tooLarge=length;
+     else{const body=await session.send('Fetch.getResponseBody',{requestId:event.requestId});accept(Buffer.from(body.body,body.base64Encoded?'base64':'utf8'),kind==='changes'?'inline-pdf':'inline-text');}
     }
    }catch(_){}finally{await session.send('Fetch.continueRequest',{requestId:event.requestId}).catch(()=>{});}
-  });await session.send('Fetch.enable',{patterns:[{urlPattern:origin+'/*/operacloud/reportviewer*',requestStage:'Response'}]});
-  }catch(_){} // Unsupported popup transport remains an unavailable report, never a collected preview.
+  });await session.send('Fetch.enable',{patterns:[{urlPattern:origin+'/*/operacloud/reportviewer*',requestStage:'Response'}]});}catch(_){}
  };
- context.on('page',attach);
- return {read:()=>({data,tooLarge}),close:async()=>{stopped=true;context.off('page',attach);for(const s of sessions){await s.send('Fetch.disable').catch(()=>{});await s.detach().catch(()=>{});}for(const p of popups)await p.close().catch(()=>{});}};
+ // Context responses include a popup's very first navigation, before its page event
+ // can install CDP interception. A direct inline text export needs this path.
+ const onResponse=response=>{const task=(async()=>{try{
+  const url=new URL(response.url());if(stopped||url.origin!==origin||!/\/operacloud\/reportviewer$/i.test(url.pathname)||response.status()!==200)return;
+  const owner=response.request().frame().page();if(owner!==page&&await owner.opener()!==page)return;
+  const headers=response.headers(),type=headers['content-type']||'',supported=kind==='changes'?/^application\/pdf(?:;|$)/i.test(type):/^(?:text\/(?:plain|csv|tab-separated-values)|application\/(?:octet-stream|csv|x-download))(?:;|$)/i.test(type);
+  if(!supported)return;seen=true;const length=Number(headers['content-length']||0);if(length>limit){tooLarge=length;return;}accept(await response.body(),kind==='changes'?'inline-pdf':'inline-text');
+ }catch(_){}})();pending.add(task);task.finally(()=>pending.delete(task));};
+ const onPage=popup=>{const task=attach(popup).catch(()=>{});pending.add(task);task.finally(()=>pending.delete(task));};context.on('response',onResponse);context.on('page',onPage);await attach(page);
+ return {read:()=>({data,tooLarge,failure,seen,transport}),close:async()=>{stopped=true;context.off('response',onResponse);context.off('page',onPage);for(const [owner,handler]of handlers)owner.off('download',handler);for(const session of sessions){await session.send('Fetch.disable').catch(()=>{});await session.detach().catch(()=>{});}for(const popup of popups)await popup.close().catch(()=>{});}};
 }
 async function collectReport(page,kind,target,period,{cancel=async()=>false,journalCodes=[],activity='',progress=async()=>{}}={}){
  const adapter=fs.readFileSync(path.join(ROOT,'tools/hotelops-opera-reports.console.js'),'utf8');
@@ -98,9 +112,9 @@ async function collectReport(page,kind,target,period,{cancel=async()=>false,jour
   await page.waitForTimeout(400);
  }
  const inventory=await page.evaluate(()=>__hoOperaReports.inventory());
- const blocked=reason=>({kind,state:'unavailable',reason,inventory});
+ let step='find';const blocked=reason=>({kind,state:'unavailable',reason,inventory,found:opened,step});
  if(!opened)return blocked('The required report was not found in the supported Reports navigation.');
- await page.waitForTimeout(500);
+ step='parameters';await page.waitForTimeout(500);
  // Read property again from the same reader; a report screen may have no guest rows.
  const prop=await page.evaluate(()=>__hoOperaScanDom.property());
  if(prop!==target.property)return blocked('The report property differs from the selected hotel.');
@@ -112,27 +126,26 @@ async function collectReport(page,kind,target,period,{cancel=async()=>false,jour
  if(!(adf?await verifyAdf(page,kind,prep):await page.evaluate(p=>__hoOperaReports.verify(p),prep)))return blocked('Opera changed the report parameters before downloading. The report was not requested.');
  if(await page.evaluate(()=>__hoOperaScanDom.property())!==target.property)return blocked('Opera changed hotel before downloading.');
  if(await cancel())throw Error('SCAN_CANCELLED');
- if(adf&&kind!=='changes'){
-  const format=page.getByRole('button',{name:/^Download As(?:\.\.\.|…)?$/i});if(await format.count()!==1)return blocked('The report-format action is not unique.');await format.click();
-  await page.getByText('Delimited Data',{exact:true}).waitFor({state:'visible',timeout:10000}).catch(()=>{});
-  const option=page.getByText('Delimited Data',{exact:true});if(await option.count()!==1||!await option.isVisible())return blocked('The verified Delimited Data export option is unavailable.');
-  if(!await verifyAdf(page,kind,prep)||await page.evaluate(()=>__hoOperaScanDom.property())!==target.property)return blocked('Opera changed the report parameters before download. No report was requested.');
-  await option.click();await settle(page);
- }
- if(await cancel())throw Error('SCAN_CANCELLED');
- let data,download=null;const pdf=adf&&kind==='changes'?await pdfCollector(page):null;
- const onDownload=d=>{download=d;};page.on('download',onDownload);
+ step='download';const collector=await reportCollector(page,kind);let data,transport='';
  try{
-  const fired=adf?await (async()=>{const button=page.getByRole('button',{name:kind==='changes'?'Preview / Download':'Download',exact:true});if(await button.count()!==1)return false;if(!await verifyAdf(page,kind,prep))return false;await button.click();return true;})():await page.evaluate(()=>__hoOperaReports.download());
+  if(adf&&kind!=='changes'){
+   const format=page.getByRole('button',{name:/^Download As(?:\.\.\.|…)?$/i});if(await format.count()!==1)return blocked('The report-format action is not unique.');await format.click();
+   await page.getByText('Delimited Data',{exact:true}).waitFor({state:'visible',timeout:10000}).catch(()=>{});
+   const option=page.getByText('Delimited Data',{exact:true});if(await option.count()!==1||!await option.isVisible())return blocked('The verified Delimited Data export option is unavailable.');
+   if(!await verifyAdf(page,kind,prep)||await page.evaluate(()=>__hoOperaScanDom.property())!==target.property)return blocked('Opera changed the report parameters before download. No report was requested.');
+   await option.click();await settle(page);
+  }
+  if(await cancel())throw Error('SCAN_CANCELLED');
+  const fired=collector.read().seen||await (adf?(async()=>{const button=page.getByRole('button',{name:kind==='changes'?'Preview / Download':'Download',exact:true});if(await button.count()!==1)return false;if(!await verifyAdf(page,kind,prep))return false;await button.click();return true;})():page.evaluate(()=>__hoOperaReports.download()));
   if(!fired)return blocked('The report download control is not supported in this layout.');
-  await progress(pdf?'Opera is generating the '+(activity==='new'?'New Reservation':'Update Reservation')+' PDF. Waiting for the finished file.':'Opera is generating the report. Waiting for its completed download.');
-  const deadline=Date.now()+(pdf?180000:60000);
-  while(!download&&!pdf?.read().data&&!pdf?.read().tooLarge&&Date.now()<deadline){if(await cancel())throw Error('SCAN_CANCELLED');await sleep(500);}
-  if(pdf?.read().tooLarge)return blocked('The activity log exceeds the 16 MB PDF collection limit. Choose a shorter report period.');
-  data=pdf?.read().data;
-  if(!data&&download){const file=await download.path();if(!file||await download.failure())return blocked('Opera did not finish downloading this report.');const stat=fs.statSync(file);if(!stat.size||stat.size>(kind==='changes'?MAX_PDF_BYTES:kind==='tax'?MAX_TAX_BYTES:MAX_BYTES))return blocked('The report is empty or exceeds its collection limit (4 MB journal/reservations, 16 MB tax/PDF). Choose a shorter report period.');data=fs.readFileSync(file);}
-  if(!data)return blocked('Opera did not return a finished report file. A generating screen or preview alone is not counted as collected.');
- }finally{page.off('download',onDownload);await pdf?.close();}
+  await progress('Opera is generating the report. Waiting for the finished file.');
+  const deadline=Date.now()+180000;
+  while(!collector.read().data&&!collector.read().tooLarge&&!collector.read().failure&&Date.now()<deadline){if(await cancel())throw Error('SCAN_CANCELLED');await sleep(300);}
+  const output=collector.read();if(output.tooLarge)return blocked('The report exceeds its collection limit (4 MB journal/reservations, 16 MB tax/PDF). Choose a shorter report period.');
+  if(output.failure&&!output.data)return blocked(output.failure);data=output.data;transport=output.transport;
+  if(!data)return blocked('Report found, but Opera did not finish returning its export file. Scan this report again; the other collected reports remain in run history.');
+ }finally{await collector.close();}
+ step='validate';
  let rows=0;
  try{
   if(kind==='changes'){if(data.subarray(0,5).toString()!=='%PDF-')throw Error('Not PDF');}
@@ -141,6 +154,6 @@ async function collectReport(page,kind,target,period,{cancel=async()=>false,jour
   }
  }catch(_){return blocked('The downloaded file did not pass the existing report parser or date checks. It was not loaded into the audit.');}
  const still=await page.evaluate(()=>__hoOperaScanDom.property());if(still!==target.property)return blocked('Opera changed hotel during the download.');
- return {kind,state:'collected',name:({journal:'finjrnlbytrans',reservations:'res_detail',changes:'User Activity Log'+(activity?' - '+(activity==='new'?'New Reservation':'Update Reservation'):''),tax:'finjrnlbytax'}[kind])+'-'+period.from+'-'+period.to+'.'+prep.format,type:prep.format==='pdf'?'application/pdf':'text/plain',base64:data.toString('base64'),bytes:data.length,rows,period,inventory,...(prep.codes?.length?{codes:prep.codes}:{}),...(adf&&kind==='journal'?{amountBasis:'NET'}:{}),...(kind==='changes'&&activity?{activity,searchText:'product'}:{} )};
+ return {kind,state:'collected',found:true,transport,name:({journal:'finjrnlbytrans',reservations:'res_detail',changes:'User Activity Log'+(activity?' - '+(activity==='new'?'New Reservation':'Update Reservation'):''),tax:'finjrnlbytax'}[kind])+'-'+period.from+'-'+period.to+'.'+prep.format,type:prep.format==='pdf'?'application/pdf':'text/plain',base64:data.toString('base64'),bytes:data.length,rows,period,inventory,...(prep.codes?.length?{codes:prep.codes}:{}),...(adf&&kind==='journal'?{amountBasis:'NET'}:{}),...(kind==='changes'&&activity?{activity,searchText:'product'}:{} )};
 }
-module.exports={collectReport,MAX_BYTES,MAX_PDF_BYTES,MAX_TAX_BYTES};
+module.exports={collectReport,reportCollector,MAX_BYTES,MAX_PDF_BYTES,MAX_TAX_BYTES};

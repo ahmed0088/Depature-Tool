@@ -8,15 +8,24 @@ const active=r=>!['done','partial','failed','cancelled'].includes(r?.state)&&Dat
 function jobIssue(j,now=Date.now()){
  if(!j||j.v!==1||!/^osc[a-z0-9]{8,60}$/.test(j.tag||''))return 'The scan request is invalid. Start a new scan.';
  if(!A?.validateOperaUrl(j.target?.url).ok||!property(j.target?.property)||!j.hotel||!/^[\w-]{1,80}$/.test(j.hotel))return 'Choose this hotel’s Opera link and property code before scanning.';
- if(!Array.isArray(j.scopes)||!j.scopes.length||j.scopes.some(k=>!KINDS.includes(k))||new Set(j.scopes).size!==j.scopes.length)return 'Choose at least one supported daily list.';
+ const scopes=j.reportOnly===true&&j.scopes==null?[]:j.scopes;
+ if(j.reportOnly!==undefined&&typeof j.reportOnly!=='boolean')return 'Choose a supported scan section.';
+ if(!Array.isArray(scopes)||scopes.some(k=>!KINDS.includes(k))||new Set(scopes).size!==scopes.length||j.reportOnly===true&&scopes.length)return 'Choose supported daily lists.';
  if(j.authMethod!==undefined&&!['code','push'].includes(j.authMethod))return 'Choose an authenticator code or phone approval.';
  if(j.bills!==undefined&&typeof j.bills!=='boolean')return 'Choose whether to read bills.';
  if(j.billLimit!==undefined&&(!Number.isInteger(j.billLimit)||j.billLimit<1||j.billLimit>100))return 'Choose between 1 and 100 bills per scan.';
  if(j.reports!==undefined&&(!Array.isArray(j.reports)||j.reports.some(k=>!['journal','reservations','changes','tax'].includes(k))||new Set(j.reports).size!==j.reports.length))return 'Choose supported report types.';
+ if(!scopes.length&&!j.reports?.length)return 'Choose at least one daily list or report.';
+ if(j.bills&&!scopes.includes('departures'))return 'Include Departures when reading departure bills.';
  if(j.journalCodes!==undefined&&(!Array.isArray(j.journalCodes)||j.journalCodes.length>50||j.journalCodes.some(c=>typeof c!=='string'||(!/^\d{1,10}$/.test(c)||Number(c)===0))||new Set(j.journalCodes).size!==j.journalCodes.length))return 'Use unique journal transaction codes, separated by commas (up to 50 codes).';
  if(j.period&&(j.period.from||j.period.to)&&(!iso(j.period.from)||!iso(j.period.to)||j.period.from>j.period.to))return 'Choose a valid report date range.';
  if(!Number.isFinite(j.at)||now-j.at>30*60000||j.at>now+60000)return 'This scan request has expired. Start a new scan.';
  return '';
+}
+function scanPlan(mode='full',settings={}){
+ const c=settings,parts={full:{scopes:c.scopes||KINDS,reports:c.reports||[],bills:!!c.bills,view:'overview'},lists:{scopes:c.scopes||KINDS,reports:[],bills:!!c.bills,view:'lists'},balances:{scopes:['departures','inhouse'],reports:[],bills:false,view:'balances'},audit:{scopes:[],reports:['journal','reservations','changes'],bills:false,view:'reports'}};
+ for(const kind of ['journal','reservations','changes','tax'])parts[kind]={scopes:[],reports:[kind],bills:false,view:'reports'};
+ const plan=parts[mode];if(!plan)throw Error('Choose a supported scan section.');return {...plan,scopes:[...plan.scopes],reports:[...plan.reports]};
 }
 function reportTasks(reports=[]){return reports.flatMap(kind=>kind==='changes'?[{kind:'changes-new',group:'changes',activity:'new'},{kind:'changes-update',group:'changes',activity:'update'}]:[{kind,group:kind}]);}
 function reportGroupsComplete(reports,files=[]){return reports.filter(group=>reportTasks([group]).every(task=>files.filter(f=>f.kind===task.kind&&f.state==='collected'&&(!task.activity||f.activity===task.activity)).length===1)).length;}
@@ -125,5 +134,5 @@ function findings(screens,board=[]){
  if(snaps.departures)for(const b of board.filter(b=>['due','late','na','dnd'].includes(b.status)))if(b.conf&&!departures.has(String(b.conf))&&!inhouse.has(String(b.conf)))add('check',b,'Not on the complete daily Departures list. Absence alone does not confirm checkout or extension.','departures');
  return out;
 }
-return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings};
+return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,scanPlan,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings};
 });
