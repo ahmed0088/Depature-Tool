@@ -130,7 +130,7 @@ async function main() {
     const counts = { total: 0 }; 
     const lines = []; let lastPush = 0;
     const pushResult = async (state, extra) => { if (FB) await FB.put('operaCloudResult', Object.assign({ at: Date.now(), state, mode: MODE, tag:RUN_TAG, target, lines: lines.slice(-400) }, extra || {})); };
-    await page.exposeFunction('__opLog', async e => { counts.total++; if (counts.total % 20 === 0) say('progress: ' + counts.total + ' steps'); lines.push({ room: String(e.room || ''), field: String(e.field || ''), to: String(e.to || '').replace(/\d{5,}/g, d => '••••' + d.slice(-4)).slice(0, 40), result: mask(e.result).slice(0, 160), dry: !!e.dry }); if (FB && Date.now() - lastPush > 8000) { lastPush = Date.now(); await pushResult('running'); } });
+    await page.exposeFunction('__opLog', async e => { counts.total++; if (counts.total % 20 === 0) say('progress: ' + counts.total + ' steps'); lines.push({ room: String(e.room || ''), guestKey:String(e.guestKey||'').slice(0,80), field: String(e.field || ''), to: String(e.to || '').replace(/\d{5,}/g, d => '••••' + d.slice(-4)).slice(0, 40), result: mask(e.result).slice(0, 160), dry: !!e.dry }); if (FB && Date.now() - lastPush > 8000) { lastPush = Date.now(); await pushResult('running'); } });
     await page.evaluate(() => window.__hoFixer.setHook((k, a) => { if (k === 'log') window.__opLog(a); }));
     if (MODE === 'signin') {
       const why = await page.evaluate(() => window.__hoFixer._test.ensureInHouse());
@@ -142,13 +142,13 @@ async function main() {
       else { code = job.code; if (wantSave && job.mode !== 'save') { say('Save was not switched on in HotelOps: running read-only instead'); wantSave = false; } }
       const n = await page.evaluate(([c, dry, lim]) => { const f = window.__hoFixer; f.loadCode(c); f._test.setDry(dry); if (lim) f._test.st.plan.items = f._test.st.plan.items.slice(0, lim); return f._test.st.plan.items.length; }, [code, !wantSave, limit]);
       await page.evaluate(() => window.__hoFixer.setHook((k, a) => { if (k === 'log') window.__opLog(a); }));
-      say(n + ' room(s) in the plan; ' + (wantSave ? 'WILL fill empty fields and Save' : 'read-only audit'));
+      say(n + ' guest profile(s) in the plan; ' + (wantSave ? 'WILL fill empty fields and Save' : 'read-only audit'));
       await page.evaluate(() => window.__hoFixer._test.autoRun(0));
-      const processed = await page.evaluate(() => window.__hoFixer._test.st.idx);
+      const processed = await page.evaluate(() => {const s=window.__hoFixer._test.st;return s.paused?Math.min(s.idx+1,s.plan.items.length):s.idx;});
       const outcome = require('../immig-fixer-core').cloudOutcome(lines, n, wantSave, processed);
       say('finished: ' + counts.total + ' steps (room details are only in the HotelOps card)');
       const {state, ...details} = outcome;
-      await pushResult(state, { rooms: n, mode: wantSave ? 'save' : 'audit', ...details });
+      await pushResult(state, { rooms: n, guests:n, mode: wantSave ? 'save' : 'audit', ...details });
       if (state === 'failed') process.exitCode = 1;
     }
   } catch (e) { try { if (FB) await FB.put('operaCloudResult', { at: Date.now(), state: 'failed', mode: MODE, tag:RUN_TAG,target,error: mask(e && e.message || e).slice(0, 200), lines: [] }); } catch (_) {} throw e;

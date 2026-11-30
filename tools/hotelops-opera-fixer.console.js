@@ -1,24 +1,11 @@
-/* HotelOps · Opera profile fixer (opt-in, separate from the Opera reader)
- *
- * Fills EMPTY Gender / Nationality / ID type / ID number in a guest's Opera Cloud profile, from a plan
- * he approved in HotelOps (Immigration Check → Fix in Opera → "Copy plan"). It never saves.
- *
- * What it does, in order, for the one guest he picked:
- *  1. Checks the profile on screen is that guest (every name word, any order). Wrong or unclear name: it stops.
- *  2. Reads each field. A field that already has a value (a masked number counts as a value) is never touched.
- *  3. DRY RUN is on by default: it only shows what it would fill. Turn it off to fill.
- *  4. Clicks the profile's "Edit" button if the fields are not open, types the approved values, reads them
- *     back, and highlights what it changed. It STOPS there: pressing Save is his job.
- * It never clicks Save, OK, Submit, Apply, Confirm, Done, Yes, Delete or Cancel (hard-coded refusal), never
- * touches any other field, and never sends anything anywhere. The plan stays in this tab. The change log
- * keeps the room, the field and the new value (ID numbers as last 4 only), never a name.
- *
-Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > Manage Reservation > click the guest name =
- * Manage Profile > left menu Identification. Read mode shows Personal Details (Nationality "NG Nigeria", Gender "M") and the ID
- * table (ID Type / ID Number masked / Issued Country...). After "Edit" these become text boxes (with a magnifier list) that take
- * codes: Nationality AE/NG..., Gender M/F, ID Type PAS... Start (auto mode) opens each guest itself by clicking only the In House breadcrumb, Search, a confirmation number, the guest name and the Identification menu. It never presses the magnifier, "New" or the red X, and an
- * ID Number that shows as masked counts as already filled.
- * Use: Opera Cloud tab → F12 → Console → paste → Enter. Paste the plan into the small window and press Load.
+/* HotelOps · reviewed Opera profile fixes.
+ * Reads the exact guest profile and fills only reviewed empty identity fields.
+ * Manual Fill stops before Save. An approved automatic save run saves only the
+ * fields actually filled and verifies their read-only values on the same profile.
+ * Existing/ambiguous document rows are never replaced or duplicated. A new ID
+ * row requires both reviewed type and number. Unverified Saves stop the run.
+ * Room and opaque guest keys distinguish shared-room results; document logs keep
+ * only the last four characters. Financial and reservation actions are forbidden.
  */
 (function () {
   'use strict';
@@ -77,39 +64,50 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
   function nameOk(planName, shown) {
     const A = words(planName), B = words(shown);
     if (!A.length || A.length !== B.length) return false;
-    const sb = new Set(B); return A.every(t => sb.has(t));
+    return [...A].sort().join('|')===[...B].sort().join('|');
   }
-  /** the value box next to a label ("Gender", "Nationality", "ID Number"), as { el, value, kind } */
+  /** Read the native field or the value cell belonging to its exact visible label. */
   function fieldFor(label, scope) {
-    const lab = fold(label), root = scope || document.body;
-    const labels = [...root.querySelectorAll('label,span,div,th,td,oj-label,td span')].filter(n => vis(n) && n.children.length === 0 && fold(own(n)) === lab);
-    const INPUT = 'input:not([type=hidden]):not([type=checkbox]):not([type=password]):not([type=submit]),select,textarea,[role=combobox]';
-    // Oracle can bind the label to a combobox wrapper. Only native fields accept the native value setter.
-    const native = node => {
-      if (!node) return null;
-      if (node.matches('input,select,textarea')) return vis(node) && node.matches(INPUT) ? node : null;
-      const choices = [...node.querySelectorAll(INPUT)].filter(e => /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) && vis(e));
-      return choices.length === 1 ? choices[0] : null;
-    };
-    for (const l of labels) {
-      let box = l.tagName === 'LABEL' && l.htmlFor ? native(document.getElementById(l.htmlFor)) : null;
-      let p = l.parentElement;
-      for (let i = 0; i < 2 && p && !box; i++, p = p.parentElement) box = native(p);
-      if (box) return { el: box, value: box.value, editable: !box.readOnly && !box.disabled, label: l };
+    const lab=fold(label),root=scope||document.body;
+    const labels=[...root.querySelectorAll('label,span,div,th,td,oj-label,td span')].filter(n=>vis(n)&&n.children.length===0&&fold(own(n))===lab).sort((a,b)=>(b.tagName==='LABEL'&&!!b.htmlFor)-(a.tagName==='LABEL'&&!!a.htmlFor));
+    const reads=[];
+    const INPUT='input:not([type=hidden]):not([type=checkbox]):not([type=password]):not([type=submit]),select,textarea';
+    const native=node=>{if(!node)return null;if(node.matches(INPUT))return vis(node)?node:null;const choices=[...node.querySelectorAll(INPUT)].filter(vis);return choices.length===1?choices[0]:null;};
+    for(const l of labels){
+      const bound=l.tagName==='LABEL'&&l.htmlFor?document.getElementById(l.htmlFor):null,cell=l.closest('td,th'),next=cell?.nextElementSibling;
+      const candidates=[bound,next];let parent=l.parentElement;for(let i=0;i<2&&parent;i++,parent=parent.parentElement)candidates.push(parent);
+      for(const n of candidates){if(n&&n.contains(l)&&[...n.querySelectorAll('label')].some(other=>vis(other)&&other!==l&&fold(own(other))!==lab))continue;const box=native(n);if(box)return {el:box,value:box.value,editable:!box.readOnly&&!box.disabled,label:l};}
+      for(const n of [bound,next,l.nextElementSibling])if(n&&vis(n)&&n!==l&&!n.contains(l)&&!n.querySelector('label,th,input,select,textarea'))reads.push({el:null,value:own(n),editable:false,label:l});
+      const holder=l.parentElement;if(holder){const otherLabels=[...holder.querySelectorAll('label')].filter(vis);if(otherLabels.length<=1)reads.push({el:null,value:own(holder).replace(own(l),'').trim(),editable:false,label:l});}
     }
-    for (const l of labels) {
-      // read-only display: the text right after the label
-      const holder = l.parentElement; if (holder) {
-        const txt = own(holder).replace(own(l), '').trim();
-        return { el: null, value: txt, editable: false, label: l };
-      }
-    }
-    return null;
+    return reads[0]||null;
   }
-  const FIELD_LABELS = { gender: ['Gender'], nationality: ['Nationality'], idType: ['ID Type'], idNumber: ['ID Number'] };
-  function readField(f) {
-    for (const lb of FIELD_LABELS[f]) { const r = fieldFor(lb); if (r) return r; }
-    return null;
+  const FIELD_LABELS={gender:['Gender'],nationality:['Nationality'],idType:['ID Type','Document Type'],idNumber:['ID Number','Document Number']};
+  function documentField(field){
+    const headers=field==='idType'?FIELD_LABELS.idType:FIELD_LABELS.idNumber,found=[];
+    for(const table of document.querySelectorAll('table')){
+      if(!vis(table))continue;const rows=[...table.querySelectorAll('tr')].filter(r=>vis(r)&&r.closest('table')===table),head=rows.find(r=>[...r.cells].some(c=>/^id type|^document type/i.test(own(c)))&&[...r.cells].some(c=>/^id number|^document number/i.test(own(c))));if(!head)continue;
+      const cells=[...head.cells],index=cells.findIndex(c=>headers.some(h=>fold(own(c))===fold(h)));if(index<0)continue;
+      const data=rows.filter(r=>r!==head&&r.cells.length>=cells.length&&!r.querySelector('th')&&!/^(no data|no records|no results)/i.test(own(r)));
+      if(!data.length){found.push({el:null,value:'',editable:false,label:cells[index],emptyDocumentTable:true});continue;}
+      const primary=data.filter(r=>/\bprimary\b/i.test(own(r))||r.querySelector('input[type=checkbox]:checked')),chosen=primary.length===1?primary[0]:data.length===1?data[0]:null;
+      if(!chosen){found.push({el:null,value:'[multiple documents: primary not verified]',editable:false,label:cells[index],documentAmbiguous:true});continue;}
+      const cell=chosen.cells[index],inputs=[...cell.querySelectorAll('input:not([type=hidden]),select,textarea')].filter(vis),box=inputs.length===1?inputs[0]:null;
+      found.push({el:box,value:box?box.value:own(cell),editable:!!box&&!box.readOnly&&!box.disabled,label:cells[index],documentRow:chosen});
+    }
+    return found.length===1?found[0]:null;
+  }
+  function readField(f){
+    if(f==='idType'||f==='idNumber'){const doc=documentField(f);if(doc)return doc;}
+    for(const lb of FIELD_LABELS[f]){const r=fieldFor(lb);if(r)return r;}return null;
+  }
+  function sameValue(field,shown,wanted){
+    const a=fold(shown),b=fold(wanted);if(a===b)return true;
+    if(field==='gender'){const gender=v=>/^(m|male|m male)$/.test(v)?'M':/^(f|female|f female)$/.test(v)?'F':'';return !!gender(a)&&gender(a)===gender(b);}
+    if(field==='nationality'){if(a.startsWith(b+' '))return true;try{return /^[A-Z]{2}$/.test(wanted)&&a===fold(new Intl.DisplayNames(['en'],{type:'region'}).of(wanted));}catch(_){return false;}}
+    if(field==='idType'){const type=v=>/^(pas|passport)(?: |$)/.test(v)?'PAS':/^(res|residence permit)(?: |$)/.test(v)?'RES':/^(idc|identity card)(?: |$)/.test(v)?'IDC':v;return type(a)===type(b);}
+    if(field==='idNumber'){const clean=v=>String(v||'').replace(/[\s-]/g,'').toUpperCase();if(/^[X*•x]{3,}/.test(String(shown).trim())){const tail=clean(shown).replace(/^[X*•]+/,'');return tail.length>=4&&clean(wanted).endsWith(tail);}return clean(shown)===clean(wanted);}
+    return a.startsWith(b+' ');
   }
   const isEmpty = v => { const s = String(v == null ? '' : v).trim(); return !s || /^[-–—_.]+$/.test(s) || /^(unknown|u|n\/a|none)$/i.test(s); };
 
@@ -141,10 +139,10 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
     const d = Object.getOwnPropertyDescriptor(ctor.prototype, 'value');
     if (d && d.set) d.set.call(el, v); else el.value = v;
   };
-  async function type(el, text) {
+  async function type(el, text, field) {
     el.focus(); setNative(el, ''); el.dispatchEvent(new Event('input', { bubbles: true }));
     if (el.tagName === 'SELECT') {
-      const o = [...el.options].find(o => fold(o.value) === fold(text) || fold(o.textContent) === fold(text) || fold(o.textContent).startsWith(fold(text) + ' '));
+      const matches=[...el.options].filter(o=>sameValue(field,o.value,text)||sameValue(field,o.textContent,text)),o=matches.length===1?matches[0]:null;
       if (!o) return false; setNative(el, o.value); el.dispatchEvent(new Event('change', { bubbles: true })); return true;
     }
     // key by key, like typing (Opera's boxes commit on key events plus leaving the box)
@@ -157,7 +155,7 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
     await sleep(250);
     // a list that opens under the box (Oracle JET combobox): pick the one row that starts with the value
     const opts = [...document.querySelectorAll('[role=option],li[role=option],.oj-listbox-result,.oj-listbox-result-label')].filter(vis).filter(o => !FORBIDDEN.test(own(o)));
-    const want = fold(text), pick = opts.filter(o => { const t = fold(own(o)); return t === want || t.startsWith(want + ' ') || t.startsWith(want); });
+    const pick=opts.filter(o=>sameValue(field,own(o),text));
     if (pick.length === 1) { pick[0].click(); await sleep(150); }
     else if (pick.length > 1) return false;
     el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('blur', { bubbles: true })); try { el.blur(); } catch (_) {}
@@ -166,7 +164,7 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
   }
   const say = (m, bad) => { if (UI.msg) { UI.msg.textContent = m; UI.msg.style.color = bad ? '#c0392b' : '#1b6b3a'; } try { if (st.hook) st.hook('say', m, !!bad); } catch (_) {} };
   function logIt(item, field, value, result) {
-    const e = { t: new Date().toISOString(), hotel: (st.plan && st.plan.hotel) || '', room: item.room, arrival: item.arrival || '', field, to: field === 'idNumber' ? last4(value) : value, result, dry: st.dry };
+    const e = { t: new Date().toISOString(), hotel: (st.plan && st.plan.hotel) || '', room: item.room, guestKey: item.id || hash(norm(item.room)+'|'+fold(item.name)+'|'+String(item.arrival||'')), arrival: item.arrival || '', field, to: field === 'idNumber' ? last4(value) : value, result, dry: st.dry };
     st.log.push(e); saveLog(); renderLog(); try { if (st.hook) st.hook('log', e); } catch (_) {}
   }
 
@@ -177,32 +175,34 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
     if (!nameOnScreen(item.name)) return { ok: false, why: 'The profile open is not room ' + item.room + '\'s guest (name does not match). Nothing was changed.' };
     const rows = item.fields.map(f => {
       const r = readField(f.field);
-      return { f, found: !!r, empty: r ? isEmpty(r.value) : false, masked: r ? isMaskedVal(r.value) : false, editable: r ? r.editable : false, current: r ? r.value : '' };
+      return { f, found: !!r, empty: r ? isEmpty(r.value) : false, masked: r ? isMaskedVal(r.value) : false, editable: r ? r.editable : false, ambiguous:!!r?.documentAmbiguous, current: r ? r.value : '' };
     });
     return { ok: true, rows };
   }
   // Adds the ID document of a guest who has none (Edit is already open): New > ID Type > ID Number > Primary ticked. Only here is "New" pressed, and never when a document exists.
   async function addIdDocument(item, typeRow, numRow, res) {
-    if (/\((primary)\)/i.test(document.body.innerText || '') || /\bPrimary\b[^\n]*\n?[^\n]*\b(PAS|IDC|RES|DRL|GCC ID)\b/.test(document.body.innerText || '')) { res.bad.push('a document already exists, not adding a second one'); logIt(item, 'idType', typeRow ? typeRow.f.value : '', 'not adding: a document already exists'); return; }
+    if (documentField('idType')&&!documentField('idType').emptyDocumentTable||!isEmpty(readField('idType')?.value)) { res.bad.push('the existing document field is still read-only; no second document was added'); logIt(item, 'idType', typeRow ? typeRow.f.value : '', 'not adding: a document already exists'); return; }
     const idPanel = n => { for (let p = n; p; p = p.parentElement) if (/Identification/.test(own(p).slice(0, 400)) && !/Scan ID/.test('')) return true; return false; };
     const nb = [...document.querySelectorAll('button,a,[role=button],oj-button')].filter(b => vis(b) && /^new$/i.test((b.getAttribute('aria-label') || own(b)).trim()));
     const nbtn = nb.find(idPanel) || nb[0];
+    if(!typeRow||!numRow){res.bad.push('an approved document type and number are required for a new row');return;}
     if (!nbtn) { res.bad.push('no New button for the ID document'); logIt(item, 'idType', '', 'no New button found'); return; }
     logIt(item, 'idType', '', 'no ID document: pressing New ' + dsc(nbtn)); nbtn.click();   // the one deliberate press of New; nothing is saved
     const tb = await waitFor(() => { const r = readField('idType'); return r && r.editable && isEmpty(r.value) ? r : null; }, 8000);
     if (!tb) { res.bad.push('the new ID row did not show an ID Type box'); logIt(item, 'idType', '', 'new row: no ID Type box; page shows: ' + labelsNow().slice(0, 160)); return; }
     for (const r of [typeRow, numRow].filter(Boolean)) {
+      if(r.f.field==='idNumber'&&!sameValue('idType',readField('idType')?.value,typeRow.f.value)){res.bad.push('the new document type was not accepted; number held');continue;}
       const cur = r.f.field === 'idType' ? tb : await waitFor(() => { const x = readField('idNumber'); return x && x.editable ? x : null; }, 5000);
       if (!cur) { res.bad.push('ID Number box not found on the new row'); logIt(item, r.f.field, r.f.value, 'new row: box not found'); continue; }
-      const picked = await type(cur.el, r.f.value); const back = readField(r.f.field), shown = back ? String(back.value) : '';
-      if (picked && fold(shown).startsWith(fold(r.f.value).slice(0, 4))) { cur.el.style.outline = '3px solid #1b9c5a'; res.done++; logIt(item, r.f.field, r.f.value, 'filled on the new row, not saved'); }
+      const picked = await type(cur.el, r.f.value, r.f.field); const back = readField(r.f.field), shown = back ? String(back.value) : '';
+      if (picked && (sameValue(r.f.field,shown,r.f.value)||back?.el?.tagName==='SELECT'&&sameValue(r.f.field,back.el.selectedOptions[0]?.textContent,r.f.value))) { cur.el.style.outline = '3px solid #1b9c5a'; res.done++;res.changed.push(r.f); logIt(item, r.f.field, r.f.value, 'filled on the new row, not saved'); }
       else { res.bad.push(FIELDS[r.f.field] + ' not accepted'); logIt(item, r.f.field, r.f.value, 'could not fill on the new row: type it yourself'); }
     }
     const pl = [...document.querySelectorAll('label')].find(l => vis(l) && fold(own(l)) === 'primary'); const cb = pl && (pl.htmlFor ? document.getElementById(pl.htmlFor) : pl.parentElement.querySelector('input[type=checkbox]'));
     if (cb && cb.type === 'checkbox' && !cb.checked) { cb.click(); logIt(item, 'primary', '', 'ticked Primary'); }
   }
   async function fill(item) {
-    const res = { done: 0, bad: [], note: '' };
+    const res = { done: 0, changed: [], bad: [], note: '' };
     if (st.busy) { res.bad.push('busy'); return res; } st.busy = true;
     try {
       let c = check(item);
@@ -213,19 +213,22 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
         if (st.dry) logIt(item, 'idNumber', idRow.f.value, 'dry run: would open Show Masked Information to check the ID number');
         else if (await revealMasked(item)) c = check(item);
       }
+      c.rows.filter(r=>r.ambiguous).forEach(r=>res.bad.push(FIELDS[r.f.field]+' has multiple documents; no primary row verified'));
       let todo = c.rows.filter(r => r.found && r.empty);
+      const numberTodo=todo.find(r=>r.f.field==='idNumber'),approvedType=item.fields.find(f=>f.field==='idType'),currentType=readField('idType');
+      if(numberTodo&&(!approvedType||!currentType||!isEmpty(currentType.value)&&!sameValue('idType',currentType.value,approvedType.value))){res.bad.push('the existing ID type does not match the approved document; number held');logIt(item,'idNumber','','held: document type not verified');todo=todo.filter(r=>!['idType','idNumber'].includes(r.f.field));}
       // an ID number is only typed together with its ID type; Opera keeps masked numbers non-editable and they count as filled
       c.rows.filter(r => !r.found).forEach(r => { res.bad.push(FIELDS[r.f.field] + ' not found on screen'); logIt(item, r.f.field, r.f.value, 'field not found on screen'); });
       c.rows.filter(r => r.found && !r.empty).forEach(r => logIt(item, r.f.field, r.f.value, 'skipped: already has a value'));
       if (!todo.length) { say(res.bad.length ? 'Could not find: ' + res.bad.join(', ') : 'Nothing to fill: every approved field is already set.', !!res.bad.length); return res; }
       if (st.dry) { todo.forEach(r => logIt(item, r.f.field, r.f.value, 'dry run: would fill')); say('Dry run: would fill ' + todo.map(r => FIELDS[r.f.field]).join(', ') + '. Untick Dry run to fill.', false); res.note = 'would fill ' + todo.length; return res; }
-      if (todo.some(r => !r.editable)) {
+      if (todo.some(r => !r.editable&&!readField(r.f.field)?.emptyDocumentTable)) {
         const btns = findEditButtons();
         if (!btns.length) { say('The fields are read-only and no Edit button was found. Open Edit yourself, then press Fill again.', true); res.bad.push('no Edit button'); return res; }
         // the Edit of the panel that holds the first needed field (nearest ancestor that contains one)
         const first = readField(todo[0].f.field); let scopeBtn = null;
-        for (let p = first && first.label ? first.label.parentElement : null; p && !scopeBtn; p = p.parentElement) { const inside = btns.filter(b => p.contains(b)); if (inside.length) scopeBtn = inside[0]; }
-        if (!scopeBtn) scopeBtn = btns[0];
+        for (let p = first && first.label ? first.label.parentElement : null; p && !scopeBtn; p = p.parentElement) { const inside = btns.filter(b => p.contains(b)); if (inside.length===1) scopeBtn = inside[0];else if(inside.length>1)break; }
+        if (!scopeBtn&&btns.length===1) scopeBtn=btns[0];if(!scopeBtn){res.bad.push('the Edit action for the approved fields is ambiguous');return res;}
         safeClick(scopeBtn); const tE = Date.now(); await waitFor(() => !busy() && (todo.some(r => { const x = readField(r.f.field); return x && x.editable; }) || [...document.querySelectorAll('button,a,[role=button],oj-button')].some(b => vis(b) && /^save$/i.test((b.getAttribute('aria-label') || own(b)).trim()))), 12000); logIt(item, 'edit', '', 'edit mode ready after ' + (Date.now() - tE) + ' ms');
       }
       const done = [], pendingId = [];
@@ -233,10 +236,11 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
         const cur = readField(r.f.field);
         if (!cur || !cur.editable) { if (r.f.field === 'idType' || r.f.field === 'idNumber') { pendingId.push(r); continue; } res.bad.push(FIELDS[r.f.field] + ' not editable'); logIt(item, r.f.field, r.f.value, 'field not editable after Edit'); continue; }
         if (!isEmpty(cur.value)) { logIt(item, r.f.field, r.f.value, 'skipped: filled meanwhile'); continue; }
-        const picked = await type(cur.el, r.f.value);
+        if(r.f.field==='idNumber'&&(!approvedType||!sameValue('idType',readField('idType')?.value,approvedType.value))){res.bad.push('ID type changed before number entry; number held');continue;}
+        const picked = await type(cur.el, r.f.value, r.f.field);
         const back = readField(r.f.field), shownVal = back ? String(back.value) : '';
-        const good = picked && fold(shownVal).startsWith(fold(r.f.value));
-        if (good) { cur.el.style.outline = '3px solid #1b9c5a'; cur.el.style.outlineOffset = '2px'; done.push(FIELDS[r.f.field]); res.done++; logIt(item, r.f.field, r.f.value, 'filled, not saved'); }
+        const good = picked && (sameValue(r.f.field,shownVal,r.f.value)||back?.el?.tagName==='SELECT'&&sameValue(r.f.field,back.el.selectedOptions[0]?.textContent,r.f.value));
+        if (good) { cur.el.style.outline = '3px solid #1b9c5a'; cur.el.style.outlineOffset = '2px'; done.push(FIELDS[r.f.field]); res.done++;res.changed.push(r.f); logIt(item, r.f.field, r.f.value, 'filled, not saved'); }
         else { res.bad.push(FIELDS[r.f.field] + ' not accepted'); logIt(item, r.f.field, r.f.value, 'could not fill: type it yourself'); }
       }
       if (pendingId.length) {
@@ -430,6 +434,7 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
   }
   // Save the profile after filling (only called outside dry run): press Save, wait, read any dialog, re-read the fields
   async function saveProfile(item) {
+    if(!nameOnScreen(item.name))return {ok:false,why:'The profile identity changed before Save; no Save was sent.'};
     const btn = [...document.querySelectorAll('button,a,[role=button],oj-button')].find(b => vis(b) && /^save$/i.test((b.getAttribute('aria-label') || own(b)).trim()));
     if (!btn) return { ok: false, why: 'no Save button found' };
     logIt(item, 'save', '', 'pressing Save ' + dsc(btn)); btn.click();   // the one deliberate Save, profile fields only
@@ -442,12 +447,13 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
     }
     const dlg = [...document.querySelectorAll('[role=dialog],[role=alertdialog],oj-dialog,.oj-dialog,[class*=messages],[class*=error-message]')].filter(vis).map(own).join(' ').replace(/\s+/g, ' ').trim();
     if (dlg) { logIt(item, 'save', '', 'Opera message: ' + dlg.slice(0, 200)); return { ok: false, why: dlg, dialog: true }; }
+    if(!nameOnScreen(item.name))return {ok:false,why:'The profile identity changed after Save. Verify the outcome in Opera.'};
     const miss = [];
-    for (const f of item.fields) { if (!f.value) continue; const r = readField(f.field); if (!r) { miss.push(FIELDS[f.field] + ' not visible'); continue; } if (f.field === 'idNumber') { if (isEmpty(r.value)) miss.push('ID number empty'); } else if (!fold(String(r.value)).startsWith(fold(f.value).slice(0, 4))) miss.push(FIELDS[f.field] + ' differs'); }
+    for (const f of item.fields) { if (!f.value) continue; const r = readField(f.field); if (!r) { miss.push(FIELDS[f.field] + ' not visible'); continue; } if(r.editable&&btn.isConnected&&vis(btn)){miss.push(FIELDS[f.field]+' still in Edit; save not confirmed');continue;} if (f.field === 'idNumber') { if (!sameValue(f.field,r.value,f.value)) miss.push('ID number could not be confirmed'); } else if (!sameValue(f.field,r.value,f.value)&&!(r.el?.tagName==='SELECT'&&sameValue(f.field,r.el.selectedOptions[0]?.textContent,f.value))) miss.push(FIELDS[f.field] + ' differs'); }
     if (miss.length) return { ok: false, why: 'saved but could not confirm: ' + miss.join(', ') };
     return { ok: true, why: '' };
   }
-  const CODE_V = 'v660';
+  const CODE_V = 'v667';
   async function autoRun(from) {
     if (st.auto || !st.plan) return; st.auto = true; st.stop = false; setBtns();
     logIt({}, 'version', '', 'fixer code ' + CODE_V + ', helper ' + (window.__hoFxVer || 'unknown'));
@@ -464,10 +470,10 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
         const res = await fill(it);
         logIt(it, 'guest', '', (res.bad.length ? (res.done ? 'PARTIAL ' : 'FAILED ') + res.bad.join('; ').slice(0, 90) + ' ' : 'DONE ' + (st.dry ? '(dry run) ' : '')) + (Date.now() - TG) + ' ms');
         if (!st.dry && res.done) {
-          const sv = await saveProfile(it);
+          const sv = await saveProfile({...it,fields:res.changed});
           logIt(it, 'guest', '', sv.ok ? 'SAVED ' + res.done + ' field(s) ' + (Date.now() - TG) + ' ms' : 'SAVE FAILED ' + sv.why.slice(0, 120));
           summ.push([it.room, sv.ok ? 'saved' : 'failed', sv.ok ? '' : sv.why.slice(0, 60)]);
-          if (sv.dialog) { st.paused = true; say('Room ' + it.room + ': Opera shows a message: "' + sv.why.slice(0, 150) + '". Answer it in Opera, then press Next guest.', true); return; }
+          if (!sv.ok) { st.paused = true; say('Room ' + it.room + ': Save needs checking: ' + sv.why.slice(0,150) + '. Verify the profile in Opera before retrying.', true); return; }
         } else summ.push([it.room, st.dry ? 'dry run' : res.bad.length ? 'failed' : 'nothing to fill', res.bad.join('; ').slice(0, 60)]);
       }
       const c = k => summ.filter(x => x[1] === k).length;
@@ -508,5 +514,5 @@ Real Opera layout it was built for (Ibis Styles Deira): Front Desk > In House > 
   document.documentElement.appendChild(host); renderLog();
   // helper mode (the Chrome extension sets __hoFixerLazy): the window stays hidden until HotelOps hands it a list
   if (window.__hoFixerLazy) host.style.display = 'none';
-  window.__hoFixer = { open() { host.style.display = ''; }, setHook(f) { st.hook = f; }, loadCode(code) { st.plan = decode(code); st.cur = null; st.paused = false; renderList(); setBtns(); host.style.display = ''; sh.getElementById('plan').value = ''; say('List loaded: ' + st.plan.items.length + ' room(s). Dry run is on. Press Start.', false); return st.plan.items.length; }, _test: { ensureInHouse, roomRows, decode, check, fill, st, nameOk, profileName, safeClick, setPlan(p) { st.plan = p; renderList(); setBtns(); }, autoRun, goToGuest, setDry(v) { st.dry = v; } } };
+  window.__hoFixer = { open() { host.style.display = ''; }, setHook(f) { st.hook = f; }, loadCode(code) { st.plan = decode(code); st.cur = null; st.paused = false; renderList(); setBtns(); host.style.display = ''; sh.getElementById('plan').value = ''; say('List loaded: ' + st.plan.items.length + ' room(s). Dry run is on. Press Start.', false); return st.plan.items.length; }, _test: { readField, sameValue, saveProfile, ensureInHouse, roomRows, decode, check, fill, st, nameOk, profileName, safeClick, setPlan(p) { st.plan = p; renderList(); setBtns(); }, autoRun, goToGuest, setDry(v) { st.dry = v; } } };
 })();

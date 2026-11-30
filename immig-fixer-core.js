@@ -140,21 +140,24 @@
     const rooms = {}, order = [];
     (Array.isArray(lines) ? lines : []).forEach(l => {
       const r = String(l && l.room || '').trim(); if (!r) return;
-      if (!rooms[r]) { rooms[r] = { saved: false, bad: '', complete: false, seen: false }; order.push(r); }
-      const x = rooms[r], res = String(l.result || '');
-      if (l.field === 'guest') { if (/^SAVED\b/.test(res)) x.saved = true; else if (/^DONE\b/.test(res)) x.complete = true; else if (/^SKIPPED\b/.test(res)) x.bad = x.bad || res.slice(0, 70); else if (/^(SAVE FAILED|FAILED|PARTIAL)/.test(res)) x.bad = x.bad || res.replace(/^(SAVE FAILED|FAILED|PARTIAL)\s*/, '').slice(0, 70) || 'failed'; }
+      const k=l.guestKey?r+'|'+String(l.guestKey):r;
+      if (!rooms[k]) { rooms[k] = { room:r, saved: false, bad: '', complete: false, seen: false }; order.push(k); }
+      const x = rooms[k], res = String(l.result || '');
+      if (l.field === 'guest') { if (/^SAVED\b/.test(res)) x.saved = true; else if (/^DONE\b/.test(res)) x.complete = true; else if (/^SKIPPED already done\b/.test(res)) x.complete=true; else if (/^SKIPPED\b/.test(res)) x.bad = x.bad || res.slice(0, 70); else if (/^(SAVE FAILED|FAILED|PARTIAL)/.test(res)) x.bad = x.bad || res.replace(/^(SAVE FAILED|FAILED|PARTIAL)\s*/, '').slice(0, 70) || 'failed'; }
       else if (/not found|did not open|name was not found|no Save button/i.test(res)) x.bad = x.bad || res.slice(0, 70);
       x.seen = true;
     });
     const saved = [], bad = [], none = [];
-    order.forEach(r => { const x = rooms[r]; if (x.saved && !x.bad) saved.push(r); else if (x.bad) bad.push([r, x.bad]); else if (done && x.complete) none.push(r); else if (done) bad.push([r, 'No final room result returned; check before retrying.']); });
+    const totals={},positions={};order.forEach(k=>totals[rooms[k].room]=(totals[rooms[k].room]||0)+1);
+    order.forEach(k=>{const x=rooms[k],n=positions[x.room]=(positions[x.room]||0)+1,label=x.room+(totals[x.room]>1?' · guest '+n:'');if(x.saved)saved.push(label);if(x.bad)bad.push([label,x.bad]);else if(done&&x.complete&&!x.saved)none.push(label);else if(done&&!x.saved&&!x.complete)bad.push([label,'No final guest result returned; check before retrying.']);});
     return { saved, bad, none, total: order.length };
   }
   function cloudOutcome(lines, expected, save, processed) {
     const summary = cloudSummary(lines, true), incomplete = Number(processed == null ? summary.total : processed) < expected;
     const failed = summary.bad.length > 0 || incomplete || expected === 0;
-    return { state: failed ? 'failed' : 'done', summary, saved: summary.saved.length > 0,
-      note: summary.saved.length + ' rooms confirmed saved · ' + summary.none.length + (save ? ' already filled · ' : ' previewed · ') + summary.bad.length + ' need attention',
+    const saveAttempts=(lines||[]).filter(l=>l.field==='save'&&/^pressing Save/.test(l.result||'')).length,unverifiedSaves=(lines||[]).filter(l=>l.field==='guest'&&/^SAVE FAILED/.test(l.result||'')).length;
+    return { state: failed ? 'failed' : 'done', summary, saveAttempts, unverifiedSaves, saved: summary.saved.length > 0,
+      note: summary.saved.length + ' guest profiles confirmed saved · ' + summary.none.length + (save ? ' already filled · ' : ' previewed · ') + summary.bad.length + ' need attention',
       ...(failed ? { error: expected === 0 ? 'No approved guest fields were in this plan. Review your selection before running again.' : incomplete ? 'The run stopped before every selected guest returned a final result. Review the room results before retrying.' : summary.bad.length + ' guest profile(s) could not be completed. Confirmed saves and exact reasons are listed below.' } : {}) };
   }
   return { cloudOutcome, cloudSummary, countryCode, countryList, normRoom, tokens, nameMatch, docKind, last4, isMasked, isEmptyValue, matchInhouse, ID_TYPES, UAE_ID_TYPES, buildPlan, encodePlan, decodePlan, logEntry, FIELDS };
