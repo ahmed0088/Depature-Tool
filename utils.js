@@ -668,7 +668,7 @@ document.addEventListener('DOMContentLoaded', () => {
 //  a one-tap way to drop the cache and reload.
 //
 //  Keep in step with CACHE_NAME in sw.js.
-const APP_VERSION = 'v663';
+const APP_VERSION = 'v664';
 
 async function appForceUpdate() {
   if (!confirm('Reload the app and fetch the newest version?')) return;
@@ -948,7 +948,7 @@ function buildStyledWorkbook(sheets, styles) {
   });
   const files = [];
   sheets.forEach((s, i) => {
-    const rows = s.rows.map((row, r) => '<row r="' + (r + 1) + '"' + (r === 0 ? ' ht="32" customHeight="1"' : r === 3 || r === 5 ? ' ht="30" customHeight="1"' : '') + '>' + row.map((v, c) => {
+    const rows = s.rows.map((row, r) => '<row r="' + (r + 1) + '"' + (Number.isFinite(s.rowHeights?.[r]) ? ' ht="' + Math.max(12,Math.min(409,s.rowHeights[r])) + '" customHeight="1"' : r === 0 ? ' ht="32" customHeight="1"' : r === 3 || r === 5 ? ' ht="30" customHeight="1"' : '') + '>' + row.map((v, c) => {
       const ref = _colName(c) + (r + 1), style = s.styleAt ? s.styleAt(r, c) || 0 : 0, tag = '<c r="' + ref + '" s="' + style + '"';
       if (v == null || v === '') return tag + '/>';
       if (typeof v === 'number') { if (!Number.isFinite(v)) throw new Error('Invalid number in export.'); return tag + '><v>' + v + '</v></c>'; }

@@ -72,7 +72,7 @@ jobs:
         if: matrix.group == 'Opera authentication'
         run: |
           node tests/opera-cloud.test.js
-          node --test tests/opera-scan.test.js tests/opera-reservation-export.test.js tests/opera-high-balances.test.js
+          node --test tests/opera-scan.test.js tests/opera-reservation-export.test.js tests/opera-high-balances.test.js tests/opera-balances-export.test.js
           node tests/opera-scan-reader.browser.test.js
           node tests/opera-adf-reports.browser.test.js
           node tests/opera-activity-reports.browser.test.js

@@ -18,7 +18,7 @@ const read=f=>fs.readFileSync(__dirname+'/../'+f,'utf8');
    const realSet=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(this===localStorage||this===sessionStorage)throw new DOMException("Setting the value exceeded the quota.",'QuotaExceededError');return realSet.call(this,k,v);};
    if(noPersistence)Object.defineProperty(window,'indexedDB',{value:undefined});
   },{fail,noPersistence});const p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
-  async function load(reload=false){if(reload)await p.reload();else await p.goto('https://storage.hotelops.test/');for(const f of ['opera-auto-core.js','opera-scan-core.js','opera-scan.js'])await p.addScriptTag({content:read(f)});await p.waitForFunction(()=>OperaScan.state.evidenceLevel==='full');await p.waitForSelector('[data-osc-use="departures"]');}
+  async function load(reload=false){if(reload)await p.reload();else await p.goto('https://storage.hotelops.test/');for(const f of ['opera-auto-core.js','opera-scan-core.js','opera-scan.js'])await p.addScriptTag({content:read(f)});await p.waitForFunction(()=>OperaScan.state.evidenceLevel==='full');await p.evaluate(()=>OperaScan.setView('lists'));await p.waitForSelector('[data-osc-use="departures"]');}
   await load();return {p,context,errors,load};
  }
  const {p,context,errors,load}=await setup();assert.equal(await p.evaluate(()=>imports.length),0,'legacy default auto-sync becomes a review-first choice');assert.equal(await p.locator('#oscUpdate').isDisabled(),true);assert.equal(await p.locator('#oscSync').isChecked(),false);

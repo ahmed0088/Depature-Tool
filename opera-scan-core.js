@@ -76,6 +76,40 @@ function balanceReview(result,ctx,{minimum='',scope='guests',query='',now=Date.n
  const stable=rows.filter(r=>!r.conflict),total=stable.reduce((sum,r)=>sum+r.cents,0),due=stable.filter(r=>r.dueToday).reduce((sum,r)=>sum+r.cents,0);
  return {issue:'',rows,minimumCents:min,totalCents:Number.isSafeInteger(total)?total:null,dueCents:Number.isSafeInteger(due)?due:null,conflicts:rows.filter(r=>r.conflict).length,unknown,pmCount,warnings,businessDate:day};
 }
+function balanceWorkbook(result,ctx,options={}){
+ const review=balanceReview(result,ctx,options);if(review.issue)throw Error(review.issue);
+ const scopeNames={guests:'Guest balances',departures:'Departures today',inhouse:'In-house guests',pm:'PM / holding accounts'},scope=Object.hasOwn(scopeNames,options.scope)?options.scope:'guests',hotel=String(result.target.name||result.hotel),readAt=new Date(result.finishedAt).toLocaleString('en-GB',{timeZone:'Asia/Dubai'}),generated=new Date(options.now??Date.now()).toLocaleString('en-GB',{timeZone:'Asia/Dubai'}),amount=c=>c===null?null:c/100;
+ const styles=[{color:'243449',wrap:true},{bold:true,color:'FFFFFF',fill:'172033',size:18},{color:'52647A',fill:'EEF2F8',wrap:true},{bold:true,color:'FFFFFF',fill:'5145A6',wrap:true},{fill:'F4F6FA',wrap:true},{numFmtId:4,align:'right'},{fill:'F4F6FA',numFmtId:4,align:'right'},{bold:true,fill:'DCEDE8',color:'145345',numFmtId:4,wrap:true},{fill:'FFF1D6',color:'854D0E',wrap:true},{fill:'FFF1D6',color:'854D0E',numFmtId:4,wrap:true},{numFmtId:3,align:'right'},{fill:'F4F6FA',numFmtId:3,align:'right'},{fill:'FFF1D6',color:'854D0E',numFmtId:3,align:'right'}],sheets=[];
+ const min=options.minimum===''||options.minimum===undefined?'All positive balances':'Minimum AED '+amount(review.minimumCents).toFixed(2),search=String(options.query||'').trim();
+ function sheet(name,headers,data,cols,{total=null,conflicts=[],currency=()=>false}={}){
+  const rows=[['HIGH BALANCES · '+name.toUpperCase()],[hotel+' · Opera '+result.target.property],['Business date '+review.businessDate+' · Read '+readAt+' Dubai'],[scopeNames[scope]+' · '+min+' · Search: '+(search||'none')],['Exported '+generated+' Dubai · Observed balances; check full billing and payment terms.'],headers,...data];if(total)rows.push(total);
+  const end=String.fromCharCode(64+headers.length),conflictRows=new Set(conflicts.map(i=>i+6));
+  sheets.push({name,rows,cols,freezeRows:6,filterRow:6,filterEnd:6+data.length,merges:[1,2,3,4,5].map(n=>'A'+n+':'+end+n),rowHeights:Object.fromEntries(rows.map((_,i)=>[i,i===0?34:i<5?28:i===5?32:40])),styleAt:(r,c)=>r===0?1:r<5?2:r===5?3:total&&r===rows.length-1?7:conflictRows.has(r)?(typeof rows[r][c]==='number'?(currency(r-6,c)?9:12):8):typeof rows[r][c]==='number'?(currency(r-6,c)?(r%2?6:5):(r%2?11:10)):(r%2?4:0)});
+ }
+ sheet('Summary',['Metric','Value','Explanation'],[
+  ['Bookings shown',review.rows.length,'Matches the selected minimum, view and search.'],
+  ['Balance shown · AED',amount(review.totalCents),'Only non-conflicting balances; each confirmation is counted once.'],
+  ['Departing today · AED',amount(review.dueCents),'Subset of shown balances with a consistent departure on the business date.'],
+  ['Conflicting bookings',review.conflicts,'Shown in the detail sheet with blank balance cells; excluded from totals.'],
+  ['Unread source balances',review.unknown,'All source bookings without a readable amount; unknown does not mean zero.'],
+  ['PM accounts in sources',review.pmCount,'Holding accounts are separate from guest totals; choose the PM view to export them.'],
+  ['Scope',scopeNames[scope],'Balances are observations, not confirmed amounts to collect.'],
+  ['Minimum · AED',amount(review.minimumCents),min],['Search',search||'None','Applied to the room, confirmation and guest.'],
+  ['Stay amount check','Not performed','Full stay amounts, routing, payments and approved credit need billing review.']
+ ],[30,26,88],{currency:(r,c)=>c===1&&[1,2,7].includes(r)});
+ const headers=['#','Room','Confirmation','Guest','Arrival','Departure','Balance · AED','Observed amounts · AED','Departing today','Sources','Status','Next check'];
+ const rows=review.rows.map((r,i)=>[i+1,String(r.room),String(r.conf),r.name,r.arrival,r.departure,amount(r.cents),r.amounts.map(c=>(c/100).toFixed(2)).join(' / '),r.dueToday?'Yes':'No',r.sources.map(k=>k==='bill'?'Scanned bill':LABELS[k]).join(' + '),r.conflict?'Conflicting readings':r.stayChanged?'Departure changed':r.pm?'PM holding account':'Review billing',r.conflict?'Run a fresh scan and check the full bill.':r.stayChanged?'Refresh the booking; departure changed between lists.':r.pm?'Verify the owning bill before settlement.':'Check payments, deposits, routing and approved credit before requesting payment.']);
+ const total=['Total · non-conflicting shown','','','','','',amount(review.totalCents),'Conflicts excluded: '+review.conflicts];
+ sheet('High balances',headers,rows,[7,12,22,30,15,15,19,28,20,30,24,70],{total,currency:(_r,c)=>c===6,conflicts:review.rows.map((r,i)=>r.conflict?i:-1).filter(i=>i>=0)});
+ const checks=review.warnings.map(text=>['Coverage','Needs checking',text]);
+ for(const kind of ['departures','inhouse']){const s=result.screens?.find(s=>s.kind===kind),valid=s?.state==='complete'&&!coverage(s.snapshot,result.target);checks.push([LABELS[kind],valid?s.snapshot.total+' reservations verified':s?.state||'Not read',valid?'Complete list for '+s.snapshot.businessDate:s?.reason||'Not included in this scan.']);}
+ if(review.unknown)checks.push(['Unread amounts',review.unknown,'These source bookings are excluded from monetary totals.']);
+ if(review.conflicts)checks.push(['Conflicting amounts',review.conflicts,'Do not sum both readings or assume either reading is final.']);
+ if(review.pmCount)checks.push(['PM separation',review.pmCount,'PM rooms 9000 and above are separate from guest balances.']);
+ checks.push(['Report basis','Observed balances','Only the displayed filtered rows are exported. No posting or payment has been changed.']);
+ sheet('Checks and coverage',['Check','Result','Explanation'],checks,[30,30,88]);
+ return {filename:'High_balances_'+result.target.property+'_'+review.businessDate+'_'+scope+'.xlsx',sheets,styles,review};
+}
 function findings(screens,board=[]){
  const snaps={};for(const s of screens||[])if(s.state==='complete'&&s.snapshot)snaps[s.kind]=s.snapshot;
  const due=new Map(),departures=new Set((snaps.departures?.rows||[]).map(r=>String(r.conf))),inhouse=new Set((snaps.inhouse?.rows||[]).map(r=>String(r.conf)));
@@ -91,5 +125,5 @@ function findings(screens,board=[]){
  if(snaps.departures)for(const b of board.filter(b=>['due','late','na','dnd'].includes(b.status)))if(b.conf&&!departures.has(String(b.conf))&&!inhouse.has(String(b.conf)))add('check',b,'Not on the complete daily Departures list. Absence alone does not confirm checkout or extension.','departures');
  return out;
 }
-return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,findings};
+return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings};
 });
