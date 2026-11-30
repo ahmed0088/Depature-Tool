@@ -77,6 +77,11 @@ async function cleanup(FB,tag,status='cancelled'){
  for(const p of ['operaCloudWant','operaCloudCode','operaCloudAuthChoice']){const v=await FB.get(p);if(v?.tag===tag)await FB.del(p);}
  await FB.del(key+'/request');await FB.del('operaScanCancel/'+tag);
 }
+function storedReport(report){
+ if(typeof report?.base64!=='string'||report.base64.length<=512*1024)return report;
+ const {base64,...metadata}=report,base64Chunks=[];for(let i=0;i<base64.length;i+=512*1024)base64Chunks.push(base64.slice(i,i+512*1024));
+ return {...metadata,encoding:'base64-chunks-v1',base64Chunks};
+}
 function createResultPublisher(FB,path){
  let previousEvidence='',previousMeta='';
  return async result=>{
@@ -84,7 +89,7 @@ function createResultPublisher(FB,path){
   const evidence=JSON.stringify([(result.screens||[]).map(s=>[s.kind,s.state,s.snapshot?.total,s.snapshot?.rows?.length]),(result.reports||[]).map(r=>[r.kind,r.state,r.bytes,r.rows]),(result.bills||[]).map(b=>[b.conf,b.state])]),signature=JSON.stringify({...meta,updatedAt:0});
   if(evidence===previousEvidence&&signature===previousMeta)return false;
   const full=!previousMeta||evidence!==previousEvidence||['done','partial','failed','cancelled'].includes(result.state)||!FB.patch;
-  if(full)await FB.put(path,result);else await FB.patch(path,meta);
+  if(full)await FB.put(path,{...result,reports:(result.reports||[]).map(storedReport)});else await FB.patch(path,meta);
   previousEvidence=evidence;previousMeta=signature;return true;
  };
 }
@@ -175,4 +180,4 @@ async function main(){
  }
 }
 if(require.main===module)main().catch(()=>{console.error('Opera scan could not connect to its private HotelOps state.');process.exitCode=1;});
-module.exports={readList,readReportHeader,install,cleanup,createResultPublisher};
+module.exports={readList,readReportHeader,install,cleanup,storedReport,createResultPublisher};
