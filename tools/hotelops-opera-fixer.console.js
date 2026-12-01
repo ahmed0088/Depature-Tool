@@ -463,7 +463,7 @@
     if(!nameOnScreen(item.name))return {ok:false,sent:false,why:'The profile identity changed before Save; no Save was sent.'};
     const buttons=actionButtons('Save'),btn=buttons.length===1?buttons[0]:null;
     if (!btn) return { ok: false, sent:false, why: 'no Identification Save action found; Save was not sent' };
-    logIt(item, 'save', '', 'pressing Save ' + dsc(btn));if(typeof window.__hoProfileSave==='function'){if(!await window.__hoProfileSave({id:btn.id}))return {ok:false,sent:true,why:'The reviewed Save could not be confirmed by the cloud browser.'};}else btn.click();   // the one deliberate Save, profile fields only
+    logIt(item, 'save', '', 'pressing Save ' + dsc(btn));if(typeof window.__hoProfileSave==='function'){window.__hoSaveWhy='';if(!await window.__hoProfileSave({id:btn.id}))return {ok:false,sent:true,why:'The reviewed Save could not be confirmed by the cloud browser.'+(window.__hoSaveWhy?' ('+String(window.__hoSaveWhy).slice(0,120)+')':'')};}else btn.click();   // the one deliberate Save, profile fields only
     {
       const tS = Date.now(); let sawBusy = false, idle = 0;
       const dlgNow = () => [...document.querySelectorAll('[role=dialog],[role=alertdialog],oj-dialog,.oj-dialog')].some(vis);
