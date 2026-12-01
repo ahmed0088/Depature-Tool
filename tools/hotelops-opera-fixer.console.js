@@ -491,8 +491,8 @@
         const key = norm(it.room) + '|' + fold(it.name); if (seen.has(key)) { logIt(it, 'guest', '', 'SKIPPED already done in this run'); summ.push([it.room, 'skipped', 'duplicate']); continue; } seen.add(key);
         say('Room ' + it.room + ' (' + (st.idx + 1) + ' of ' + items.length + '): opening the guest…', false);
         const TG = Date.now();
-        const why = await goToGuest(it);
-        if (why) { logIt(it, 'guest', '', (/not found in the In House/.test(why) ? 'SKIPPED not in list' : 'FAILED ' + why.slice(0, 70)) + ' (' + (Date.now() - TG) + ' ms)'); summ.push([it.room, /not found in the In House/.test(why) ? 'skipped' : 'failed', why.slice(0, 60)]); say(why, true); if (/In House list did not open/.test(why)) return; continue; }
+        let why = await goToGuest(it); for (let rt = 0; rt < 2 && why && /In House list did not open/.test(why); rt++) { logIt(it, "nav", "", "In House list slow, retrying " + (rt + 1) + " of 2"); await sleep(4000); why = await goToGuest(it); }
+        if (why) { logIt(it, 'guest', '', (/not found in the In House/.test(why) ? 'SKIPPED not in list' : 'FAILED ' + why.slice(0, 70)) + ' (' + (Date.now() - TG) + ' ms)'); summ.push([it.room, /not found in the In House/.test(why) ? 'skipped' : 'failed', why.slice(0, 60)]); say(why, true); continue; }
         const res = await fill(it);
         logIt(it, 'guest', '', (res.bad.length ? (res.done ? 'PARTIAL ' : 'FAILED ') + res.bad.join('; ').slice(0, 90) + ' ' : 'DONE ' + (st.dry ? '(dry run) ' : '')) + (Date.now() - TG) + ' ms');
         if (!st.dry && res.done) {
