@@ -20,10 +20,10 @@ async function attachProfileDriver(page,{allowSave=false}={}){
   }catch(_){return false;}
  });
  await page.exposeBinding('__hoProfileSave',async({frame},request)=>{
-  if(!allowSave||frame!==page.mainFrame()||!sameOrigin()||typeof request?.id!=='string')return false;
+  const note=async w=>{try{await page.evaluate(x=>{window.__hoSaveWhy=x;},w);}catch(_){}return false;};if(!allowSave)return note('save-not-allowed');if(frame!==page.mainFrame())return note('not-main-frame');if(!sameOrigin())return note('origin-changed');if(typeof request?.id!=='string')return note('bad-request');
   try{
-   const approved=await page.evaluate(p=>{const t=window.__hoFixer?._test,item=t?.st.cur;if(!item||t.st.dry||!t.check(item).ok)return false;const actions=t.actionButtons('Save');return actions.length===1&&actions[0].id===p.id;},request);if(!approved)return false;
-   await page.locator('[id='+JSON.stringify(request.id)+']').click();return true;
+   const approved=await page.evaluate(p=>{const t=window.__hoFixer?._test,item=t?.st.cur;if(!item)return 'no-current-guest';if(t.st.dry)return 'dry-run';if(!t.check(item).ok)return 'guest-check-failed';const actions=t.actionButtons('Save');if(actions.length!==1)return 'save-buttons:'+actions.length;if(actions[0].id!==p.id)return 'save-id-changed';return 'ok';},request);if(approved!=='ok')return note(String(approved));
+   try{await page.locator('[id='+JSON.stringify(request.id)+']').click();}catch(e){return note('click-error: '+String(e&&e.message||e).split('\n')[0].slice(0,100));}return true;
   }catch(_){return false;}
  });
 }
