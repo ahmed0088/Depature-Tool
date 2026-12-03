@@ -124,3 +124,11 @@ Knowledge is scoped to the verified Opera property, merges newly observed defini
 Oracle references consulted:
 - [Managing Reservation Package Items (26.3)](https://docs.oracle.com/en/industries/hospitality/opera-cloud/26.3/ocsuh/t_managing_reservations_managing_reservation_package_items.htm)
 - [Viewing Changes Log Details (23.2)](https://docs.oracle.com/en/industries/hospitality/opera-cloud/23.2/ocsuh/t_logs_viewing_changes_log_details.htm)
+
+## Adagio list identities and independent reports (v676)
+
+The saved Adagio run on 3 December reached Opera but returned partial daily lists, then zero reports because report collection depended on a complete list. A fresh read-only inspection verified property HA7N6 and its business date: every parsed departure/in-house row lacked a confirmation, while guest names were present. The connection also carried the Ibis workspace label. The generic reader masks long numeric strings, which reproduced missing 12/16-digit reservation identities and merged same-name unassigned arrivals locally.
+
+Native grid cells explicitly mapped to Confirmation and explicitly labelled reservation form values now preserve those identities. Only identities observed in those fields bypass the final `conf`-field mask. Generic numbers, notes, payment/card columns and secret inputs retain masking. Column-to-cell references are maintained across Oracle split/frozen grids; identity preservation happens before booking deduplication.
+
+Reports independently verify the global property/business-date header. Partial daily lists remain partial and cannot replace the board, while verified financial report collection can proceed. A business-date rollover invalidates completed lists from the previous day. Failed lists save compact counts of unread confirmations/names for diagnosis. The selected Opera name is read from the same protected header region; an optional IN-Gauge hotel alias supports a different display name without changing the verified Opera property.

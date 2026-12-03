@@ -35,6 +35,7 @@ jobs:
           node tests/database-connection.browser.test.js
           node tests/login-update.browser.test.js
           node tests/cloud-key.browser.test.js
+          node tests/cloud-github.browser.test.js
       - name: Regression tests
         if: matrix.group == 'Core'
         run: node tests/run-tests.js
@@ -78,6 +79,7 @@ jobs:
           node tests/opera-cloud.test.js
           node --test tests/opera-package-evidence.test.js tests/opera-scan.test.js tests/opera-reservation-export.test.js tests/opera-high-balances.test.js tests/opera-balances-export.test.js
           node tests/opera-scan-reader.browser.test.js
+          node tests/opera-long-confirmations.browser.test.js
           node tests/opera-package-reader.browser.test.js
           node tests/opera-adf-reports.browser.test.js
           node tests/opera-report-transport.browser.test.js

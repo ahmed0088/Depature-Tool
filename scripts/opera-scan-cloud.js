@@ -12,7 +12,7 @@ async function install(page){
 async function readReportHeader(page,target,{cancel=async()=>false,pause=delay}={}){
  for(let i=0;i<40;i++){
   if(await cancel())throw Error('SCAN_CANCELLED');
-  const h=await page.evaluate(()=>({property:window.__hoOperaScanDom.property(),businessDate:window.__hoOp?.header?.().businessDate||''}));
+  const h=await page.evaluate(()=>({property:window.__hoOperaScanDom.property(),propertyName:window.__hoOperaScanDom.propertyName?.()||'',businessDate:window.__hoOp?.header?.().businessDate||''}));
   if(h.property&&h.property!==target.property)return {...h,reason:'Opera shows a different property. No reports were requested.'};
   if(h.property===target.property&&Core.iso(h.businessDate))return h;
   await pause(300);
@@ -63,13 +63,13 @@ async function readList(page,kind,target,{cancel=async()=>false,progress=async()
   if(s.total>Core.MAX_ROWS)return {kind,state:'partial',reason:'This list exceeds the supported '+Core.MAX_ROWS+' reservation limit. Existing data has been kept.'};
   const sig=JSON.stringify(s);stable=sig===lastSig?stable+1:0;lastSig=sig;
   if(stable<1){await pause(300);continue;}
-  const merged={...s,rows:[...seen.values()]},issue=Core.coverage(merged,target);
+  const merged={...s,rows:[...seen.values()]},issue=Core.coverage(merged,target),partial=reason=>({kind,state:'partial',reason,evidence:{observedProperty:s.prop,businessDate:s.businessDate,screenDate:s.date,total:s.total,readCount:merged.rows.length,missingConfirmation:merged.rows.filter(r=>!r.conf).length,missingName:merged.rows.filter(r=>!r.name).length}});
   await progress(kind,Math.min(seen.size,s.total),s.total);
   if(!issue)return {kind,state:'complete',snapshot:merged};
-  if(seen.size>=s.total)return {kind,state:'partial',reason:issue};
+  if(seen.size>=s.total)return partial(issue);
   if(previousPage===sig){await pause(300);continue;}
   const move=await page.evaluate(()=>window.__hoOperaScanDom.advance());
-  if(!move)return {kind,state:'partial',reason:issue};
+  if(!move)return partial(issue);
   previousPage=sig;stable=0;await pause(400);
  }
  return {kind,state:'partial',reason:snapshot?'Opera did not finish loading all reservations. Existing HotelOps data has been kept.':'Opera did not provide a readable reservation list.'};
@@ -135,10 +135,11 @@ async function main(){
   }
   const dates=new Set(result.screens.filter(x=>x.state==='complete').map(x=>x.snapshot.businessDate));
   if(dates.size>1){result.screens=result.screens.map(s=>s.state==='complete'?{kind:s.kind,state:'partial',reason:'Opera changed its business date during the scan. Run it again.'}:s);}
-  const complete=result.screens.filter(s=>s.state==='complete').length;
-  const header=job.scopes.length?null:await readReportHeader(page,job.target,{cancel:cancelled});
-  const businessDate=result.screens.find(s=>s.state==='complete')?.snapshot.businessDate||(!header?.reason?header?.businessDate:'');
+  // Reports verify the Opera header independently; partial guest lists are not a report dependency.
+  const header=await readReportHeader(page,job.target,{cancel:cancelled}),context=Core.reportHeaderContext(result.screens,header,job.target);
+  result.screens=context.screens;const complete=result.screens.filter(s=>s.state==='complete').length,businessDate=context.businessDate;
   if(businessDate)result.businessDate=businessDate;
+  if(context.propertyName)result.target={...result.target,name:context.propertyName};
   if(job.bills){
    const departures=result.screens.find(s=>s.kind==='departures'&&s.state==='complete');
    result.billTotal=departures?.snapshot.total||0;result.billLimit=job.billLimit||20;

@@ -27,3 +27,10 @@ test('learning preserves earlier verified capabilities after a later unsupported
 test('optional reservation package inspection is bounded and requires the in-house list',()=>{
  const base={v:1,tag:'oscsynthetic123',hotel:'h1',at:Date.now(),target:{property:'AB123',url:'https://example.oraclecloud.com/operacloud/OperaCloud'},...C.scanPlan('packages'),packageLimit:5,historyDays:90};assert.equal(C.jobIssue(base),'');for(const patch of [{packageLimit:21},{packageLimit:0},{historyDays:366},{historyDays:1.5},{scopes:['arrivals']}])assert(C.jobIssue({...base,...patch}));
 });
+
+test('report collection uses an independent verified header even when every guest list is partial',()=>{
+ const screens=[{kind:'inhouse',state:'partial',reason:'A reservation is missing its name'}],header={property:'AB123',propertyName:'Adagio Example',businessDate:'2026-12-03'};
+ const ready=C.reportHeaderContext(screens,header,{property:'AB123'});assert.equal(ready.businessDate,'2026-12-03');assert.equal(ready.propertyName,'Adagio Example');assert.equal(ready.screens[0].state,'partial','partial lists do not become importable');
+ assert.equal(C.reportHeaderContext(screens,{...header,property:'ZZ999'},{property:'AB123'}).businessDate,'');assert.equal(C.reportHeaderContext(screens,{...header,businessDate:''},{property:'AB123'}).businessDate,'');
+ const old={kind:'inhouse',state:'complete',snapshot:{businessDate:'2026-12-02'}};assert.equal(C.reportHeaderContext([old],header,{property:'AB123'}).screens[0].state,'partial','a rollover cannot publish old daily lists');
+});

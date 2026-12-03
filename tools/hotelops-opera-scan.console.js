@@ -37,6 +37,11 @@ function property(){
  }
  return found.size===1?[...found][0]:'';
 }
+function propertyName(){
+ const code=property(),found=new Set();if(!code)return '';const walk=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let node,n=0;
+ while((node=walk.nextNode())&&n++<40000){const value=String(node.nodeValue||'').replace(/\s+/g,' ').trim(),match=value.match(new RegExp('^'+code+'\\s+[-–]\\s+(.{2,110})$'));if(!match)continue;const e=node.parentElement;if(!e||!e.closest('[id^="pt1:oc_pg_pt"]')||e.closest('main,[role=main],[id*="mainRegion"],table,[role=grid],[role=dialog],[role=alertdialog],[data-hotelops],[hidden],[aria-hidden=true],input,select,textarea')||!vis(e))continue;const r=e.getBoundingClientRect();if(r.width&&r.height&&r.top>=0&&r.bottom<=180)found.add(match[1]);}return found.size===1?[...found][0]:'';
+}
+
 function dateFilter(biz){return [...document.querySelectorAll('input')].filter(vis).some(e=>{const label=fieldLabel(e);if(!e.value||!(/date/i.test(label)||e.type==='date'))return false;if(e.readOnly&&/business date/i.test(label))return false;return (W.__hoOp?.dateValue?.(String(e.value))||String(e.value))!==biz;});}
 function snapshot(){
  if(!W.__hoOp)return null;W.__hoOp.scan();
@@ -53,5 +58,5 @@ function advance(){
  return '';
 }
 function previous(){const x=nodes().filter(e=>/^(previous( page)?|go to previous page)$/i.test(text(e))&&enabled(e));if(x.length===1&&click(x[0],/^(previous( page)?|go to previous page)$/i))return 'page';const sc=[...document.querySelectorAll('[role=grid],div[class*=scroller],div[id$="::scroller"],div[style*=overflow]')].filter(e=>vis(e)&&e.scrollTop>0&&e.clientHeight>80&&e.querySelector('tr,[role=row]')).sort((a,b)=>a.querySelectorAll('tr,[role=row]').length-b.querySelectorAll('tr,[role=row]').length)[0];if(sc){sc.scrollTop=0;sc.dispatchEvent(new Event('scroll',{bubbles:true}));return 'scroll';}return '';}
-W.__hoOperaScanDom={property,previous,pageKey:()=>[...new Set(nodes().map(text).filter(t=>/^\d{6,40}$/.test(t)))].sort().join('|'),openReservation:conf=>{const x=exact(String(conf));return x.length===1&&click(x[0],/^\d+$/);},openBilling:()=>{for(const name of ['Billing','Manage Billing']){const x=exact(name);if(x.length===1&&click(x[0],/^(Billing|Manage Billing)$/i))return true;}return false;},navigate,search,snapshot,advance,filters,busy:()=>{try{const adf=W.AdfPage?.PAGE;if(typeof adf?.isSynchronizedWithServer==='function'&&!adf.isSynchronizedWithServer())return true;}catch(_){}return [...document.querySelectorAll('[aria-busy=true],[role=progressbar],[class*=BusyIndicator]')].some(vis);}};
+W.__hoOperaScanDom={property,propertyName,previous,pageKey:()=>[...new Set(nodes().map(text).filter(t=>/^\d{6,40}$/.test(t)))].sort().join('|'),openReservation:conf=>{const x=exact(String(conf));return x.length===1&&click(x[0],/^\d+$/);},openBilling:()=>{for(const name of ['Billing','Manage Billing']){const x=exact(name);if(x.length===1&&click(x[0],/^(Billing|Manage Billing)$/i))return true;}return false;},navigate,search,snapshot,advance,filters,busy:()=>{try{const adf=W.AdfPage?.PAGE;if(typeof adf?.isSynchronizedWithServer==='function'&&!adf.isSynchronizedWithServer())return true;}catch(_){}return [...document.querySelectorAll('[aria-busy=true],[role=progressbar],[class*=BusyIndicator]')].some(vis);}};
 })();

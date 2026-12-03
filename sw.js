@@ -25,6 +25,7 @@ const SHELL_FILES = [
   './icon-512.png',
   './icon-maskable-512.png',
   './cloud-key.js',
+  './cloud-github.js',
   './firebase-config.js',
   './hotel-settings.js',
   './hotel-setup.js',

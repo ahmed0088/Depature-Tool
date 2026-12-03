@@ -31,6 +31,10 @@ function scanPlan(mode='full',settings={}){
  for(const kind of ['journal','reservations','changes','tax'])parts[kind]={scopes:[],reports:[kind],bills:false,view:'reports'};
  const plan=parts[mode];if(!plan)throw Error('Choose a supported scan section.');return {...plan,scopes:[...plan.scopes],reports:[...plan.reports]};
 }
+function reportHeaderContext(screens,header,target){
+ if(header?.reason||header?.property!==target.property||!iso(header?.businessDate))return {screens,businessDate:'',propertyName:'',reason:header?.reason||'The report hotel and business date could not be verified.'};
+ return {businessDate:header.businessDate,propertyName:String(header.propertyName||'').trim(),screens:screens.map(s=>s.state==='complete'&&s.snapshot?.businessDate!==header.businessDate?{kind:s.kind,state:'partial',reason:'Opera changed its business date during the scan. Run this list again.'}:s)};
+}
 function activityPeriod(period,days=0){
  if(!iso(period?.from)||!iso(period?.to)||period.from>period.to||!Number.isInteger(days)||days<0||days>365)throw Error('The package history period is invalid.');
  const start=new Date(period.from+'T12:00:00Z');start.setUTCDate(start.getUTCDate()-days);return {from:start.toISOString().slice(0,10),to:period.to};
@@ -164,5 +168,5 @@ function findings(screens,board=[]){
  if(snaps.departures)for(const b of board.filter(b=>['due','late','na','dnd'].includes(b.status)))if(b.conf&&!departures.has(String(b.conf))&&!inhouse.has(String(b.conf)))add('check',b,'Not on the complete daily Departures list. Absence alone does not confirm checkout or extension.','departures');
  return out;
 }
-return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,scanPlan,activityPeriod,auditReadiness,mergeKnowledge,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings};
+return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,scanPlan,reportHeaderContext,activityPeriod,auditReadiness,mergeKnowledge,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings};
 });

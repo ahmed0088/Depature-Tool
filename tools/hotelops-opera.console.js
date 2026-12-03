@@ -221,6 +221,12 @@
   // ── privacy: card numbers, card columns and passwords never leave the reader ──
   /** any run of 12–19 digits (spaces or dashes between them allowed), or a card Opera shows half-hidden
    *  ("4111XXXXXXXX1111"), → "•••• 1234" (the last 4 only) */
+  var CONFIRMED_IDS = new Set();
+  function rememberConfirmation(value) {
+    var id = confOf(value); if (!id || !/^[A-Z0-9-]{3,40}$/.test(id)) return '';
+    if (CONFIRMED_IDS.size >= 2000) CONFIRMED_IDS.delete(CONFIRMED_IDS.values().next().value);
+    CONFIRMED_IDS.add(id); return id;
+  }
   function maskCards(s) {
     s = String(s == null ? '' : s);
     if (s.length < 12) return s;
@@ -246,7 +252,7 @@
     d = d || 0; if (d > 8) return null;
     if (typeof v === 'string') return maskCards(v);
     if (Array.isArray(v)) return v.map(function (x) { return scrub(x, d + 1); });
-    if (v && typeof v === 'object') { var o = {}; Object.keys(v).forEach(function (k) { if (!secretKey(k)) o[k] = scrub(v[k], d + 1); }); return o; }
+    if (v && typeof v === 'object') { var o = {}; Object.keys(v).forEach(function (k) { if (!secretKey(k)) o[k] = k === 'conf' && typeof v[k] === 'string' && CONFIRMED_IDS.has(v[k]) ? v[k] : scrub(v[k], d + 1); }); return o; }
     return v;
   }
   var KEY_MEMO = {};
@@ -1203,6 +1209,14 @@
     return t.length >= 12 && /\d[\d \-]{10,}\d|[Xx*•]{4}/.test(t) ? maskCards(t) : t;   // a card number never leaves as it is
   }
   /** an input's value, unless it is a password / PIN / card field */
+  // Only a cell/form value explicitly mapped as Confirmation may bypass generic number masking.
+  function confirmationText(e) {
+    if (!e) return ''; var input = /^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) ? e : e.querySelector && e.querySelector('input,select,textarea');
+    if (input && secretInput(input)) return '';
+    var value = sp(e.textContent || '').trim(); if (!value && input) value = valOf(input);
+    if (!value && e.getAttribute) value = e.getAttribute('title') || e.getAttribute('aria-label') || '';
+    return rememberConfirmation(value);
+  }
   function valOf(e) { return e && !secretInput(e) && e.value != null ? String(e.value) : ''; }
   function cellsOf(row) {
     if (row.tagName === 'TR' && row.cells) return Array.prototype.slice.call(row.cells);   // a plain table row: its cells, no search
@@ -1218,6 +1232,7 @@
   // an outer role=grid, lines marked _afrrk). Each table is sorted first, so only the lists are read.
   var MENU_SEL = 'nav, [role="menubar"], [role="menu"], [role="navigation"], [role="toolbar"], [role="tablist"], [class*="dropmenu"]';
   var DATA_CELL = 'th, tr[_afrrk] > td, [role="row"] > td, [role="gridcell"], [role="cell"], [role="columnheader"], [role="rowheader"]';
+  var GRID_CELLS = new WeakMap();
   var CLS = null;   // what each table is, for one read
   function roleOf(e) { return String(e.getAttribute('role') || '').toLowerCase(); }
   function ownRows(t) { return t.rows || []; }   // a table's own lines (not those of a table inside it)
@@ -1271,7 +1286,7 @@
         if (!head || line.filter(Boolean).length >= head.filter(Boolean).length) head = line;
         return;
       }
-      var line2 = [], ci = false; cs.forEach(function (c, i) { if (c.hasAttribute('aria-colindex')) ci = true; line2[colOf(c, i)] = txt(c); });
+      var line2 = [], ci = false, refs = []; cs.forEach(function (c, i) { if (c.hasAttribute('aria-colindex')) ci = true; var at = colOf(c, i); line2[at] = txt(c); refs[at] = c; }); GRID_CELLS.set(line2, refs);
       if (!line2.some(Boolean)) return;
       // one line split over two tables (ADF frozen columns): the same row key → one line
       var k = r.getAttribute('_afrrk');
@@ -1279,7 +1294,8 @@
         byKey = byKey || {};
         var prev = byKey[k];
         if (prev && prev.t !== r.parentElement) {
-          if (ci) line2.forEach(function (v, i) { if (v != null && prev.line[i] == null) prev.line[i] = v; }); else Array.prototype.push.apply(prev.line, line2);
+          var priorRefs = GRID_CELLS.get(prev.line) || [];
+          if (ci) line2.forEach(function (v, i) { if (v != null && prev.line[i] == null) { prev.line[i] = v; priorRefs[i] = refs[i]; } }); else { Array.prototype.push.apply(prev.line, line2); Array.prototype.push.apply(priorRefs, refs); } GRID_CELLS.set(prev.line, priorRefs);
           joined++; return;
         }
         byKey[k] = { line: line2, t: r.parentElement };
@@ -1296,7 +1312,7 @@
    *  The grids that aren't guest lists come back too: a folio's postings, traces, and anything else as a plain table.
    *  Menus and layout tables are never read (skipped: how many). */
   function readGrids(doc, hint) {
-    CLS = new Map();
+    CLS = new Map(); GRID_CELLS = new WeakMap();
     var gs = [], maybe = [], skipped = 0;
     doc.querySelectorAll(GRID_SEL).forEach(function (e) { if (mine(e) || !visibleOpera(e)) return; var c = clsOf(e); if (c === 'grid') gs.push(readGrid(e)); else if (c === 'maybe') maybe.push(e); else if (c === 'skip' && !mine(e)) skipped++; });
     // a one-line table without a header or a digit: layout too
@@ -1353,7 +1369,7 @@
       if (k === 'known') k = 'other';
       if (k === 'other') { if (other.length < 4 && (body.length > 1 || /\d/.test((body[0] || []).join(' ')))) other.push({ head: head, rows: body }); return; }   // a lone line without a number ("Hello, …") is not a table
       var m = mapHeaders(head), n0 = out.length;
-      body.forEach(function (cells) { var r = rowFrom(cells, m.map); if (r.room || r.conf || r.name) out.push(r); });
+      body.forEach(function (cells) { var refs = GRID_CELLS.get(cells), at = m.map.conf; if (refs && at !== undefined && refs[at]) { var identity = confirmationText(refs[at]); if (identity) { cells = cells.slice(); cells[at] = identity; } } var r = rowFrom(cells, m.map); if (r.room || r.conf || r.name) out.push(r); });
       s.out = out.length - n0;
       // "1–25 of 42" near the grid
       var box = g.el.parentElement; for (var i = 0; i < 3 && box && box.parentElement; i++) box = box.parentElement;
@@ -1476,7 +1492,10 @@
   }
   function readPairs(doc,contacts) {
     var pairs = [], seen = new Set();
-    var add = function (l, v, el) { l = sp(l).replace(/[:*]\s*$/, '').trim(); v = sp(v).trim(); if (!l || !v || l.length > 40 || v.length > 200 || seen.has(l + '|' + v) || secretLabel(l) || /^loading complete$/i.test(l)) return; if (el && (mine(el) || inData(el))) return; seen.add(l + '|' + v); pairs.push([l, maskCards(v)]); };
+    var add = function (l, v, el) { l = sp(l).replace(/[:*]\s*$/, '').trim(); v = sp(v).trim(); if (!l || !v || l.length > 40 || v.length > 200 || seen.has(l + '|' + v) || secretLabel(l) || /^loading complete$/i.test(l)) return; if (el && (mine(el) || inData(el))) return; if (formLabel(l) === 'conf') {
+      var bound = el && el.getAttribute && el.getAttribute('for'), target = bound ? doc.getElementById(bound) : el && (el.nextElementSibling || el.closest('td') && el.closest('td').nextElementSibling);
+      v = confirmationText(target) || rememberConfirmation(v) || v;
+    } seen.add(l + '|' + v); pairs.push([l, formLabel(l) === 'conf' && CONFIRMED_IDS.has(v) ? v : maskCards(v)]); };
     var field = function (n) { return n && n.querySelector ? n.querySelector('input,textarea,select') : null; };
     doc.querySelectorAll('label').forEach(function (l) {
       var id = l.getAttribute('for'), t = id ? doc.getElementById(id) : null, v = '';
@@ -1494,7 +1513,7 @@
     });
     var form = []; try { form = readForm(doc); } catch (_) {}
     form=form.filter(function(h){return !(contacts||[]).some(function(t){return t.el&&t.el.contains(h.el);});});
-    form.forEach(function (h) { add(h.l, h.v, null); });
+    form.forEach(function (h) { add(h.l, h.f === 'conf' ? confirmationText(h.vel) || h.v : h.v, null); });
     pairs = pairs.slice(0, 200); pairs.form = form;
     return pairs;
   }
