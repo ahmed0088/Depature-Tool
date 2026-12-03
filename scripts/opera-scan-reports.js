@@ -8,7 +8,7 @@ async function toggle(page,field,checked){
  if(field.checked===checked)return;
  const label=page.locator('label[for='+JSON.stringify(field.id)+']:visible');
  if(await label.count()!==1)throw Error('The report option '+field.label+' has no unique visible label.');
- await label.click();await byId(page,field.id).press('Tab').catch(()=>{});await settle(page);
+ await label.click();if(await byId(page,field.id).isVisible())await byId(page,field.id).press('Tab').catch(()=>{});else await page.keyboard.press('Tab');await settle(page);
 }
 async function prepareAdf(page,kind,target,period,journalCodes,activity){
  let state=await page.evaluate(k=>__hoOperaReports.adf(k),kind);

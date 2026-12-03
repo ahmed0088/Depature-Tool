@@ -9,7 +9,8 @@ const enabled=e=>!e.disabled&&e.getAttribute('aria-disabled')!=='true';
 const exact=t=>{const found=controls().filter(e=>label(e).toLowerCase()===t.toLowerCase()&&enabled(e));return found.filter(e=>!found.some(x=>x!==e&&e.contains(x)));};
 const click=t=>{const xs=exact(t);if(xs.length!==1)return false;xs[0].click();return true;};
 function fieldLabel(e){if(e.getAttribute('aria-label'))return e.getAttribute('aria-label').trim().replace(/:$/,'');return [...new Set([...e.labels||[]].map(l=>{const n=l.cloneNode(true);n.querySelectorAll('input,select,textarea,button').forEach(x=>x.remove());return n.textContent.replace(/\s+/g,' ').trim();}))].join(' ').replace(/\s+/g,' ').trim().replace(/:$/,'');}
-const fields=()=>[...document.querySelectorAll('input,select')].filter(vis).map(e=>({e,label:fieldLabel(e)}));
+const fieldVisible=e=>vis(e)||/^(checkbox|radio)$/.test(e.type)&&!e.closest('[data-hotelops]')&&[...e.labels||[]].some(vis);
+const fields=()=>[...document.querySelectorAll('input,select')].filter(fieldVisible).map(e=>({e,label:fieldLabel(e)}));
 function inventory(){return [...new Set(controls().map(label).filter(t=>/journal|reservation detail|activity log|tax type|immigration|in.house|arrival|departure/i.test(t)&&t.length<110))].slice(0,100);}
 function open(kind){
  if(!names[kind])return 'unsupported';
