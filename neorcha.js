@@ -613,9 +613,11 @@ const ghKey = () => { try { return localStorage.getItem(GH.key) || ''; } catch (
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 async function gh(path, opt) {
   const r = await fetch(GH.api + (path || ''), Object.assign({ headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + ghKey(), 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' } }, opt || {}));
-  if (r.status === 401) throw new Error('The start key was refused (expired or mistyped). Make a new one.');
-  if (r.status === 403 || r.status === 404) throw new Error('The start key can\'t start this run — it needs the depature-tool repository and Actions: Read and write.');
-  if (!r.ok) throw new Error('GitHub answered ' + r.status);
+  const kk = ghKey(), kinfo = ' (pasted key: ' + kk.length + ' characters, starts ' + kk.slice(0, 11) + '…)';
+  if (r.status === 401) throw new Error('GitHub answered 401: it does not recognise this key' + kinfo + '. Copy it again right after Generate token.');
+  if (r.status === 403) throw new Error('GitHub answered 403: the key is real but not allowed. It needs Actions: Read and write on Depature-Tool' + kinfo + '.');
+  if (r.status === 404) throw new Error('GitHub answered 404: this key cannot see the Depature-Tool repository. Pick it under Only select repositories' + kinfo + '.');
+  if (!r.ok) throw new Error('GitHub answered ' + r.status + kinfo);
   return r.status === 204 ? null : r.json();
 }
 /** where a run is (pure): the step it is on, done / error, and the message */
@@ -756,8 +758,9 @@ function keyWin(then) {
     <div class="nxr-key"><input id="nxr-k" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…"><button type="button" class="btn gold" id="nxr-ks">Save & run</button></div>
     <p class="nxr-p small">The Neorcha and HotelOps passwords never go here — they are GitHub Secrets (⚙️ Set up the cloud).</p>`;
   document.getElementById('nxr-ks').onclick = async () => {
-    const k = document.getElementById('nxr-k').value.trim();
-    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(k)) { toast('That does not look like a GitHub token (github_pat_…)', 'err'); return; }
+    const raw = document.getElementById('nxr-k').value;
+    const k = raw.replace(/^\s*(bearer|token)\s+/i, '').replace(/[\s\u200B-\u200D\u2060\uFEFF\u00A0"'`“”‘’]/g, '');
+    if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(k)) { toast('That does not look like a GitHub token. Pasted ' + k.length + ' characters, starts "' + k.slice(0, 11) + '". It should start github_pat_ and be about 93 long.', 'err'); return; }
     try { localStorage.setItem(GH.key, k); } catch (_) {}
     try { await gh(''); } catch (e) { try { localStorage.removeItem(GH.key); } catch (_) {} toast(e.message, 'err'); return; }
     RUN.view = 'run'; toast('Start key saved on this device', 'ok'); then();
