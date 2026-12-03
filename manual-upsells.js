@@ -255,7 +255,7 @@
     else if (global.navigator?.clipboard) global.navigator.clipboard.writeText(text).then(() => toast('Copied', 'ok')).catch(() => toast('Copy failed. Select and copy the text.', 'err'));
   }
   function rowValues(r) {
-    return { 'Transaction ID': r.transaction, 'Posting date': r.day, 'Product': r.product, 'Transaction code': r.code, 'Room': r.room, 'Guest': r.guest, 'Confirmation': r.conf, 'Candidate confirmations': r.candidates.map(c => c.CONFIRMATION_NO).join(', '), 'Net charge AED': r.cents / 100, 'Charge days': ['1010','1061','1062'].includes(r.code) ? 1 : '', 'Seller': r.seller.name, 'Employee ID': r.seller.employeeId, 'Seller evidence': r.seller.basis, 'Seller explanation': r.seller.explanation, 'Seller warning': r.seller.warning, 'Posted by': r.cashier, 'Posting username': r.username, 'Posting user ID': r.userId, 'Opera note': r.note, 'IN-Gauge IDs': r.matches.map(g => id(g.ID)).join(', '), 'IN-Gauge confirmations': [...new Set(r.matches.map(g => g.conf))].join(', '), 'IN-Gauge statuses': [...new Set(r.matches.map(g => g.status))].join(', '), 'Result': labels[r.bucket], 'Why': r.reason, 'Next step': r.action, 'Journal line': r.line };
+    return { 'Transaction ID': r.transaction, 'Posting date': r.day, 'Product': r.product, 'Transaction code': r.code, 'Room': r.room, 'Guest': r.guest, 'Confirmation': r.conf, 'Candidate confirmations': r.candidates.map(c => c.CONFIRMATION_NO).join(', '), 'Net charge AED': r.cents===null?'Exact amount needs review':r.cents / 100, 'Charge days': ['1010','1061','1062'].includes(r.code) ? 1 : '', 'Seller': r.seller.name, 'Employee ID': r.seller.employeeId, 'Seller evidence': r.seller.basis, 'Seller explanation': r.seller.explanation, 'Seller warning': r.seller.warning, 'Posted by': r.cashier, 'Posting username': r.username, 'Posting user ID': r.userId, 'Opera note': r.note, 'IN-Gauge IDs': r.matches.map(g => id(g.ID)).join(', '), 'IN-Gauge confirmations': [...new Set(r.matches.map(g => g.conf))].join(', '), 'IN-Gauge statuses': [...new Set(r.matches.map(g => g.status))].join(', '), 'Result': labels[r.bucket], 'Why': r.reason, 'Next step': r.action, 'Journal line': r.line };
   }
   function exportWorkbook() {
     if (!state.result || !global.XLSX) return;
@@ -279,7 +279,7 @@
   function additionFields(r) {
     return [
       ['Confirmation number', r.conf], ['Product', r.product], ['Seller', r.seller.name],
-      ['Daily date', r.day], ['Product charge · net', (r.cents / 100).toFixed(2)], ['Currency', r.currency],
+      ['Daily date', r.day], ['Product charge · net', (r.cents===null?'Exact amount needs review':(r.cents / 100).toFixed(2))], ['Currency', r.currency],
       ['Charge days', ['1010','1061','1062'].includes(r.code) ? '1' : ''], ['Employee ID', r.seller.employeeId || '']
     ].filter(([, value]) => value !== '');
   }
@@ -322,7 +322,7 @@
     const stay = r.candidates.length === 1 ? r.candidates[0] : null;
     const fields = r.bucket === 'add' ? additionFields(r) : [
       ['Product', r.product], [r.seller.basis === 'Opera note' ? 'Seller from note' : 'Suggested seller', r.seller.name],
-      ['Posting date', r.day], ['Net posted charge', `${sourceCurrency(r)} ${(r.cents / 100).toFixed(2)}`]
+      ['Posting date', r.day], ['Net posted charge', `${sourceCurrency(r)} ${(r.cents===null?'Exact amount needs review':(r.cents / 100).toFixed(2))}`]
     ];
     return `<article class="msu-sale msu-${r.bucket}" data-ms-transaction="${esc(r.transaction)}" aria-label="${esc(r.conf ? 'Confirmation ' + r.conf : 'Unresolved confirmation')}: ${esc(r.product)}">
       <div class="msu-sale-head"><div class="msu-booking"><span class="msu-eyebrow">${heading}</span><div class="msu-confirmation"><h3>${esc(r.conf || 'Needs matching')}</h3>${r.conf ? `<button type="button" class="msu-copy-conf" data-ms-copy="${esc(r.conf)}" aria-label="Copy confirmation ${esc(r.conf)}">Copy number</button>` : ''}</div><p class="msu-booking-guest"><span class="msu-room-tag">Room ${esc(r.room || '—')}</span><span>${esc(r.guest || 'Guest not named')}</span></p></div><div class="msu-price"><strong>${esc(sourceCurrency(r))} ${money(r.cents)}</strong><small>Net posted charge · ${esc(r.day || 'Date unknown')}</small></div></div>

@@ -286,6 +286,6 @@ test('manual reconciliation honors package-code choices without removing real ma
 test('Oracle fractional net amounts remain exact and cannot become automatic zero-value corrections',()=>{
  const header='TRX_NO\tTRX_CODE\tBUSINESS_DATE\tCASHIER_DEBIT\tCASHIER_CREDIT\tGUEST_FULL_NAME\tROOM\tCURRENCY1';
  const parsed=M.parseJournal(header+'\n1\t5102\t01-NOV-26\t.008163265306\t0\tSYNTHETIC\t101\tAED');assert.equal(parsed.rows[0].CASHIER_DEBIT,'0.008163265306');assert.equal(parsed.warnings.length,1);
- const result=M.reconcile(parsed.rows,[],[]);assert.equal(result.rows[0].bucket,'review');assert.equal(result.rows[0].cents,null);assert.equal(result.totalCents,null);
+ const result=M.reconcile(parsed.rows,[],[]);assert.equal(result.rows[0].bucket,'review');assert.equal(result.rows[0].cents,null);assert.equal(result.totalCents,null);assert.equal(M.rowValues(result.rows[0])['Net charge AED'],'Exact amount needs review');assert.match(M.card(result.rows[0]),/Exact amount needs review/);
  for(const raw of ['not-money','1.1234567890123','1e3','999999999999999999999.01'])assert.throws(()=>M.parseJournal(header+'\n1\t5102\t01-NOV-26\t'+raw+'\t0\tSYNTHETIC\t101\tAED'));
 });
