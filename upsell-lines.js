@@ -72,11 +72,19 @@
     '.ul-empty{color:#6b7a99;font-size:.82rem;padding:12px 6px}' +
     '.ul-foot{padding:12px 20px 18px;border-top:1px solid #26334d;display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}' +
     '.ul-foot p{margin:0;color:#8b9bb8;font-size:.76rem;flex:1;min-width:200px}' +
+    '.ul-eye{flex:none;height:44px;padding:0 10px;border-radius:12px;border:1px solid #3a4d78;background:#16213a;color:#9fb3d9;font-size:.74rem;font-weight:600;cursor:pointer}' +
+    '.ul-d{z-index:100000}.ul-d .ul-sheet{max-height:92vh}.ul-tools{padding:10px 20px 4px;display:flex;gap:8px;flex-wrap:wrap}.ul-tools input{flex:1;min-width:160px;height:44px;border-radius:12px;border:1px solid #334463;background:#16213a;color:#e5e9f2;padding:0 12px;font-size:1rem}' +
+    '.ul-list{padding:8px 20px 12px;overflow:auto;flex:1;min-height:0}.ul-row{display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;padding:9px 0;border-bottom:1px solid #1f2b45;font-size:.8rem}.ul-row .a{color:#8b9bb8}.ul-row .f{grid-column:1/3;color:#cbd5e6;word-break:break-word}.ul-row .m{text-align:right;font-weight:700;white-space:nowrap}.ul-row .s{text-align:right;font-size:.68rem}.ul-row .s.c{color:#34d399}.ul-row .s.i{color:#94a3b8}' +
+    '.ul-tabs{display:flex;gap:8px;padding:10px 20px 0}.ul-tab{flex:1;height:44px;border-radius:12px;border:1px solid #334463;background:#16213a;color:#9fb3d9;font-weight:700;cursor:pointer}.ul-tab.on{background:linear-gradient(135deg,#0ea5e9,#6366f1);color:#fff;border-color:transparent}' +
+    '.ul-tw{overflow-x:auto;margin-bottom:12px;border-radius:14px;border:1px solid #26334d;background:#111b30}.ul-tw h4{margin:0;padding:10px 12px;font-size:.78rem;letter-spacing:1px;text-transform:uppercase}.ul-tw.count h4{color:#34d399}.ul-tw.ignore h4{color:#94a3b8}' +
+    '.ul-tw table{width:100%;border-collapse:collapse;font-size:.82rem;min-width:0}.ul-tw th,.ul-tw td{padding:8px 8px;border-top:1px solid #1f2b45;text-align:left}.ul-tw td,.ul-tw td b{color:#e5e9f2}.ul-tw td.ac{width:84px}.ul-tw td.ac .ul-btn{display:block;width:100%;margin:2px 0}.ul-tw td.n{white-space:nowrap}.ul-tw th{color:#7f8fac;font-size:.68rem;text-transform:uppercase}.ul-tw td.n,.ul-tw th.n{text-align:right}.ul-tw tfoot td{font-weight:800;border-top:2px solid #334463}' +
+    '.ul-tw .ul-btn{min-height:36px;padding:4px 10px;font-size:.76rem}' +
     '.ul-btn{border:1px solid #3a4d78;background:#1e2d52;color:#e5e9f2;border-radius:12px;padding:10px 16px;font-weight:600;cursor:pointer;min-height:44px}' +
     '.ul-btn.pri{background:linear-gradient(135deg,#0ea5e9,#6366f1);border-color:transparent}';
 
+  function money2(n, c) { return (c || 'AED') + ' ' + ((n || 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function open(opts) {
-    var hotel = opts.hotel, ov = D.createElement('div'), dragKey = '';
+    var hotel = opts.hotel, ov = D.createElement('div'), dragKey = '', mode = 'cards';
     if (!D.getElementById('ul-css')) { var st = D.createElement('style'); st.id = 'ul-css'; st.textContent = CSS; D.head.appendChild(st); }
     ov.className = 'ul-ov'; ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Choose what counts as upsell');
     function card(l, box) {
@@ -86,7 +94,7 @@
       return '<div class="ul-card" draggable="true" data-key="' + esc(l.key) + '"><div class="ul-main"><b>' + esc(label) +
         (sys ? '<span class="ul-chip sys">TARS</span>' : '') + (l.rule ? '<span class="ul-chip set">your choice</span>' : '') + '</b><small>' +
         esc(why(l)) + (l.label && l.pkg ? ' · ' + esc(l.label) : '') + '</small></div><div class="ul-amt">' + esc(money(shown, opts.currency)) +
-        '<small>' + l.count + ' posting' + (l.count === 1 ? '' : 's') + '</small></div><button type="button" class="ul-go" data-move="' + esc(l.key) + '" data-to="' +
+        '<small>' + l.count + ' posting' + (l.count === 1 ? '' : 's') + '</small></div><button type="button" class="ul-eye" data-view="' + esc(l.key) + '" aria-label="See the journal lines">Lines</button><button type="button" class="ul-go" data-move="' + esc(l.key) + '" data-to="' +
         (box === 'count' ? 'ignore' : 'count') + '" aria-label="' + (box === 'count' ? 'Move to Ignored' : 'Move to Counts as upsell') + '">' + (box === 'count' ? '⟶' : '⟵') + '</button></div>';
     }
     function boxHtml(name, title, lines) {
@@ -96,18 +104,68 @@
       return '<section class="ul-box ' + name + '" data-box="' + name + '"><h4><span>' + title + '</span><span>' + esc(money(total, opts.currency)) + '</span></h4>' +
         (html || '<div class="ul-empty">Nothing here. Drop a line, or tap its arrow.</div>') + '</section>';
     }
+    function tableHtml(lines) {
+      function tbl(name, title) {
+        var rows = [], tc = 0, tn = 0;
+        lines.slice().sort(function (a, b) { return (a.code + a.pkg > b.code + b.pkg) - (a.code + a.pkg < b.code + b.pkg); }).forEach(function (l) {
+          var n = name === 'ignore' ? l.ignoredCount : l.count - l.ignoredCount, c = name === 'ignore' ? l.ignoredCents : l.cents - l.ignoredCents;
+          if (n <= 0) return; tc += c; tn += n;
+          var label = l.pkg || (l.manual ? 'Manual postings' : l.label || l.code);
+          rows.push('<tr><td><b>' + esc(label) + '</b><br><small style="color:#7f8fac">Code ' + esc(l.code) + '</small></td><td class="n">' + n + '</td><td class="n">' + esc(money2(c, opts.currency)) + '</td><td class="ac"><button type="button" class="ul-btn" data-view="' + esc(l.key) + '">Lines</button><button type="button" class="ul-btn" data-move="' + esc(l.key) + '" data-to="' + (name === 'ignore' ? 'count' : 'ignore') + '">' + (name === 'ignore' ? 'Add back' : 'Ignore') + '</button></td></tr>');
+        });
+        return '<section class="ul-tw ' + name + '"><h4>' + title + '</h4><table><thead><tr><th>Reference</th><th class="n">Posts</th><th class="n">AED</th><th></th></tr></thead><tbody>' +
+          (rows.join('') || '<tr><td colspan="4" class="ul-empty">Nothing here.</td></tr>') + '</tbody><tfoot><tr><td>Total</td><td class="n">' + tn + '</td><td class="n">' + esc(money2(tc, opts.currency)) + '</td><td></td></tr></tfoot></table></section>';
+      }
+      return '<div class="ul-body" style="grid-template-columns:minmax(0,1fr)">' + tbl('count', 'Counted references') + tbl('ignore', 'Ignored references') + '</div>';
+    }
     function paint() {
       var lines = (opts.getLines() || []).filter(function (l) { return l.count > 0; }), c = [], i = [], ct = 0, it = 0;
       lines.forEach(function (l) { if (boxOf(l) === 'ignore') i.push(l); else c.push(l); it += l.ignoredCents; ct += l.cents - l.ignoredCents; });
       ov.innerHTML = '<div class="ul-sheet"><div class="ul-head"><div><h3>What counts as upsell</h3><p>Each box shows what is inside the Opera codes. The rule already moved packages that came with the booking to Ignored. Drag a card, or tap its arrow, to change it. Saved for this hotel.</p></div><button type="button" class="ul-x" data-close aria-label="Close">✕</button></div>' +
         '<div class="ul-sum"><div class="ul-sc"><span>Counts as upsell</span><b>' + esc(money(ct, opts.currency)) + '</b></div><div class="ul-si"><span>Ignored</span><b>' + esc(money(it, opts.currency)) + '</b></div></div>' +
-        '<div class="ul-body">' + boxHtml('count', 'Counts as upsell', c) + boxHtml('ignore', 'Ignored', i) + '</div>' +
+        '<div class="ul-tabs"><button type="button" class="ul-tab' + (mode === 'cards' ? ' on' : '') + '" data-mode="cards">Cards</button><button type="button" class="ul-tab' + (mode === 'table' ? ' on' : '') + '" data-mode="table">Table</button></div>' +
+        (mode === 'table' ? tableHtml(lines) : '<div class="ul-body">' + boxHtml('count', 'Counts as upsell', c) + boxHtml('ignore', 'Ignored', i) + '</div>') +
         '<div class="ul-foot"><p>Totals on the page update at once. If saving is blocked on this phone the choice lasts until you close the app.</p><button type="button" class="ul-btn" data-auto>Back to automatic</button><button type="button" class="ul-btn pri" data-close>Done</button></div></div>';
+    }
+    function isIgn(l, r) { return l.rule === 'ignore' ? true : l.rule === 'count' ? false : !!r.i; }
+    function viewLines(key) {
+      var l = (opts.getLines() || []).filter(function (x) { return x.key === key; })[0]; if (!l) return;
+      var rows = (l.rows || []).slice().sort(function (a, b) { return (a.t > b.t) - (a.t < b.t); }), v = D.createElement('div'), q = '';
+      v.className = 'ul-ov ul-d'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Journal lines');
+      var title = 'Code ' + l.code + ' · ' + (l.pkg || (l.manual ? 'Manual postings' : l.label || l.code));
+      function shown() { var s = q.toLowerCase(); return rows.filter(function (r) { return !s || [r.d, r.t, r.f, r.g, r.m, (r.c / 100).toFixed(2), isIgn(l, r) ? 'ignored' : 'counted'].join(' ').toLowerCase().indexOf(s) > -1; }); }
+      function list() {
+        var rs = shown(), c = 0, i = 0;
+        rs.forEach(function (r) { if (isIgn(l, r)) i += r.c; else c += r.c; });
+        v.querySelector('.ul-list').innerHTML = rs.map(function (r) { var ig = isIgn(l, r); return '<div class="ul-row"><span class="a">' + esc(r.d) + ' · #' + esc(r.t) + (r.m ? ' · room ' + esc(r.m) : '') + '</span><span></span><span class="m">' + esc(money(r.c, opts.currency)) + '</span><span class="f">' + esc(r.f || '(no reference)') + (r.g ? ' · ' + esc(r.g) : '') + '</span><span class="s ' + (ig ? 'i' : 'c') + '">' + (ig ? 'IGNORED' : 'COUNTED') + '</span></div>'; }).join('') || '<div class="ul-empty">No lines match.</div>';
+        v.querySelector('.ul-cnt').textContent = rs.length + ' of ' + rows.length + ' lines · counted ' + money(c, opts.currency) + ' · ignored ' + money(i, opts.currency);
+      }
+      function text(sep) { return shown().map(function (r) { return [r.d, r.t, r.m, (r.c / 100).toFixed(2), isIgn(l, r) ? 'IGNORED' : 'COUNTED', r.f, r.g].map(function (x) { x = String(x == null ? '' : x); return sep === ',' ? '"' + x.replace(/"/g, '""') + '"' : x.replace(/\t/g, ' '); }).join(sep); }); }
+      v.innerHTML = '<div class="ul-sheet"><div class="ul-head"><div><h3>' + esc(title) + '</h3><p class="ul-cnt"></p></div><button type="button" class="ul-x" data-vclose aria-label="Close">✕</button></div>' +
+        '<div class="ul-tools"><input type="search" placeholder="Search date, TRX no, reference, guest, amount" aria-label="Search lines"><button type="button" class="ul-btn" data-vcopy>Copy list</button><button type="button" class="ul-btn" data-vcsv>Download CSV</button></div><div class="ul-list"></div>' +
+        '<div class="ul-foot"><p>COUNTED lines are in the upsell total. IGNORED lines are not. Go back and tap the arrow on the card to change it.</p><button type="button" class="ul-btn pri" data-vclose>Back</button></div></div>';
+      v.addEventListener('input', function (e) { if (e.target.matches('input')) { q = e.target.value; list(); } });
+      v.addEventListener('click', function (e) {
+        var t = e.target;
+        if (t === v || (t.closest && t.closest('[data-vclose]'))) { v.remove(); return; }
+        if (t.closest && t.closest('[data-vcopy]')) {
+          var body = ['Date\tTRX_NO\tRoom\tAmount\tStatus\tReference\tGuest'].concat(text('\t')).join('\n'), b = t.closest('button'), ok = function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy list'; }, 1500); };
+          function fb() { var ta = D.createElement('textarea'); ta.value = body; ta.style.cssText = 'position:fixed;opacity:0'; D.body.appendChild(ta); ta.select(); try { D.execCommand('copy'); ok(); } catch (_) { b.textContent = 'Copy blocked, use CSV'; } ta.remove(); }
+          if (W.navigator && W.navigator.clipboard && W.navigator.clipboard.writeText) W.navigator.clipboard.writeText(body).then(ok, fb); else fb();
+        }
+        if (t.closest && t.closest('[data-vcsv]')) {
+          var csv = ['Date,TRX_NO,Room,Amount,Status,Reference,Guest'].concat(text(',')).join('\n'), a = D.createElement('a');
+          a.href = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' })); a.download = 'upsell-' + l.code + '-' + (l.pkg || 'manual') + '.csv'; D.body.appendChild(a); a.click(); a.remove();
+        }
+      });
+      D.body.appendChild(v); list();
     }
     function move(key, to) { opts.onChange(setRule(hotel, key, to)); paint(); }
     ov.addEventListener('click', function (e) {
       var t = e.target;
       if (t === ov || (t.closest && t.closest('[data-close]'))) { ov.remove(); return; }
+      var md = t.closest && t.closest('[data-mode]'); if (md) { mode = md.dataset.mode; paint(); return; }
+      var vw = t.closest && t.closest('[data-view]'); if (vw) { viewLines(vw.dataset.view); return; }
       var m = t.closest && t.closest('[data-move]'); if (m) { move(m.dataset.move, m.dataset.to); return; }
       if (t.closest && t.closest('[data-auto]')) { save(hotel, {}); opts.onChange({}); paint(); }
     });
