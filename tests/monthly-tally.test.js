@@ -74,3 +74,23 @@ test('hotel-specific codes replace legacy defaults and package selection uses th
 });
 
 test('Lunch from the Adagio catalogue can be explicitly selected with its own Opera code',()=>{const result=run([post(1,'45',{TRX_CODE:'2093'})],[record(1,4500,'APPROVED',{product:'Lunch Package'})],{codeMapping:{2093:'LUNCH'}});assert.equal(result.gap,0);assert.equal(result.products[0].label,'Lunch');assert.equal(C.kind('UPS30LUN'),'LUNCH');assert.equal(C.resolveProduct({kind:'LUNCH'},[{id:'lunch',name:'Lunch',activeStatus:'NORMAL'}]).product.id,'lunch');});
+
+test('package codes separate Adagio upsells from booking breakfast within transaction 2090',()=>{
+ const rows=[['BBSUM','9000'],['BBWIN','2000'],['UPS30BB','30'],['UPS40BB','40'],['UPS80BB','80']].map(([code,value],i)=>post(i+1,value,{TRX_CODE:'2090',TRX_DESC:'Breakfast - Upsell',REFERENCE:'[NA Pkgs.'+code+']'}));
+ rows.push(post(6,'0',{TRX_CODE:'2090',CASHIER_CREDIT:'10',REFERENCE:'[NA Pkgs.BBSUM]'}),post(7,'25',{TRX_CODE:'2090',REFERENCE:'Breakfast upsell ** Seller'}));
+ const all=run(rows,[]);assert.equal(all.opera,1116500);
+ const filtered=run(rows,[],{excludedPackageCodes:['BBSUM','BBWIN']});assert.equal(filtered.opera,17500);assert.equal(filtered.excludedPackageCount,3);assert.equal(filtered.excludedPackageCents,1099000);assert.equal(filtered.codes.find(c=>c.code==='2090').cents,all.opera);assert.equal(filtered.evidence.flatMap(e=>e.transactions).length,4);assert.deepEqual(filtered.packageScope.excludedPackageCodes,['BBSUM','BBWIN']);
+ assert.equal(run(rows,[],{scope:'manual',excludedPackageCodes:['BBSUM','BBWIN']}).opera,2500);
+});
+test('package exclusions require one explicit automatic package marker, not description guesses',()=>{
+ const scope=C.packageCodeScope([' bbsum ','BBWIN']);assert.deepEqual(scope.codes,['BBSUM','BBWIN']);assert(scope.excluded({SUPPLEMENT:'[na pkgs.BBSUM]'}));
+ for(const row of [{TRX_DESC:'BBSUM'}, {REFERENCE:'Breakfast BBSUM'}, {REFERENCE:'[NA Pkgs.BBSUM] [NA Pkgs.UPS40BB]'}])assert.equal(scope.excluded(row),false);
+ for(const codes of [['BBSUM','bbsum'],['invalid code'],null,[4]])assert.throws(()=>C.packageCodeScope(codes));
+});
+
+test('unrelated fractional journal codes retain exact aggregate previews without blocking valid upsells',()=>{
+ const rows=[post(1,'.008163265306',{TRX_CODE:'5102'}),post(2,'.008163265306',{TRX_CODE:'5102'}),post(3,'40',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.UPS40BB]'})];
+ const r=run(rows,[]);assert.equal(r.opera,4000);assert.equal(r.codes.find(c=>c.code==='5102').cents,2,'sum exact fractions before formatting cents');assert.equal(r.unmapped.find(c=>c.code==='5102').cents,2);
+ assert.equal(run(rows,[],{mapping:{5102:'exclude'}}).opera,4000);
+ assert.throws(()=>run(rows,[],{mapping:{5102:'BB'}}),/sub-cent precision/,'a precise original amount must not be rounded into a financial correction');
+});

@@ -42,3 +42,8 @@ test('saved custom Opera mappings are used by corrections without pulling unsele
  const s=snap(),data=input(s,{journal:[post({TRX_CODE:'4020'})],codeMapping:{4020:'BB'},productIds:['4']});let result=R.analyse(data);assert.equal(result.cases[0].kind,'amount');assert.equal(result.cases[0].journalCents,6532);
  const filtered=R.analyse({...data,productIds:['9']});assert.equal(filtered.cases[0].kind,'held');assert.equal(filtered.cases[0].canReview,false);assert.match(filtered.cases[0].reason,/outside the selected packages/);assert(!filtered.cases.some(c=>c.kind==='missing'),'a filtered-out existing sale cannot turn into a new addition');
 });
+
+test('money corrections use the same package exclusions as monthly totals',()=>{
+ const journal=[post({TRX_NO:'1',REFERENCE:'[NA Pkgs.BBSUM]',CASHIER_DEBIT:'10000'}),post({TRX_NO:'2',REFERENCE:'[NA Pkgs.BBWIN]',CASHIER_DEBIT:'20000'}),post({TRX_NO:'3',CASHIER_DEBIT:'32.66'})],data=input(snap(),{journal,excludedPackageCodes:['BBSUM','BBWIN']});
+ const result=R.analyse(data);assert.equal(result.ready,true);assert.equal(result.excluded,2);assert(!result.cases.some(c=>c.kind==='amount'||c.kind==='missing'));assert(result.cases.every(c=>c.posts.every(p=>p.id==='3')));
+});

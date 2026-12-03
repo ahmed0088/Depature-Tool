@@ -206,6 +206,30 @@ async function fixture(browser, phone) {
         await page.locator('.iga-package-advanced > summary').click();await page.locator('[data-ig-code-add]').click();const unknown=page.locator('[data-ig-code-row]').last();await unknown.locator('[data-ig-code]').fill('9999');await unknown.locator('[data-ig-code-keep]').check();assert.match(await unknown.innerText(),/Needs review/);await page.locator('[data-ig-packages-save]').click();assert.match(await page.locator('#igSettingsError').innerText(),/package type/);assert.equal(await unknown.locator('[data-ig-code-keep]').isChecked(),true,'validation keeps the unsaved choices');await unknown.locator('[data-ig-code-remove]').click();
         await page.locator('[data-ig-packages-reset]').click();assert.equal((await page.evaluate(()=>InGaugeSettings.journal(InGaugeWorkspace.state))).codeMapping['4020'],'ROOM','default choices also wait for Save');await page.locator('[data-ig-packages-save]').click();const resetScope=await page.evaluate(()=>InGaugeSettings.journal(InGaugeWorkspace.state));assert.equal(resetScope.codeMapping['4020'],'exclude');assert.equal(resetScope.productIds,null);
 
+        // Shared 2090 package codes: choices are reversible drafts until Save.
+        await page.evaluate(()=>{const S=InGaugeWorkspace.state;S.independent=false;S.binding={...S.binding,property:'Aparthotel Adagio Dubai Deira'};S.snapshot.binding=S.binding;ManualUpsells.state.data.journal={rows:['BBSUM','BBWIN','UPS30BB','UPS40BB','UPS80BB','DIN50'].map((code,i)=>({TRX_NO:String(i+1),TRX_CODE:'2090',TRX_DESC:'Breakfast Upsell',BUSINESS_DATE:'2026-11-01',CASHIER_DEBIT:'40',CASHIER_CREDIT:'0',CURRENCY1:'AED',REFERENCE:'[NA Pkgs.'+code+']'}))};InGaugeWorkspace.open();});
+        await page.locator('[data-mt-packages]').click();
+        await page.locator('[data-ig-package-keep="DIN50"]').uncheck();
+        await page.locator('[data-ig-package-adagio]').click();
+        for(const code of ['BBSUM','BBWIN','DIN50'])assert.equal(await page.locator('[data-ig-package-keep="'+code+'"]').isChecked(),false);
+        for(const code of ['UPS30BB','UPS40BB','UPS80BB'])assert.equal(await page.locator('[data-ig-package-keep="'+code+'"]').isChecked(),true);
+        assert.equal((await page.evaluate(()=>InGaugeSettings.journal(InGaugeWorkspace.state))).excludedPackageCodes.length,0,'preset does not save before review');
+        await page.locator('#igSettingsDone').click();await page.locator('[data-mt-packages]').click();assert(await page.locator('[data-ig-package-keep="BBSUM"]').isChecked(),'Cancel discards the unsaved exclusion');
+        // Native drag/drop moves exactly the selected card; tap checkboxes work on phones.
+        await page.locator('[data-ig-package-code-row="BBWIN"]').evaluate(el=>{const dt=new DataTransfer();el.dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));document.querySelector('[data-ig-package-drop="exclude"]').dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt}));});
+        assert.equal(await page.locator('[data-ig-package-drop="exclude"] [data-ig-package-keep="BBWIN"]').isChecked(),false);
+        await page.locator('[data-ig-package-keep="BBSUM"]').uncheck();await page.locator('[data-ig-packages-save]').click();
+        const choices=await page.evaluate(()=>InGaugeSettings.journal(InGaugeWorkspace.state));assert.deepEqual(choices.excludedPackageCodes.sort(),['BBSUM','BBWIN']);assert.equal(choices.codeMapping['2090'],'BB');
+        await page.locator('[data-mt-packages]').click();assert.equal(await page.locator('[data-ig-package-drop="exclude"] [data-ig-package-code-row]').count(),2);
+        await page.locator('[data-ig-package-keep="DIN50"]').uncheck();
+        // File drop uses the existing parser and preserves pending package choices.
+        await page.locator('[data-ig-package-file-drop]').evaluate(el=>{const dt=new DataTransfer();dt.items.add(new File(['TRX_NO\tTRX_CODE\tBUSINESS_DATE\tCASHIER_DEBIT\tCASHIER_CREDIT\tGUEST_FULL_NAME\tROOM\tCURRENCY1\tREFERENCE\n101\t2090\t01-NOV-26\t32.66\t0\tSYNTHETIC GUEST\t101\tAED\t[NA Pkgs.UPS40BB]\n'], 'finjrnlbytrans-synthetic.txt',{type:'text/plain'}));el.dispatchEvent(new DragEvent('drop',{bubbles:true,dataTransfer:dt}));});
+        await page.waitForFunction(()=>!ManualUpsells.state.busy&&!InGaugeWorkspace.state.uploading);assert.equal(await page.evaluate(()=>ManualUpsells.state.data.journal?.rows[0]?.TRX_NO),'101',await page.locator('#igSettingsError').innerText());
+        await page.waitForFunction(()=>document.querySelector('[data-ig-package-keep="DIN50"]')?.checked===false);
+        assert.equal((await page.evaluate(()=>InGaugeSettings.journal(InGaugeWorkspace.state))).excludedPackageCodes.includes('DIN50'),false,'a source upload preserves but does not save the pending choice');
+        assert(await page.locator('#igSettingsOverlay [role=dialog]').evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1),'package lists fit the phone');
+        await page.locator('#igSettingsDone').click();
+
         assert.equal(await page.evaluate(() => requests.length), 0); assert.deepEqual(errors, []);
       } finally { await page.close(); }
     }

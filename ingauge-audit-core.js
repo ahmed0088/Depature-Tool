@@ -361,6 +361,13 @@
   function matches(op,r){
     return differences(op,r).length===0;
   }
-  const api={isPmRoom,pmOwner,text,id,key,day,cents,stable,portalUrl,binding,sameBinding,humanLoginMatch,resolveSeller,resolveProduct,journalMapping,kind,familyLabel,journalIds,flatten,record,fingerprint,amountTotal,withinPeriod,operationPeriodError,operationError,validatePlan,values,creditOnlyEdit,payload,approvalPayload,auditParams,duplicates,reviewedDuplicate,recordReview,recordReviewError,matches,differences,systemMemoChange,systemMemoNote,terminal,saleCategory,operationCategory,scopeAllows,isRevenueStatus,reportingMessage,reportingCents,reportingRecord,recordAmountIssue};
+  function packageCodeScope(values=[]){
+    if(!Array.isArray(values)||values.length>250)fail('Choose valid Opera package codes.');
+    const codes=values.map(v=>typeof v==='string'?v.trim().toUpperCase():'');
+    if(codes.some(v=>!/[A-Z0-9]/.test(v)||!/^[A-Z0-9_.-]{1,40}$/.test(v))||new Set(codes).size!==codes.length)fail('Use unique Opera package codes.');
+    const excluded=new Set(codes),codeOf=row=>{const source=[row?.REFERENCE,row?.REMARK,row?.SUPPLEMENT].filter(Boolean).join(' '),found=[...new Set([...source.matchAll(/\[NA\s+Pkgs\.\s*([A-Z0-9_.-]+)\s*\]/gi)].map(m=>m[1].toUpperCase()))];return found.length===1?found[0]:'';};
+    return {codes,codeOf,excluded:row=>excluded.has(codeOf(row))};
+  }
+  const api={packageCodeScope,isPmRoom,pmOwner,text,id,key,day,cents,stable,portalUrl,binding,sameBinding,humanLoginMatch,resolveSeller,resolveProduct,journalMapping,kind,familyLabel,journalIds,flatten,record,fingerprint,amountTotal,withinPeriod,operationPeriodError,operationError,validatePlan,values,creditOnlyEdit,payload,approvalPayload,auditParams,duplicates,reviewedDuplicate,recordReview,recordReviewError,matches,differences,systemMemoChange,systemMemoNote,terminal,saleCategory,operationCategory,scopeAllows,isRevenueStatus,reportingMessage,reportingCents,reportingRecord,recordAmountIssue};
   root.InGaugeAuditCore=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

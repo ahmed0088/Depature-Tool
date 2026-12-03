@@ -99,11 +99,11 @@ function parseJournalExport(text){
   if(!/Unrecognized amount/.test(error.message))throw error;
   const lines=text.replace(/\r\n?/g,'\n').split('\n'),h=lines.slice(0,40).findIndex(l=>l.split('\t').includes('TRX_NO'));if(h<0)throw error;
   const cols=lines[h].split('\t'),id=cols.indexOf('TRX_NO'),indices=['CASHIER_DEBIT','CASHIER_CREDIT'].map(k=>cols.indexOf(k)),seen=new Map();
-  for(let n=h+1;n<lines.length;n++){const cells=lines[n].split('\t');if(!/^\d+$/.test(cells[id]||''))continue;if(seen.has(cells[id])&&seen.get(cells[id])!==lines[n])throw Error('Conflicting copies of a journal transaction.');seen.set(cells[id],lines[n]);for(const i of indices){const v=(cells[i]||'').trim().replace(/,/g,'');if(v&&!/^-?(?:\d+(?:\.\d{1,12})?|\.\d{1,12})$/.test(v))throw error;if(Math.abs(Number(v||0))*100>Number.MAX_SAFE_INTEGER)throw error;if(Parsers.amount(v)===null)cells[i]='0';}lines[n]=cells.join('\t');}
+  for(let n=h+1;n<lines.length;n++){const cells=lines[n].split('\t');if(!/^\d+$/.test(cells[id]||''))continue;if(seen.has(cells[id])&&seen.get(cells[id])!==lines[n])throw Error('Conflicting copies of a journal transaction.');seen.set(cells[id],lines[n]);for(const i of indices){const v=(cells[i]||'').trim().replace(/,/g,'').replace(/^\((.*)\)$/,'-$1');if(v&&!/^-?(?:\d+(?:\.\d{1,12})?|\.\d{1,12})$/.test(v))throw error;if(Math.abs(Number(v||0))*100>Number.MAX_SAFE_INTEGER)throw error;if(Parsers.amount(v)===null)cells[i]='0';}lines[n]=cells.join('\t');}
   return Parsers.parseJournal(lines.join('\n'));
  }
 }
-async function collectReport(page,kind,target,period,{cancel=async()=>false,journalCodes=[],activity='',progress=async()=>{}}={}){
+async function collectReport(page,kind,target,period,{cancel=async()=>false,journalCodes=[],activity='',progress=async()=>{},onValidationFailure=async()=>{}}={}){
  const adapter=fs.readFileSync(path.join(ROOT,'tools/hotelops-opera-reports.console.js'),'utf8');
  await page.addScriptTag({content:adapter});let opened=false,adf=false,searched=false;
  for(let i=0;i<18;i++){
@@ -164,6 +164,7 @@ async function collectReport(page,kind,target,period,{cancel=async()=>false,jour
    if(kind==='journal'&&parsed.rows.some(r=>{const day=Parsers.date(r.BUSINESS_DATE);return !Core.iso(day)||day<period.from||day>period.to;}))throw Error('Report date coverage mismatch');
   }
  }catch(error){
+  await onValidationFailure({kind,bytes:data});
   // Structural diagnostics only: never include guest rows, identifiers or references.
   const message=String(error?.message||''),issue=/missing columns/i.test(message)?'columns':/date coverage/i.test(message)?'dates':/truncated|incomplete/i.test(message)?'truncated':/Conflicting copies/i.test(message)?'duplicates':/amount/i.test(message)?'amounts':/No transactions|No reservations|boundaries/i.test(message)?'empty-or-layout':'format';
   const columns=data.toString('utf8').replace(/^\uFEFF/,'').split(/\r?\n/).slice(0,40).find(line=>line.includes('\t')&&/TRX_NO|CONFIRMATION_NO/.test(line))?.split('\t').filter(v=>/^[A-Z][A-Z0-9_]{1,60}$/.test(v)).slice(0,150)||[];

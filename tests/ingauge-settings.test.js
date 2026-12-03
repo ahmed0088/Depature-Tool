@@ -113,3 +113,11 @@ test('all package codes and product selections persist per hotel with strict val
  assert.deepEqual(plain(api.journal(state).codeMapping),map,'invalid input preserves the last saved mapping');
  api.setJournal(state,{breakfastCode:'4022'});assert.equal(api.journal(state).codeMapping['4020'],'ROOM');assert.equal(api.journal(state).codeMapping['4022'],'BB');
 });
+
+test('saved package exclusions are isolated by hotel and reject malformed replacements',()=>{
+ const {api,state}=fixture(),adagio={...state,binding:binding({propertyId:'44',property:'Adagio'})};
+ api.setJournal(adagio,{excludedPackageCodes:['BBSUM','BBWIN']});assert.deepEqual(plain(api.journal(adagio).excludedPackageCodes),['BBSUM','BBWIN']);
+ assert.equal(api.journal(state).excludedPackageCodes,undefined);assert.equal(api.journal({...state,binding:binding({propertyId:'55',property:'Mercure'})}).excludedPackageCodes,undefined);
+ assert.throws(()=>api.setJournal(adagio,{excludedPackageCodes:['bad value']}));assert.deepEqual(plain(api.journal(adagio).excludedPackageCodes),['BBSUM','BBWIN']);
+ api.setJournal(adagio,{excludedPackageCodes:[]});assert.deepEqual(plain(api.journal(adagio).excludedPackageCodes),[]);
+});

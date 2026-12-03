@@ -277,3 +277,15 @@ test('Opera DUOT due-out guests keep their exact confirmation and existing reque
  const r=run(f).rows[0];assert.equal(r.conf,f.r.CONFIRMATION_NO);assert.equal(r.bucket,'existing');assert.equal(r.matches.length,1);
  f.r.SHORT_RESV_STATUS='CXL';assert.equal(run(f).rows[0].conf,'','cancelled reservations are still excluded');
 });
+
+test('manual reconciliation honors package-code choices without removing real manual breakfast',()=>{
+ const f=fixtures(),rows=['BBSUM','BBWIN','UPS40BB'].map((code,i)=>({...f.j,TRX_NO:String(i+1),TRX_CODE:'2090',REFERENCE:'[NA Pkgs.'+code+']',CASHIER_DEBIT:'40'}));rows.push({...f.j,TRX_NO:'4',TRX_CODE:'2090',REFERENCE:'Breakfast upsell ** Lina',CASHIER_DEBIT:'40'});
+ const out=M.reconcile(rows,[f.r],[f.g],{excludedPackageCodes:['BBSUM','BBWIN']});assert.equal(out.excludedPackageCount,2);assert.deepEqual(out.rows.map(r=>r.transaction),['3','4']);assert.equal(out.totalCents,8000);
+});
+
+test('Oracle fractional net amounts remain exact and cannot become automatic zero-value corrections',()=>{
+ const header='TRX_NO\tTRX_CODE\tBUSINESS_DATE\tCASHIER_DEBIT\tCASHIER_CREDIT\tGUEST_FULL_NAME\tROOM\tCURRENCY1';
+ const parsed=M.parseJournal(header+'\n1\t5102\t01-NOV-26\t.008163265306\t0\tSYNTHETIC\t101\tAED');assert.equal(parsed.rows[0].CASHIER_DEBIT,'0.008163265306');assert.equal(parsed.warnings.length,1);
+ const result=M.reconcile(parsed.rows,[],[]);assert.equal(result.rows[0].bucket,'review');assert.equal(result.rows[0].cents,null);assert.equal(result.totalCents,null);
+ for(const raw of ['not-money','1.1234567890123','1e3','999999999999999999999.01'])assert.throws(()=>M.parseJournal(header+'\n1\t5102\t01-NOV-26\t'+raw+'\t0\tSYNTHETIC\t101\tAED'));
+});

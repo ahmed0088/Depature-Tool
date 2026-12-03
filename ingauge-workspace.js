@@ -244,6 +244,7 @@
     return {key:'r-'+r.id,action,source,recordId:r.id,expected:C.fingerprint(r),confirmation:r.confirmation,productId:r.productId,contributorId:r.contributorId,values:C.values(r),statusAfter:action==='approve'?'APPROVED':r.status==='PENDING'?'PENDING':C.isRevenueStatus(r.status)?'APPROVED':'',reason:'',evidence:'Selected IN-Gauge record '+r.id};
   }
   function proposedAudit(r){
+    const excluded=W.InGaugeSettings?.journal?.(S)?.excludedPackageCodes||[];if(excluded.includes(String(r?.matchedEvent?.code||r?.code||'').toUpperCase()))return null;
     if(r.pinSkip||(r.requestedSale&&!r.pin?.seller))return null;
     const current=S.snapshot.records.find(x=>x.id===String(r.recordId||''));if(!current||!inAuditDate(current.businessDate))return null;
     const decisionSeller=Object.prototype.hasOwnProperty.call(r,'user')?r.user:(r.originEvent?.user||'');

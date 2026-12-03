@@ -12,7 +12,7 @@
  const amount=v=>C.cents(text(v)||'0'),key=(...v)=>JSON.stringify(v),unique=rows=>[...new Map(rows.map(r=>[r.conf,r])).values()];
  const sum=(rows,field)=>rows.reduce((n,r)=>{const next=n+r[field];if(!Number.isSafeInteger(next))throw Error('The reconciliation total is outside the supported range.');return next;},0);
  function analyse(input){
-  const {journal=[],reservations=[],snapshot:s,period,scope='all',breakfastCode='2090',codeMapping,productIds=null,mapping={}}=input||{};
+  const {journal=[],reservations=[],snapshot:s,period,scope='all',breakfastCode='2090',codeMapping,productIds=null,excludedPackageCodes=[],mapping={}}=input||{};
   if(!s?.complete||s.invalidatedAt||!Number.isFinite(s.fetchedAt)||Date.now()-s.fetchedAt>21600000||!s.pagination?.verified||s.pagination.total!==s.records?.length||s.pagination.read!==s.records?.length)return {ready:false,reason:'Refresh the complete IN-Gauge snapshot before reviewing corrections.',cases:[]};
   if(!C.withinPeriod(period?.from,period)||!C.withinPeriod(period?.to,period)||!C.withinPeriod(period.from,s)||!C.withinPeriod(period.to,s))return {ready:false,reason:'Fetch IN-Gauge for the same selected posting period before reviewing corrections.',cases:[]};
   if(!['all','manual','automatic'].includes(scope))throw Error('Choose a valid reconciliation scope.');
@@ -29,9 +29,9 @@
    if(!f){const u=key(text(r.confirmation),r.businessDate);if(!unknownByDay.has(u))unknownByDay.set(u,[]);unknownByDay.get(u).push(r);}
    const k2=key(text(r.confirmation),f,r.businessDate);if(!confRecords.has(k2))confRecords.set(k2,[]);confRecords.get(k2).push(r);
   }
-  const groups=new Map(),unresolved=[],seen=new Map();let excluded=0;
+  const packageScope=C.packageCodeScope(excludedPackageCodes),groups=new Map(),unresolved=[],seen=new Map();let excluded=0;
   for(const j of journal){
-   const day=reportDate(j.BUSINESS_DATE),f=map[text(j.TRX_CODE)],automatic=/\[NA\s+Pkgs\./i.test(text(j.REFERENCE)+' '+text(j.REMARK));if(!C.withinPeriod(day,period)||!labels[f]||scope!=='all'&&(scope==='automatic')!==automatic){excluded++;continue;}
+   const day=reportDate(j.BUSINESS_DATE),f=map[text(j.TRX_CODE)],automatic=/\[NA\s+Pkgs\./i.test(text(j.REFERENCE)+' '+text(j.REMARK));if(packageScope.excluded(j)||!C.withinPeriod(day,period)||!labels[f]||scope!=='all'&&(scope==='automatic')!==automatic){excluded++;continue;}
    const tx=text(j.TRX_NO),debit=amount(j.CASHIER_DEBIT),credit=amount(j.CASHIER_CREDIT);if(!/^\d+$/.test(tx)||debit===null||credit===null)throw Error('An Opera posting has no valid transaction ID or amount.');
    const signature=C.stable(j);if(seen.has(tx)){if(seen.get(tx)!==signature)throw Error('Conflicting copies of an Opera transaction.');continue;}seen.set(tx,signature);
    const note=[...new Set([text(j.REFERENCE),text(j.REMARK)].filter(Boolean))].join(' | '),rooms=new Set([room(j.ROOM)]);
