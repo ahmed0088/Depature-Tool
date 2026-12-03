@@ -530,7 +530,8 @@
     const match=(resolver||W.InGaugeSellerRules.compile(S.snapshot,doc)).match(source);if(!match)return op;
     if(match.issue)throw Error(match.issue);
     if(before&&match.to.id===before.contributorId)return op;
-    const pin=W.InGaugeSellerPins?.find(sellerPins(),op,S.snapshot);
+    const pin=W.InGaugeSellerPins?.find(sellerPins(),op,S.snapshot),skipped=pin?.skip||Object.values(sellerPins()).some(p=>p?.skip&&W.InGaugeSellerPins?.applicable(p,S.binding)&&String(p.confirmation)===String(op.confirmation)&&String(p.productId)===String(op.productId));
+    if(skipped)throw Error('This booking/package is excluded in Package Audit. Review its Skip choice individually.');
     if(pin?.seller){const who=W.InGaugeSellerPins.owner(pin,S.snapshot,Object.values(aliases()));if(who.person?.id!==match.to.id)throw Error('A fixed seller conflicts with this replacement rule. Review or unfreeze this sale individually.');}
     if(op.action==='approve'){op.action='edit';op.statusAfter='APPROVED';}
     op.contributorId=String(match.to.id);op.reason=[op.reason,match.reason].filter(Boolean).join(' · ');op.evidence+=' · '+match.reason;op.sellerRule={id:match.rule.id,fromId:match.rule.fromId,toId:match.rule.toId};
