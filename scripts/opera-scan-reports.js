@@ -92,6 +92,17 @@ async function reportCollector(page,kind){
  const onPage=popup=>{const task=attach(popup).catch(()=>{});pending.add(task);task.finally(()=>pending.delete(task));};context.on('response',onResponse);context.on('page',onPage);await attach(page);
  return {read:()=>({data,tooLarge,failure,seen,transport}),close:async()=>{stopped=true;context.off('response',onResponse);context.off('page',onPage);for(const [owner,handler]of handlers)owner.off('download',handler);for(const session of sessions){await session.send('Fetch.disable').catch(()=>{});await session.detach().catch(()=>{});}for(const popup of popups)await popup.close().catch(()=>{});}};
 }
+// Older runners may still have the strict cents-only parser cached. Validate a
+// structural copy, preserving the original export bytes and exact amounts below.
+function parseJournalExport(text){
+ try{return Parsers.parseJournal(text);}catch(error){
+  if(!/Unrecognized amount/.test(error.message))throw error;
+  const lines=text.replace(/\r\n?/g,'\n').split('\n'),h=lines.slice(0,40).findIndex(l=>l.split('\t').includes('TRX_NO'));if(h<0)throw error;
+  const cols=lines[h].split('\t'),id=cols.indexOf('TRX_NO'),indices=['CASHIER_DEBIT','CASHIER_CREDIT'].map(k=>cols.indexOf(k));
+  for(let n=h+1;n<lines.length;n++){const cells=lines[n].split('\t');if(!/^\d+$/.test(cells[id]||''))continue;for(const i of indices){const v=(cells[i]||'').trim().replace(/,/g,'');if(v&&!/^-?(?:\d+(?:\.\d{1,12})?|\.\d{1,12})$/.test(v))throw error;if(Parsers.amount(v)===null)cells[i]='0';}lines[n]=cells.join('\t');}
+  return Parsers.parseJournal(lines.join('\n'));
+ }
+}
 async function collectReport(page,kind,target,period,{cancel=async()=>false,journalCodes=[],activity='',progress=async()=>{}}={}){
  const adapter=fs.readFileSync(path.join(ROOT,'tools/hotelops-opera-reports.console.js'),'utf8');
  await page.addScriptTag({content:adapter});let opened=false,adf=false,searched=false;
@@ -149,14 +160,14 @@ async function collectReport(page,kind,target,period,{cancel=async()=>false,jour
  let rows=0;
  try{
   if(kind==='changes'){if(data.subarray(0,5).toString()!=='%PDF-')throw Error('Not PDF');}
-  else{const text=data.toString('utf8');let parsed;if(kind==='tax'){const lines=text.replace(/\r/g,'').split('\n'),head=lines.findIndex(l=>['TAX_TRX_CODE','NAME_ID','ROOM','DISPLAY_NAME','CHAR_TRX_DATE'].every(k=>l.split('\t').includes(k)));if(head<0||!lines[head].includes('TAX_AMOUNT'))throw Error('Invalid tax report');const columns=lines[head].split('\t'),entries=lines.slice(head+1).map(l=>l.split('\t')).filter(c=>c.length>=columns.length),dateIndex=columns.indexOf('CHAR_TRX_DATE');rows=entries.length;if(!rows||entries.some(c=>{const day=Parsers.date(c[dateIndex]);return !Core.iso(day)||day<period.from||day>period.to;}))throw Error('Empty tax report or date coverage mismatch');}else{parsed=kind==='journal'?Parsers.parseJournal(text):Parsers.parseReservations(text);rows=parsed.rows.length;}
+  else{const text=data.toString('utf8');let parsed;if(kind==='tax'){const lines=text.replace(/\r/g,'').split('\n'),head=lines.findIndex(l=>['TAX_TRX_CODE','NAME_ID','ROOM','DISPLAY_NAME','CHAR_TRX_DATE'].every(k=>l.split('\t').includes(k)));if(head<0||!lines[head].includes('TAX_AMOUNT'))throw Error('Invalid tax report');const columns=lines[head].split('\t'),entries=lines.slice(head+1).map(l=>l.split('\t')).filter(c=>c.length>=columns.length),dateIndex=columns.indexOf('CHAR_TRX_DATE');rows=entries.length;if(!rows||entries.some(c=>{const day=Parsers.date(c[dateIndex]);return !Core.iso(day)||day<period.from||day>period.to;}))throw Error('Empty tax report or date coverage mismatch');}else{parsed=kind==='journal'?parseJournalExport(text):Parsers.parseReservations(text);rows=parsed.rows.length;}
    if(kind==='journal'&&parsed.rows.some(r=>{const day=Parsers.date(r.BUSINESS_DATE);return !Core.iso(day)||day<period.from||day>period.to;}))throw Error('Report date coverage mismatch');
   }
  }catch(error){
   // Structural diagnostics only: never include guest rows, identifiers or references.
   const message=String(error?.message||''),issue=/missing columns/i.test(message)?'columns':/date coverage/i.test(message)?'dates':/truncated|incomplete/i.test(message)?'truncated':/Conflicting copies/i.test(message)?'duplicates':/amount/i.test(message)?'amounts':/No transactions|No reservations|boundaries/i.test(message)?'empty-or-layout':'format';
   const columns=data.toString('utf8').replace(/^\uFEFF/,'').split(/\r?\n/).slice(0,40).find(line=>line.includes('\t')&&/TRX_NO|CONFIRMATION_NO/.test(line))?.split('\t').filter(v=>/^[A-Z][A-Z0-9_]{1,60}$/.test(v)).slice(0,150)||[];
-  return {...blocked('The downloaded file did not pass the existing report parser or date checks. It was not loaded into the audit.'),validation:{issue,bytes:data.length,columns,...(issue==='amounts'?{amountFormats:(()=>{const lines=data.toString('utf8').split(/\r?\n/),h=lines.findIndex(l=>l.split('\t').includes('TRX_NO')),cols=(lines[h]||'').split('\t'),indices=['CASHIER_DEBIT','CASHIER_CREDIT'].map(k=>cols.indexOf(k));return [...new Set(lines.slice(h+1).flatMap(l=>{const c=l.split('\t');return /^\d+$/.test(c[cols.indexOf('TRX_NO')]||'')?indices.map(i=>c[i]||'').filter(v=>Parsers.amount(v)===null).map(v=>JSON.stringify({code:/^\d{1,10}$/.test(c[cols.indexOf('TRX_CODE')]||'')?c[cols.indexOf('TRX_CODE')]:'?',raw:/^[\d,.() +\-]{1,40}$/.test(v)?v:'unrecognized format',printed:indices.map(i=>{const n=c[cols.indexOf(i===indices[0]?'PRINT_CASHIER_DEBIT':'PRINT_CASHIER_CREDIT')]||'';return /^[\d,.() +\-]{0,40}$/.test(n)?n:'unrecognized format';})})):[];}))].slice(0,30);})()}:{} )}};
+  return {...blocked('The downloaded file did not pass the existing report parser or date checks. It was not loaded into the audit.'),validation:{issue,bytes:data.length,columns}};
  }
  const still=await page.evaluate(()=>__hoOperaScanDom.property());if(still!==target.property)return blocked('Opera changed hotel during the download.');
  return {kind,state:'collected',found:true,transport,name:({journal:'finjrnlbytrans',reservations:'res_detail',changes:'User Activity Log'+(activity?' - '+(activity==='new'?'New Reservation':'Update Reservation'):''),tax:'finjrnlbytax'}[kind])+'-'+period.from+'-'+period.to+'.'+prep.format,type:prep.format==='pdf'?'application/pdf':'text/plain',base64:data.toString('base64'),bytes:data.length,rows,period,inventory,...(kind==='journal'&&Array.isArray(prep.codes)?{codes:prep.codes,codeScope:prep.codes.length?'selected':'all'}:{}),...(adf&&kind==='journal'?{amountBasis:'NET'}:{}),...(kind==='changes'&&activity?{activity,searchText:'product'}:{} )};
