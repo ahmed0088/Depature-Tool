@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v675-booking-pkgs';
+const CACHE_NAME = 'ibis-ops-shell-v675-upsell-lines';
 
 const SHELL_FILES = [
   './',
@@ -80,6 +80,7 @@ const SHELL_FILES = [
   './ingauge-quick-review.css',
   './ingauge-settings.js',
   './monthly-tally.js',
+  './upsell-lines.js',
   './ingauge-overview.js',
   './ingauge-overview.css',
   './ingauge-reconciliation.js',
