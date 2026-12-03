@@ -609,7 +609,10 @@ const GH = { api: 'https://api.github.com/repos/ahmed0088/depature-tool/actions/
 const STEPS = [['gh', '🖥️', 'Start a GitHub computer'], ['open', '🌐', 'Open Neorcha'], ['login', '🔑', 'Log in'], ['search', '🔎', 'Search your dates'], ['read', '🪪', 'Read every card'], ['save', '💾', 'Save in HotelOps']];
 let ASK_ENROLL = false;
 const RUN = { at: 0, tag: '', gh: null, live: null, saved: null, collection: null, hotelId: '', refresh: null, timer: 0, poll: 0, pollBusy: '', starting:false, view: 'run', local: [], conOff: false, ghSt: '' };
-const ghKey = () => { try { return localStorage.getItem(GH.key) || ''; } catch (_) { return ''; } };
+let GH_MEM = '';
+const ghKey = () => { let v = ''; try { v = localStorage.getItem(GH.key) || ''; } catch (_) {} if (!v) { try { v = sessionStorage.getItem(GH.key) || ''; } catch (_) {} } return v || GH_MEM; };
+const ghKeySave = k => { GH_MEM = k; let ok = false; try { localStorage.setItem(GH.key, k); ok = localStorage.getItem(GH.key) === k; } catch (_) {} if (!ok) { try { sessionStorage.setItem(GH.key, k); } catch (_) {} } return ok; };
+const ghKeyDrop = () => { GH_MEM = ''; try { localStorage.removeItem(GH.key); } catch (_) {} try { sessionStorage.removeItem(GH.key); } catch (_) {} };
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 async function gh(path, opt) {
   const r = await fetch(GH.api + (path || ''), Object.assign({ headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + ghKey(), 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' } }, opt || {}));
@@ -761,9 +764,9 @@ function keyWin(then) {
     const raw = document.getElementById('nxr-k').value;
     const k = raw.replace(/^\s*(bearer|token)\s+/i, '').replace(/[\s\u200B-\u200D\u2060\uFEFF\u00A0"'`“”‘’]/g, '');
     if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(k)) { toast('That does not look like a GitHub token. Pasted ' + k.length + ' characters, starts "' + k.slice(0, 11) + '". It should start github_pat_ and be about 93 long.', 'err'); return; }
-    try { localStorage.setItem(GH.key, k); } catch (_) {}
-    try { await gh(''); } catch (e) { try { localStorage.removeItem(GH.key); } catch (_) {} toast(e.message, 'err'); return; }
-    RUN.view = 'run'; toast('Start key saved on this device', 'ok'); then();
+    const kept = ghKeySave(k);
+    try { await gh(''); } catch (e) { ghKeyDrop(); toast(e.message, 'err'); return; }
+    RUN.view = 'run'; toast(kept ? 'Start key saved on this device' : 'Start key accepted. This device would not store it, so it is kept until you close the app.', 'ok'); then();
   };
 }
 async function cloudStart(from, to) {
@@ -778,7 +781,7 @@ async function cloudStart(from, to) {
   try { if (W.hoRuns) await W.hoRuns.start('neorcha', RUN.tag, { hotel: W.__hoNxHotel ? W.__hoNxHotel() : '', account: cc.account || 'main', from, to }); } catch (_) {}
   const bx = document.getElementById('nxr-b'); if (bx && !document.getElementById('nxr-main')) bx.innerHTML = ''; runWin();
   try { await gh('/dispatches', { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: Object.assign({ from, to, tag: RUN.tag }, cc) }) }); conNote('NET', '204 · GitHub accepted the run'); }
-  catch (e) { RUN.gh = { status: 'completed', conclusion: 'not started' }; paintRun(); toast(e.message, 'err'); if (/refused/.test(e.message)) { try { localStorage.removeItem(GH.key); } catch (_) {} } return; }
+  catch (e) { RUN.gh = { status: 'completed', conclusion: 'not started' }; paintRun(); toast(e.message, 'err'); if (/answered 401/.test(e.message)) ghKeyDrop(); return; }
   clearInterval(RUN.poll);
   RUN.poll = setInterval(async () => {
     const tag=RUN.tag;if(RUN.pollBusy===tag)return;RUN.pollBusy=tag;
@@ -796,7 +799,7 @@ function cloudUI() {
   listen();
   $('cloud').onclick = () => { const f = $('from').value, t = $('to').value; if (!f || !t || f > t) { toast('Pick the arrival dates (from ≤ to)', 'err'); return; } cloudStart(f, t); };
   $('cl-show').onclick = () => { RUN.view = 'run'; if (!RUN.poll) RUN.at = RUN.at || 0; runWin(); };
-  $('cl-forget').onclick = e => { e.preventDefault(); try { localStorage.removeItem(GH.key); } catch (_) {} toast('Start key removed from this device', 'ok'); };
+  $('cl-forget').onclick = e => { e.preventDefault(); ghKeyDrop(); toast('Start key removed from this device', 'ok'); };
   document.addEventListener('click', async e => { if (e.target.id === 'nxr-see') {
     const tag=RUN.tag;if(RUN.collection?.tag!==tag)await refreshRunStatus();if(RUN.tag!==tag)return;
     const card=RUN.collection?.tag===tag?RUN.collection.card:null;
