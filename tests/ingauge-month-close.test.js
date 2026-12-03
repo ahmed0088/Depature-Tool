@@ -16,3 +16,5 @@ test('the eight-sheet workbook contains numeric totals and literal confirmations
 test('the reconciliation period must cover the same whole month as the displayed totals before a final report can be saved',()=>{const f=input();f.context.period={from:'2026-10-15',to:'2026-10-31'};assert.equal(M.assess(f).canFinalize,false);assert.equal(M.assess(f).canSave,true);});
 
 test('monthly exports record the package-code scope used in the saved totals',()=>{const f=input();f.comparison.packageScope={excludedPackageCodes:['BBSUM','BBWIN']};f.comparison.excludedPackageCount=3;f.comparison.excludedPackageCents=100000;const r=M.report(f);assert.deepEqual(r.packageExclusions,['BBSUM','BBWIN']);assert.deepEqual(r.packageExclusionSummary,{count:3,cents:100000});const sheet=M.workbook(r).sheets.find(s=>s.name==='Checks and sources');assert(sheet.rows.some(row=>row.includes('Opera package BBSUM')));});
+
+test('saved Firebase package-code lists hydrate before Excel export',()=>{const r=M.report(input());r.packageExclusions={0:'BBSUM',1:'BBWIN'};assert.deepEqual(M.hydrateReport(r).packageExclusions,['BBSUM','BBWIN']);assert.equal(M.workbook(M.hydrateReport(r)).sheets.length,8);});
