@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v675-key-store';
+const CACHE_NAME = 'ibis-ops-shell-v675-server-key';
 
 const SHELL_FILES = [
   './',
@@ -187,6 +187,7 @@ const SHELL_FILES = [
   './skip-clean.js',
   './dtcm-fill.js',
   './neorcha.js',
+  './gh-proxy.js',
 ];
 
 const SHELL_URLS = new Set(SHELL_FILES.map(u => new URL(u, self.location.href).href));
