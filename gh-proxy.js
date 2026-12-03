@@ -23,11 +23,19 @@
           var method = ((init && init.method) || (input && input.method) || 'GET').toUpperCase();
           var body = init && init.body;
           var signal = init && init.signal;
+          // the server only accepts the signed-in HotelOps owner: send that login's token with every call
+          var token = function () {
+            try { var u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser; return u ? u.getIdToken() : Promise.resolve(''); }
+            catch (_) { return Promise.resolve(''); }
+          };
           var go = function () {
-            var opt = { method: method };
-            if (body != null && method !== 'GET') { opt.body = body; opt.headers = { 'Content-Type': 'application/json' }; }
-            if (signal) opt.signal = signal;
-            return of(SRV + m[1], opt);
+            return token().then(function (t) {
+              var opt = { method: method, headers: {} };
+              if (t) opt.headers['X-HO-Token'] = t;
+              if (body != null && method !== 'GET') { opt.body = body; opt.headers['Content-Type'] = 'application/json'; }
+              if (signal) opt.signal = signal;
+              return of(SRV + m[1], opt);
+            });
           };
           // the free server sleeps when idle: one retry after a short wait covers the wake-up
           return go().then(function (r) {
