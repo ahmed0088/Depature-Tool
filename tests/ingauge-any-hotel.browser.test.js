@@ -10,6 +10,9 @@ const { chromium } = require('playwright-core');
   const browser = await chromium.launch({ executablePath, headless: true, args: ['--no-sandbox'] });
   try {
     const context = await browser.newContext({ serviceWorkers: 'block', hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    // This scenario uses November report fixtures. Keep its browser clock in that
+    // month while allowing elapsed-time guards to advance normally.
+    await context.addInitScript(()=>{const RealDate=Date,start=RealDate.now(),fixed=RealDate.parse('2026-11-30T08:00:00Z');window.Date=class extends RealDate{constructor(...args){super(...(args.length?args:[fixed+RealDate.now()-start]));}static now(){return fixed+RealDate.now()-start;}};});
     const page = await context.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.route('**/*', route => route.request().url() === 'https://hotelops.test/' ? route.fulfill({
