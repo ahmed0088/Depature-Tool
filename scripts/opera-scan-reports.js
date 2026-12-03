@@ -37,7 +37,7 @@ async function prepareAdf(page,kind,target,period,journalCodes,activity){
   const net=state.fields.filter(f=>f.type==='radio'&&/^Net Revenue$/i.test(f.label)),negative=state.fields.filter(f=>f.type==='checkbox'&&/^Negative Postings Only$/i.test(f.label)),notes=state.fields.filter(f=>f.type==='checkbox'&&/^Supplement\/Reference\/Credit Card Number$/i.test(f.label));
   if(net.length!==1||negative.length!==1||notes.length!==1)return {issue:'The journal net-revenue, reversal and reference options could not be verified.'};
   await toggle(page,net[0],true);await toggle(page,negative[0],false);await toggle(page,notes[0],true);
-  if(journalCodes.length){if(code.length!==1)return {issue:'The journal transaction-code control could not be verified.'};await byId(page,code[0].id).fill(journalCodes.join(','));await byId(page,code[0].id).press('Tab');await settle(page);}
+  if(code.length!==1)return {issue:'The journal transaction-code control could not be verified.'};await byId(page,code[0].id).fill(journalCodes.join(','));await byId(page,code[0].id).press('Tab');await settle(page);
  }
  for(const [f,value] of [[first[0],period.from],[last[0],period.to]]){
   if(f.readOnly||f.disabled)return {issue:'The report dates are not editable.'};let out=value;
@@ -51,7 +51,7 @@ async function prepareAdf(page,kind,target,period,journalCodes,activity){
  if(!state?.matched||normal(a?.value)!==period.from||normal(b?.value)!==period.to)return {issue:'Opera changed the report dates while they were being entered. No report was requested.'};
  if(kind==='journal'){
   if(!state.fields.find(f=>f.type==='radio'&&/^Net Revenue$/i.test(f.label))?.checked||state.fields.some(f=>f.type==='checkbox'&&/^Negative Postings Only$/i.test(f.label)&&f.checked))return {issue:'Opera did not retain the complete net-revenue journal options.'};
-  if(journalCodes.length){const actual=state.fields.find(f=>f.id===code[0].id)?.value.split(/[,;\s]+/).filter(Boolean).sort();if(JSON.stringify(actual)!==JSON.stringify([...journalCodes].sort()))return {issue:'Opera did not accept the requested journal transaction codes.'};}
+  const rawCodes=state.fields.find(f=>f.id===code[0].id)?.value;if(typeof rawCodes!=='string')return {issue:'The accepted journal transaction codes could not be read.'};const actual=rawCodes.split(/[,;\s]+/).filter(Boolean).sort();if(journalCodes.length?JSON.stringify(actual)!==JSON.stringify([...journalCodes].sort()):rawCodes.trim()&&!/^all(?: codes)?$/i.test(rawCodes.trim()))return {issue:'Opera did not accept the requested journal transaction codes. No filtered export was treated as a full journal.'};
  }
  return {ok:true,adf:true,format:kind==='changes'?'pdf':'txt',codes:kind==='journal'?journalCodes:undefined,guard:state.fields.map(f=>({id:f.id,value:f.value,checked:!!f.checked}))};
 }
@@ -154,6 +154,6 @@ async function collectReport(page,kind,target,period,{cancel=async()=>false,jour
   }
  }catch(_){return blocked('The downloaded file did not pass the existing report parser or date checks. It was not loaded into the audit.');}
  const still=await page.evaluate(()=>__hoOperaScanDom.property());if(still!==target.property)return blocked('Opera changed hotel during the download.');
- return {kind,state:'collected',found:true,transport,name:({journal:'finjrnlbytrans',reservations:'res_detail',changes:'User Activity Log'+(activity?' - '+(activity==='new'?'New Reservation':'Update Reservation'):''),tax:'finjrnlbytax'}[kind])+'-'+period.from+'-'+period.to+'.'+prep.format,type:prep.format==='pdf'?'application/pdf':'text/plain',base64:data.toString('base64'),bytes:data.length,rows,period,inventory,...(prep.codes?.length?{codes:prep.codes}:{}),...(adf&&kind==='journal'?{amountBasis:'NET'}:{}),...(kind==='changes'&&activity?{activity,searchText:'product'}:{} )};
+ return {kind,state:'collected',found:true,transport,name:({journal:'finjrnlbytrans',reservations:'res_detail',changes:'User Activity Log'+(activity?' - '+(activity==='new'?'New Reservation':'Update Reservation'):''),tax:'finjrnlbytax'}[kind])+'-'+period.from+'-'+period.to+'.'+prep.format,type:prep.format==='pdf'?'application/pdf':'text/plain',base64:data.toString('base64'),bytes:data.length,rows,period,inventory,...(kind==='journal'&&Array.isArray(prep.codes)?{codes:prep.codes,codeScope:prep.codes.length?'selected':'all'}:{}),...(adf&&kind==='journal'?{amountBasis:'NET'}:{}),...(kind==='changes'&&activity?{activity,searchText:'product'}:{} )};
 }
 module.exports={collectReport,reportCollector,MAX_BYTES,MAX_PDF_BYTES,MAX_TAX_BYTES};

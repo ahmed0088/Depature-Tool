@@ -181,3 +181,9 @@ test('target PDF failures propagate without adding failed filenames or mutating 
   assert.deepEqual(prior, { events: {}, files: [], hotelName: 'Mercure Example Hotel' });
   assertHostRestored(sb);
 });
+
+test('a staff-added Lunch booking package credits its adder rather than the booking creator',()=>{
+ const sb=sandbox();seedHost(sb);
+ const result=compute(sb,input({rows:table({Product:'Lunch','Product Charge':'61.22'}),events:{'12345678':[event({code:'LUNCH',price:'61.22'})]}}));
+ assert.equal(result.results[0].verdict,'credit');assert.equal(result.results[0].user,'Alice Original');assert.equal(result.memoryNext['12345678'].LUNCH.seller,'Alice Original');assertHostRestored(sb);
+});

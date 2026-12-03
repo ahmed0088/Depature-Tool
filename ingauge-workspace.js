@@ -285,14 +285,14 @@
     if(scope===S.scope)return;S.scope=scope;S.autoAnalyse=false;S.findAfterFetch=false;clearReview();S.view='proposals';S.query='';S.limit=20;S.error='';
     try{localStorage.setItem('ho_ingauge_scope_v1:'+hotel(),scope);}catch(_){}render();
   }
-  async function checkReports(){
+  async function checkReports({fresh=false}={}){
     if(!scopeEnabled(S.scope))throw Error('This audit mode is turned off in IN-Gauge settings.');
     if(S.busy||S.switching||S.uploading)throw Error('Wait for the current run or report upload to finish.');
     const missing=reportRequirements();if(missing.length)throw Error('Add these reports first: '+missing.join(' · '));
     S.from=el('igFrom')?.value||S.from;S.to=el('igTo')?.value||S.to;
     if(!C.day(S.from)||!C.day(S.to)||S.from>S.to)throw Error('Choose valid From and Through dates.');rememberPeriod();
     if(!S.binding)throw Error('Select the IN-Gauge hotel to audit first.');
-    const current=S.snapshot?.complete&&C.sameBinding(S.snapshot.binding,S.binding)&&S.snapshot.from===S.from&&S.snapshot.to===S.to&&Date.now()-S.snapshot.fetchedAt<=21600000;
+    const current=!fresh&&S.snapshot?.complete&&C.sameBinding(S.snapshot.binding,S.binding)&&S.snapshot.from===S.from&&S.snapshot.to===S.to&&Date.now()-S.snapshot.fetchedAt<=21600000;
     if(!current){S.autoAnalyse=true;try{await fetchSnapshot();}catch(error){S.autoAnalyse=false;throw error;}return;}
     await analyseReports();
   }

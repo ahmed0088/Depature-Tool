@@ -35,6 +35,13 @@ async function readList(page,kind,target,{cancel=async()=>false,progress=async()
   }
  }
  if(!navigated)return {kind,state:'unavailable',reason:'The '+Core.LABELS[kind]+' list could not be opened with the supported Opera navigation.'};
+ // A previous read can leave Opera on its last page. Rewind before measuring full coverage.
+ for(let i=0;i<35;i++){
+  if(await cancel())throw Error('SCAN_CANCELLED');
+  if(await page.evaluate(()=>window.__hoOperaScanDom.busy())){await pause(300);continue;}
+  if(!await page.evaluate(()=>window.__hoOperaScanDom.previous()))break;
+  await pause(450);
+ }
  // Fresh reader for each list: no carried rows from a previous screen or filter.
  await install(page);
  let searched=false,lastSig='',stable=0,snapshot=null,previousPage='',expected=null;
@@ -85,8 +92,8 @@ function storedReport(report){
 function createResultPublisher(FB,path){
  let previousEvidence='',previousMeta='';
  return async result=>{
-  const meta=Object.fromEntries(['v','tag','hotel','target','at','state','scopes','requestedReports','businessDate','updatedAt','stage','note','error','finishedAt','billTotal','billLimit'].filter(k=>result[k]!==undefined).map(k=>[k,result[k]]));
-  const evidence=JSON.stringify([(result.screens||[]).map(s=>[s.kind,s.state,s.snapshot?.total,s.snapshot?.rows?.length]),(result.reports||[]).map(r=>[r.kind,r.state,r.bytes,r.rows]),(result.bills||[]).map(b=>[b.conf,b.state])]),signature=JSON.stringify({...meta,updatedAt:0});
+  const meta=Object.fromEntries(['v','tag','hotel','target','at','state','scopes','requestedReports','businessDate','updatedAt','stage','note','error','finishedAt','billTotal','billLimit','packageTotal','packageLimit'].filter(k=>result[k]!==undefined).map(k=>[k,result[k]]));
+  const evidence=JSON.stringify([(result.screens||[]).map(s=>[s.kind,s.state,s.snapshot?.total,s.snapshot?.rows?.length]),(result.reports||[]).map(r=>[r.kind,r.state,r.bytes,r.rows]),(result.bills||[]).map(b=>[b.conf,b.state]),(result.packages||[]).map(p=>[p.conf,p.state])]),signature=JSON.stringify({...meta,updatedAt:0});
   if(evidence===previousEvidence&&signature===previousMeta)return false;
   const full=!previousMeta||evidence!==previousEvidence||['done','partial','failed','cancelled'].includes(result.state)||!FB.patch;
   if(full)await FB.put(path,{...result,reports:(result.reports||[]).map(storedReport)});else await FB.patch(path,meta);
@@ -105,7 +112,7 @@ async function main(){
  try{
   const issue=Core.jobIssue(job);if(issue)throw Error(issue);
   if(job.tag!==tag||job.hotel!==E.HOTELOPS_HOTEL)throw Error('This scan request belongs to a different hotel or run.');
-  result={...result,hotel:job.hotel,target:job.target,scopes:job.scopes,requestedReports:job.reports||[],reports:[],bills:[]};
+  result={...result,hotel:job.hotel,target:job.target,scopes:job.scopes,requestedReports:job.reports||[],reports:[],bills:[],packages:[]};
   for(const key of ['OPERA_USER','OPERA_PASS'])if(!E[key])throw Error('The Opera account secrets are missing.');
   if(await cancelled())throw Error('SCAN_CANCELLED');
   await write({state:'running',stage:'starting',note:'Opening the selected hotel in Opera.'});
@@ -141,7 +148,7 @@ async function main(){
     await write({stage:'bills',note:'Reading departure bill '+(result.bills.length+1)+' of '+Math.min(departures.snapshot.total,job.billLimit||20)+'.'});
     const list=await readList(page,'departures',job.target,{cancel:cancelled});
     if(list.state!=='complete'){result.bills.push({conf:record.conf,state:'unavailable',reason:'The complete daily list could not be reopened for this bill.'});await write({});break;}
-    result.bills.push(await require('./opera-scan-bills').readBill(page,record,job.target,{pin:E.OPERA_CASHIER_PIN||'',cashier,cancel:cancelled}));await write({});if(result.bills.at(-1)?.stopBilling)break;
+    result.bills.push(await require('./opera-scan-bills').readBill(page,record,job.target,{pin:E.OPERA_CASHIER_PIN||'',cashier,cancel:cancelled,list:list.snapshot}));await write({});if(result.bills.at(-1)?.stopBilling)break;
    }
   }
   for(const task of Core.reportTasks(job.reports||[])){
@@ -152,14 +159,24 @@ async function main(){
    else{
     const period=job.period?.from?job.period:{from:businessDate.slice(0,7)+'-01',to:businessDate};
     if(period.to>businessDate)result.reports.push({kind,state:'unavailable',reason:'The report end date is later than the Opera business date.'});
-    else {try{const report=await require('./opera-scan-reports').collectReport(page,group,job.target,period,{cancel:cancelled,journalCodes:job.journalCodes||[],activity,progress:note=>write({stage:'reports',note})});result.reports.push({...report,kind,group,...(activity?{activity}:{})});}catch(e){if(e.message==='SCAN_CANCELLED')throw e;result.reports.push({kind,state:'unavailable',reason:'The report screen did not complete its verified collection. Existing daily-list evidence was kept.',detail:String(e.message||e).split('Call log:')[0].slice(0,350)});}}
+    else {try{const reportPeriod=group==='changes'?Core.activityPeriod(period,job.historyDays||0):period;const report=await require('./opera-scan-reports').collectReport(page,group,job.target,reportPeriod,{cancel:cancelled,journalCodes:job.journalCodes||[],activity,progress:note=>write({stage:'reports',note})});result.reports.push({...report,kind,group,...(activity?{activity}:{})});}catch(e){if(e.message==='SCAN_CANCELLED')throw e;result.reports.push({kind,state:'unavailable',reason:'The report screen did not complete its verified collection. Existing daily-list evidence was kept.',detail:String(e.message||e).split('Call log:')[0].slice(0,350)});}}
    }
    await write({});
   }
-  await FB.put('operaScanKnowledge/'+job.target.property,{version:661,at:Date.now(),property:job.target.property,screens:Object.fromEntries(result.screens.map(s=>[s.kind,{state:s.state,reason:s.reason||'',date:s.snapshot?.businessDate||''}])),reports:Object.fromEntries(result.reports.map(r=>[r.kind,{state:r.state,labels:r.inventory||[],reason:r.reason||''}])),readerMappings:{headers:Object.keys(teach.h).length,screens:Object.keys(teach.s).length}});
+  if(job.packages){
+   const source=result.screens.find(s=>s.kind==='inhouse'&&s.state==='complete');result.packageTotal=source?.snapshot.total||0;result.packageLimit=job.packageLimit||5;
+   if(source)for(const record of source.snapshot.rows.slice(0,result.packageLimit)){
+    if(await cancelled())throw Error('SCAN_CANCELLED');
+    await write({stage:'packages',note:'Reading reservation packages '+(result.packages.length+1)+' of '+Math.min(result.packageTotal,result.packageLimit)+'.'});
+    const list=await readList(page,'inhouse',job.target,{cancel:cancelled});
+    if(list.state!=='complete'){result.packages.push({conf:record.conf,state:'unavailable',reason:'The complete in-house list could not be reopened for this package read.'});await write({});break;}
+    try{result.packages.push(await require('./opera-scan-packages').readPackages(page,record,job.target,list.snapshot,{cancel:cancelled}));}catch(e){if(e.message==='SCAN_CANCELLED')throw e;result.packages.push({conf:record.conf,state:'unavailable',stopPackages:true,reason:'The package panel did not finish its verified read. Collected reports were kept.'});}await write({});if(result.packages.at(-1)?.stopPackages)break;
+   }
+  }
+  try{const learned=await FB.get('operaScanKnowledge/'+job.target.property);await FB.put('operaScanKnowledge/'+job.target.property,Core.mergeKnowledge(learned,result,{headers:Object.keys(teach.h).length,screens:Object.keys(teach.s).length}));}catch(_){result.knowledgeNote='This scan’s evidence was kept, but its learned screen index could not be updated.';}
   const collected=result.reports.filter(r=>r.state==='collected').length,total=job.scopes.length+(job.reports||[]).length;
   const groups=Core.reportGroupsComplete(job.reports||[],result.reports);
-  const state=complete+groups===total&&(!job.bills||result.bills.length===result.screens.find(s=>s.kind==='departures')?.snapshot?.total&&result.bills.every(b=>b.state==='read'))?'done':complete+collected?'partial':'failed';
+  const state=complete+groups===total&&(!job.packages||result.packages.length===Math.min(result.packageTotal,result.packageLimit)&&result.packages.every(p=>p.state==='read'&&!p.stopPackages))&&(!job.bills||result.bills.length===result.screens.find(s=>s.kind==='departures')?.snapshot?.total&&result.bills.every(b=>b.state==='read'))?'done':complete+collected?'partial':'failed';
   const blocker=result.screens.find(s=>s.state==='blocked')||result.screens.find(s=>s.reason)||result.reports.find(r=>r.reason);
   await write({state,stage:'finished',finishedAt:Date.now(),note:complete+' daily lists and '+collected+' reports collected. No Opera records were changed.',...(state==='failed'?{error:blocker?.reason||'No verified lists or reports were collected. Existing hotel data was kept.'}:{})});
   if(result.state==='failed')process.exitCode=1; // A completed GitHub job must not imply that zero collected evidence succeeded.

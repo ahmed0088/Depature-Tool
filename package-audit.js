@@ -916,6 +916,7 @@ const PKG_KINDS_DEFAULT = [
   { k: 'EC',  label: 'Early check-in', re: 'EC$',             ig: 'Early Check In', nameRe: 'EC$', once: true, ico: '🌅', color: '#d8f0d8' },
   { k: 'LC',  label: 'Late check-out', re: 'LC$',             ig: 'Late Check Out', nameRe: 'LC$', once: true, ico: '🌙', color: '#e6daf5' },
   { k: 'BB',  label: 'Breakfast',      re: '(BB$|^BB|BREAK)', ig: 'Breakfast',      nameRe: 'BB$', ico: '🥐', color: '#fce7b2' },
+  { k: 'LUNCH', label: 'Lunch', re: '(^LUN|LUNCH)', ig: 'Lunch', ico: '🍽️', color: '#f8e4cd' },
   { k: 'DIN', label: 'Dinner',         re: 'DIN$',            ico: '🍽️', color: '#f8d3d3' },
   { k: 'HB',  label: 'Half board',     re: '^HB',             ico: '🍲', color: '#fde2c8' },
   { k: 'FB',  label: 'Full board',     re: '^FB',             ico: '🍱', color: '#e2e8f0' },

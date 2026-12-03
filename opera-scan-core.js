@@ -12,6 +12,10 @@ function jobIssue(j,now=Date.now()){
  if(j.reportOnly!==undefined&&typeof j.reportOnly!=='boolean')return 'Choose a supported scan section.';
  if(!Array.isArray(scopes)||scopes.some(k=>!KINDS.includes(k))||new Set(scopes).size!==scopes.length||j.reportOnly===true&&scopes.length)return 'Choose supported daily lists.';
  if(j.authMethod!==undefined&&!['code','push'].includes(j.authMethod))return 'Choose an authenticator code or phone approval.';
+ if(j.packages!==undefined&&typeof j.packages!=='boolean')return 'Choose whether to read reservation packages.';
+ if(j.packageLimit!==undefined&&(!Number.isInteger(j.packageLimit)||j.packageLimit<1||j.packageLimit>20))return 'Choose between 1 and 20 package bookings per scan.';
+ if(j.historyDays!==undefined&&(!Number.isInteger(j.historyDays)||j.historyDays<0||j.historyDays>365))return 'Choose between 0 and 365 days of earlier package history.';
+ if(j.packages&&!scopes.includes('inhouse'))return 'Include In house when reading reservation packages.';
  if(j.bills!==undefined&&typeof j.bills!=='boolean')return 'Choose whether to read bills.';
  if(j.billLimit!==undefined&&(!Number.isInteger(j.billLimit)||j.billLimit<1||j.billLimit>100))return 'Choose between 1 and 100 bills per scan.';
  if(j.reports!==undefined&&(!Array.isArray(j.reports)||j.reports.some(k=>!['journal','reservations','changes','tax'].includes(k))||new Set(j.reports).size!==j.reports.length))return 'Choose supported report types.';
@@ -23,9 +27,35 @@ function jobIssue(j,now=Date.now()){
  return '';
 }
 function scanPlan(mode='full',settings={}){
- const c=settings,parts={full:{scopes:c.scopes||KINDS,reports:c.reports||[],bills:!!c.bills,view:'overview'},lists:{scopes:c.scopes||KINDS,reports:[],bills:!!c.bills,view:'lists'},balances:{scopes:['departures','inhouse'],reports:[],bills:false,view:'balances'},audit:{scopes:[],reports:['journal','reservations','changes'],bills:false,view:'reports'}};
+ const c=settings,parts={full:{scopes:c.scopes||KINDS,reports:c.reports||[],bills:!!c.bills,packages:!!c.packages,view:'overview'},lists:{scopes:c.scopes||KINDS,reports:[],bills:!!c.bills,view:'lists'},balances:{scopes:['departures','inhouse'],reports:[],bills:false,view:'balances'},audit:{scopes:c.packages?['inhouse']:[],reports:['journal','reservations','changes'],bills:false,packages:!!c.packages,view:'reports'},packages:{scopes:['inhouse'],reports:[],bills:false,packages:true,view:'reports'}};
  for(const kind of ['journal','reservations','changes','tax'])parts[kind]={scopes:[],reports:[kind],bills:false,view:'reports'};
  const plan=parts[mode];if(!plan)throw Error('Choose a supported scan section.');return {...plan,scopes:[...plan.scopes],reports:[...plan.reports]};
+}
+function activityPeriod(period,days=0){
+ if(!iso(period?.from)||!iso(period?.to)||period.from>period.to||!Number.isInteger(days)||days<0||days>365)throw Error('The package history period is invalid.');
+ const start=new Date(period.from+'T12:00:00Z');start.setUTCDate(start.getUTCDate()-days);return {from:start.toISOString().slice(0,10),to:period.to};
+}
+function auditReadiness(result,{requiredCodes=[]}={}){
+ const checks=[],files=result?.reports||[],financial=files.find(f=>f.kind==='journal'&&f.state==='collected')?.period;
+ const add=(key,label,ok,why)=>checks.push({key,label,ok:!!ok,why});
+ add('hotel','Verified Opera hotel',property(result?.target?.property)&&iso(result?.businessDate),'A verified hotel and business date are required.');
+ add('finished','Finished scan',['done','partial'].includes(result?.state),'Wait for this scan to finish.');
+ add('period','Financial period',iso(financial?.from)&&iso(financial?.to)&&financial.from<=financial.to&&financial.to<=result?.businessDate,'Collect the journal for the selected period, ending by the Opera business date.');
+ for(const [kind,label]of [['journal','Net journal'],['reservations','Reservation Detail'],['changes-new','New Reservation log'],['changes-update','Update Reservation log']]){
+  const candidates=files.filter(f=>f.kind===kind&&f.state==='collected'),f=candidates[0];
+  const valid=candidates.length===1&&Number.isSafeInteger(f.bytes)&&f.bytes>0&&iso(f.period?.from)&&iso(f.period?.to)&&financial&&f.period.from<=financial.from&&f.period.to>=financial.to&&(kind!=='journal'||f.amountBasis==='NET')&&(!kind.startsWith('changes')||f.activity===kind.slice(8));
+  add(kind,label,valid,'Collect one completed '+label+' covering the financial period.');
+ }
+ const journal=files.find(f=>f.kind==='journal'&&f.state==='collected'),codes=journal?.codes;
+ add('codes','Included transaction codes',!!journal&&(journal.codeScope==='all'||Array.isArray(codes)&&codes.length>0&&requiredCodes.every(c=>codes.includes(c))),'Collect all kept Package Audit transaction codes, or an explicitly verified full journal.');
+ return {ready:checks.every(c=>c.ok),checks,period:financial||null,history:files.filter(f=>f.kind.startsWith('changes')&&f.state==='collected').map(f=>({kind:f.kind,period:f.period})),note:'Readiness verifies source coverage. Booking, posting and seller checks still decide each proposed change.'};
+}
+function mergeKnowledge(previous,result,readerMappings={},now=Date.now()){
+ const old=previous?.property===result.target?.property?previous:{};
+ const merge=(prior,items,key)=>{const out={...(prior||{})};for(const item of items||[]){const id=key(item),last=out[id]||{},ok=item.state==='complete'||item.state==='collected'||item.state==='read';out[id]={...last,latestState:item.state,lastAttemptAt:now,reason:item.reason||'',...(ok?{verifiedAt:now,businessDate:item.snapshot?.businessDate||result.businessDate||'',period:item.period||null,labels:item.inventory||last.labels||[]}:{} )};}return out;};
+ const catalogue=new Map((old.packageCatalogue||[]).map(i=>[i.code,i]));
+ for(const read of result.packages||[])for(const item of read.catalogue?.items||[])catalogue.set(item.code,{...item,lastSeenAt:now,source:'observed_available_definition'});
+ return {version:675,at:now,property:result.target.property,screens:merge(old.screens,result.screens,s=>s.kind),reports:merge(old.reports,result.reports,r=>r.kind),packageCatalogue:[...catalogue.values()].slice(-500),packageCoverage:{at:now,read:(result.packages||[]).filter(p=>p.state==='read').length,requested:result.packageLimit||0,scope:'Sampled current reservations; not monthly revenue or seller proof'},readerMappings};
 }
 function reportTasks(reports=[]){return reports.flatMap(kind=>kind==='changes'?[{kind:'changes-new',group:'changes',activity:'new'},{kind:'changes-update',group:'changes',activity:'update'}]:[{kind,group:kind}]);}
 function reportGroupsComplete(reports,files=[]){return reports.filter(group=>reportTasks([group]).every(task=>files.filter(f=>f.kind===task.kind&&f.state==='collected'&&(!task.activity||f.activity===task.activity)).length===1)).length;}
@@ -134,5 +164,5 @@ function findings(screens,board=[]){
  if(snaps.departures)for(const b of board.filter(b=>['due','late','na','dnd'].includes(b.status)))if(b.conf&&!departures.has(String(b.conf))&&!inhouse.has(String(b.conf)))add('check',b,'Not on the complete daily Departures list. Absence alone does not confirm checkout or extension.','departures');
  return out;
 }
-return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,scanPlan,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings};
+return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,scanPlan,activityPeriod,auditReadiness,mergeKnowledge,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings};
 });
