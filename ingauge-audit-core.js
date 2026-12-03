@@ -201,8 +201,9 @@
     return {code,pkg,note,auto:!!m,desc:text(row.TRX_DESC).replace(/\s+/g,' ').slice(0,40),key:code+'|'+(pkg||'MANUAL')};
   }
   // ignore = the reviewer's choice for this line, else the automatic rule (a system login added the package).
+  const INCLUDED_PKG=/^BB[A-Z0-9]*$/;
   function lineDecision(row,confirmation,events,rules){
-    const info=lineInfo(row),booking=info.auto&&!!withBooking(info.note,confirmation,events),rule=rules&&rules[info.key];
+    const info=lineInfo(row),byCode=info.auto&&INCLUDED_PKG.test(info.pkg),booking=byCode||(info.auto&&!!withBooking(info.note,confirmation,events)),rule=rules&&rules[info.key];
     return {...info,booking,rule:rule==='count'||rule==='ignore'?rule:'',ignore:rule==='ignore'||(rule!=='count'&&booking)};
   }
   function pmOwner(raw,reservations,snapshot,dateOf){
