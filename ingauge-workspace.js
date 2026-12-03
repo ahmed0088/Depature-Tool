@@ -494,24 +494,25 @@
   function editSelectedChange(key,source){if(!S.selected.has(key))throw Error('This change is no longer selected. Review its remaining case.');edit(key,source);}
   function unselectChange(key){if(S.busy||S.switching||S.uploading||restoring)throw Error('Wait for the current run or report upload before changing your selection.');if(!S.selected.delete(key))return;invalidate();renderProposals();renderControls();notify('Unselected · no change was sent to IN-Gauge','ok');}
   function easyGuard(){
+    if(!W.firebase?.auth?.().currentUser?.uid)throw Error('Sign in to HotelOps before reviewing these changes.');
     if(!allowed())throw Error('An owner or manager must review these changes.');
     if(S.busy||S.switching||S.uploading||restoring)throw Error('Wait for the current run, hotel change or upload.');
     const snap=S.snapshot;
     if(!snap?.complete||snap.invalidatedAt||!snap.pagination?.verified||snap.pagination.total!==snap.records.length||snap.pagination.read!==snap.records.length||!C.sameBinding(snap.binding,S.binding)||snap.hotelId!==hotel()||!Number.isFinite(snap.fetchedAt)||snap.fetchedAt>Date.now()+60000||Date.now()-snap.fetchedAt>21600000)throw Error('Compare or refresh this hotel’s live IN-Gauge records first.');
   }
   async function readSellerRules(){
-    easyGuard();const binding=S.binding,snapshot=S.snapshot,ref=db(),uid=W.firebase?.auth?.().currentUser?.uid;
+    easyGuard();const binding=S.binding,snapshot=S.snapshot,ref=db(),hid=hotel(),uid=W.firebase?.auth?.().currentUser?.uid;
     const key=S.targetKey||await targetKey(binding);
     if(S.snapshot!==snapshot||!C.sameBinding(binding,S.binding))throw Error('The hotel changed. Reopen seller rules.');
-    if(ref){const value=(await ref.child('ingauge/targets/'+key+'/auditContext/sellerRules').once('value')).val();if(db()!==ref||S.snapshot!==snapshot||!C.sameBinding(binding,S.binding)||uid!==W.firebase?.auth?.().currentUser?.uid)throw Error('The hotel or account changed. Reopen seller rules.');S.targetContext.sellerRules=W.InGaugeSellerRules.document(value,binding);}
+    if(ref){const value=(await ref.child('ingauge/targets/'+key+'/auditContext/sellerRules').once('value')).val();if(hotel()!==hid||db()!==ref||S.snapshot!==snapshot||!C.sameBinding(binding,S.binding)||uid!==W.firebase?.auth?.().currentUser?.uid)throw Error('The hotel or account changed. Reopen seller rules.');S.targetContext.sellerRules=W.InGaugeSellerRules.document(value,binding);}
     return W.InGaugeSellerRules.document(S.targetContext.sellerRules,S.binding);
   }
   async function saveSellerRules(next,baseline){
     easyGuard();if(S.selected.size)throw Error('Apply or unselect your saved changes before changing seller rules.');
-    const ref=db(),binding=S.binding,uid=W.firebase?.auth?.().currentUser?.uid,snapshot=S.snapshot;
+    const ref=db(),binding=S.binding,hid=hotel(),uid=W.firebase?.auth?.().currentUser?.uid,snapshot=S.snapshot;
     if(!ref||!uid||navigator.onLine===false)throw Error('Connect to HotelOps before saving shared seller rules.');
     const R=W.InGaugeSellerRules,doc=R.document(next,binding),key=S.targetKey||await targetKey(binding),node=ref.child('ingauge/targets/'+key+'/auditContext/sellerRules');
-    const current=()=>allowed()&&db()===ref&&S.snapshot===snapshot&&C.sameBinding(binding,S.binding)&&uid===W.firebase?.auth?.().currentUser?.uid&&!S.busy&&!S.switching&&!S.uploading&&!S.selected.size;
+    const current=()=>hotel()===hid&&allowed()&&db()===ref&&S.snapshot===snapshot&&C.sameBinding(binding,S.binding)&&uid===W.firebase?.auth?.().currentUser?.uid&&!S.busy&&!S.switching&&!S.uploading&&!S.selected.size;
     if(!current())throw Error('The hotel or account changed. Reopen seller rules.');
     if(typeof node.transaction!=='function')throw Error('Reconnect to safely save shared seller rules.');
     let result;const keep=()=>{};node.on?.('value',keep);
@@ -684,7 +685,7 @@
   }
   function showMonthly(){if(W.InGaugeMonthlyAssistant&&preferences().history&&!S.historyLoaded&&!S.historyLoading)loadHistory();if(!preferences().monthly)throw Error('Monthly totals is turned off in IN-Gauge settings.');S.screen='monthly';S.error='';render();el('igWorkspace')?.scrollIntoView({behavior:'instant',block:'start'});}
   function renderTask(){
-    syncSettings();const prefs=preferences(),files=el('igReportFiles'),quick=el('igQuickFind');if(!files||!quick)return;
+    W.InGaugeEasyUI?.checkContext();syncSettings();const prefs=preferences(),files=el('igReportFiles'),quick=el('igQuickFind');if(!files||!quick)return;
     const overview=S.screen==='overview',monthly=S.screen==='monthly',quickList=S.screen==='quick',work=!overview&&!monthly&&!quickList,editing=S.task==='edit',activeApply=S.busy&&S.runMode==='apply',applyResult=S.runMode==='apply'&&S.job&&['done','error','stopped'].includes(S.job.state)&&S.cycleAt<=Number(S.job.reviewedAt||0),hasReview=!!(S.analysisDone||S.drafts.size),applyStep=S.auditStep==='apply';
     const root=el('igWorkspace');root?.classList.toggle('iga-edit-mode',editing);root?.classList.toggle('iga-monthly-mode',monthly);root?.classList.toggle('iga-overview-mode',overview);root?.classList.add('iga-simple');root?.classList.toggle('iga-compact',prefs.compact);root?.classList.toggle('iga-hints-off',!prefs.hints);if(el('igHistoryDetails'))el('igHistoryDetails').hidden=!prefs.history;
     if(el('igMonthlyTally'))el('igMonthlyTally').hidden=!monthly;
