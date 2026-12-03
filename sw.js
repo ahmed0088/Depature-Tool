@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v675-ref-table';
+const CACHE_NAME = 'ibis-ops-shell-v675-keep-remove';
 
 const SHELL_FILES = [
   './',

@@ -79,6 +79,10 @@
     '.ul-tw{overflow-x:auto;margin-bottom:12px;border-radius:14px;border:1px solid #26334d;background:#111b30}.ul-tw h4{margin:0;padding:10px 12px;font-size:.78rem;letter-spacing:1px;text-transform:uppercase}.ul-tw.count h4{color:#34d399}.ul-tw.ignore h4{color:#94a3b8}' +
     '.ul-tw table{width:100%;border-collapse:collapse;font-size:.82rem;min-width:0}.ul-tw th,.ul-tw td{padding:8px 8px;border-top:1px solid #1f2b45;text-align:left}.ul-tw td,.ul-tw td b{color:#e5e9f2}.ul-tw td.ac{width:84px}.ul-tw td.ac .ul-btn{display:block;width:100%;margin:2px 0}.ul-tw td.n{white-space:nowrap}.ul-tw th{color:#7f8fac;font-size:.68rem;text-transform:uppercase}.ul-tw td.n,.ul-tw th.n{text-align:right}.ul-tw tfoot td{font-weight:800;border-top:2px solid #334463}' +
     '.ul-tw .ul-btn{min-height:36px;padding:4px 10px;font-size:.76rem}' +
+    '.ul-code2{border-radius:18px;background:#111b30;border:1px solid #26334d;padding:6px 12px 8px}.ul-code2 h4{margin:8px 2px;font-size:.8rem;letter-spacing:1px;text-transform:uppercase;color:#9fb3d9}' +
+    '.ul-r{display:grid;grid-template-columns:1fr auto;gap:8px 10px;align-items:center;padding:10px 0;border-top:1px solid #1f2b45}.ul-r.off .ul-rm b{color:#7f8fac;text-decoration:line-through}' +
+    '.ul-rm b{display:block;font-size:1rem;color:#e5e9f2}.ul-rm small{color:#93a1bd;font-size:.78rem}' +
+    '.ul-sw{grid-column:1/3;display:grid;grid-template-columns:1fr 1fr;border-radius:14px;overflow:hidden;border:1px solid #334463}.ul-sw button{height:48px;border:0;background:#16213a;color:#8b9bb8;font-size:1rem;font-weight:700;cursor:pointer}.ul-sw .k.on{background:#10b981;color:#06251b}.ul-sw .x.on{background:#64748b;color:#fff}' +
     '.ul-btn{border:1px solid #3a4d78;background:#1e2d52;color:#e5e9f2;border-radius:12px;padding:10px 16px;font-weight:600;cursor:pointer;min-height:44px}' +
     '.ul-btn.pri{background:linear-gradient(135deg,#0ea5e9,#6366f1);border-color:transparent}';
 
@@ -118,13 +122,25 @@
       }
       return '<div class="ul-body" style="grid-template-columns:minmax(0,1fr)">' + tbl('count', 'Counted references') + tbl('ignore', 'Ignored references') + '</div>';
     }
+    function listHtml(lines) {
+      var by = {}, codes;
+      lines.forEach(function (l) { (by[l.code] = by[l.code] || []).push(l); });
+      codes = Object.keys(by).sort(function (a, b) { return a === '2090' ? -1 : b === '2090' ? 1 : a < b ? -1 : 1; });
+      return '<div class="ul-body" style="grid-template-columns:minmax(0,1fr)">' + codes.map(function (c) {
+        return '<section class="ul-code2"><h4>Code ' + esc(c) + '</h4>' + by[c].sort(function (a, b) { return b.cents - a.cents; }).map(function (l) {
+          var off = boxOf(l) === 'ignore', label = l.pkg || (l.manual ? 'Manual postings' : l.label || l.code);
+          return '<div class="ul-r' + (off ? ' off' : '') + '"><div class="ul-rm"><b>' + esc(label) + '</b><small>' + l.count + ' posting' + (l.count === 1 ? '' : 's') + ' · ' + esc(money2(l.cents, opts.currency)) + '</small></div>' +
+            '<button type="button" class="ul-eye" data-view="' + esc(l.key) + '">Lines</button>' +
+            '<div class="ul-sw" role="group" aria-label="' + esc(label) + '"><button type="button" class="k' + (off ? '' : ' on') + '" data-move="' + esc(l.key) + '" data-to="count" aria-pressed="' + (!off) + '">Keep</button><button type="button" class="x' + (off ? ' on' : '') + '" data-move="' + esc(l.key) + '" data-to="ignore" aria-pressed="' + off + '">Remove</button></div></div>';
+        }).join('') + '</section>';
+      }).join('') + '</div>';
+    }
     function paint() {
       var lines = (opts.getLines() || []).filter(function (l) { return l.count > 0; }), c = [], i = [], ct = 0, it = 0;
       lines.forEach(function (l) { if (boxOf(l) === 'ignore') i.push(l); else c.push(l); it += l.ignoredCents; ct += l.cents - l.ignoredCents; });
-      ov.innerHTML = '<div class="ul-sheet"><div class="ul-head"><div><h3>What counts as upsell</h3><p>Each box shows what is inside the Opera codes. The rule already moved packages that came with the booking to Ignored. Drag a card, or tap its arrow, to change it. Saved for this hotel.</p></div><button type="button" class="ul-x" data-close aria-label="Close">✕</button></div>' +
-        '<div class="ul-sum"><div class="ul-sc"><span>Counts as upsell</span><b>' + esc(money(ct, opts.currency)) + '</b></div><div class="ul-si"><span>Ignored</span><b>' + esc(money(it, opts.currency)) + '</b></div></div>' +
-        '<div class="ul-tabs"><button type="button" class="ul-tab' + (mode === 'cards' ? ' on' : '') + '" data-mode="cards">Cards</button><button type="button" class="ul-tab' + (mode === 'table' ? ' on' : '') + '" data-mode="table">Table</button></div>' +
-        (mode === 'table' ? tableHtml(lines) : '<div class="ul-body">' + boxHtml('count', 'Counts as upsell', c) + boxHtml('ignore', 'Ignored', i) + '</div>') +
+      ov.innerHTML = '<div class="ul-sheet"><div class="ul-head"><div><h3>What counts as upsell</h3><p>Keep = counted. Remove = not counted. BB packages start on Remove. Saved for this hotel.</p></div><button type="button" class="ul-x" data-close aria-label="Close">✕</button></div>' +
+        '<div class="ul-sum"><div class="ul-sc"><span>Kept</span><b>' + esc(money(ct, opts.currency)) + '</b></div><div class="ul-si"><span>Removed</span><b>' + esc(money(it, opts.currency)) + '</b></div></div>' +
+        listHtml(lines) +
         '<div class="ul-foot"><p>Totals on the page update at once. If saving is blocked on this phone the choice lasts until you close the app.</p><button type="button" class="ul-btn" data-auto>Back to automatic</button><button type="button" class="ul-btn pri" data-close>Done</button></div></div>';
     }
     function isIgn(l, r) { return l.rule === 'ignore' ? true : l.rule === 'count' ? false : !!r.i; }
