@@ -1,0 +1,15 @@
+# Easy package review and seller replacements (v678)
+
+Package Audit → **Review suggested fixes** gathers the ready money corrections and prepared audit suggestions for the selected hotel, posting dates and sale types. It also proposes edits from saved seller rules. The original worklist, individual editors, denial review, package choices and Apply flow remain available.
+
+The review shows each confirmation, product, room, date, seller, amount, final status and evidence. Existing selections appear as locked rows. Ready suggestions start checked; uncheck anything you want to handle individually. Confirm the displayed details and choose **Apply selected fixes** to start the existing cloud runner, or **Save selection only** to continue in the original workflow. Opening the review and saving the selection do not dispatch a run.
+
+Unknown seller assignments, ambiguous bookings, conflicting or shared source charges, duplicate decisions, missing-source denials, reversed charges and multi-charge additions requiring individual verification stay in the worklist. The batch uses the existing operation validator, per-hotel permissions, live preflight checks and verified result/history handling. Up to 100 changes, including previous selections, fit in one run. Nothing forces a difference to zero.
+
+**Seller rules** supports “Whenever seller A appears, use seller B,” optionally for one package. Both sides use exact contributor IDs from the current hotel's catalogue or observed sales. The replacement must remain active. Names are labels, not fuzzy identity matches. A rule matches the original current seller once; overlapping rules and repeated reassignment chains are rejected. Rules can be edited, disabled or deleted without reversing previously applied changes.
+
+Rules are shared under the existing hotel-specific `ingauge/targets/<target>/auditContext/sellerRules` path for both legacy and independent IN-Gauge targets. Writes use compare-and-save Firebase transactions; a newer decision from another device is retained. Rule changes require an owner/manager, connectivity and an empty saved selection. The preview refreshes the saved rule document, and accepting rechecks its data signature and regenerates the exact operations. Account, hotel, period, source, snapshot, catalogue, setting or selection changes require a fresh review.
+
+Seller-only edits preserve the product, booking, stay, charge days, journal links and amount. Applying a replacement during approval changes the pending entry through the existing edit-and-approve path. A conflicting fixed booking/package seller stays held. Rule IDs and exact source/replacement IDs travel only as plan evidence; the normal API payload controls which IN-Gauge fields are written.
+
+Validation uses synthetic records and mocked Firebase/GitHub endpoints on desktop and phone, plus pure rule/batch checks. It covers scope, unchanged entries, unknown sellers, inactive replacements, conflicts/chains, shared charges, limits, stale data, source immutability, fixed sellers, pending approvals, existing selections and concurrent-device rule changes. No live sales are changed by these tests.

@@ -135,7 +135,7 @@
   }
   async function prepareTarget(binding,ref){
     const key=await targetKey(binding),independent=!sameTarget(binding,S.legacyBinding);
-    const stored=(await ref.child('ingauge/targets/'+key+'/auditContext').once('value')).val()||{},context=independent?stored:{bookingLinks:stored.bookingLinks||{},bookingRules:stored.bookingRules||{}};
+    const stored=(await ref.child('ingauge/targets/'+key+'/auditContext').once('value')).val()||{},context=independent?stored:{bookingLinks:stored.bookingLinks||{},bookingRules:stored.bookingRules||{},sellerRules:stored.sellerRules||null};
     return {key,independent,context};
   }
   function aliases(){return S.independent?S.targetContext.staff||{}:typeof pkgStaffDb!=='undefined'?pkgStaffDb:{};}
@@ -493,6 +493,85 @@
   }
   function editSelectedChange(key,source){if(!S.selected.has(key))throw Error('This change is no longer selected. Review its remaining case.');edit(key,source);}
   function unselectChange(key){if(S.busy||S.switching||S.uploading||restoring)throw Error('Wait for the current run or report upload before changing your selection.');if(!S.selected.delete(key))return;invalidate();renderProposals();renderControls();notify('Unselected · no change was sent to IN-Gauge','ok');}
+  function easyGuard(){
+    if(!allowed())throw Error('An owner or manager must review these changes.');
+    if(S.busy||S.switching||S.uploading||restoring)throw Error('Wait for the current run, hotel change or upload.');
+    const snap=S.snapshot;
+    if(!snap?.complete||snap.invalidatedAt||!snap.pagination?.verified||snap.pagination.total!==snap.records.length||snap.pagination.read!==snap.records.length||!C.sameBinding(snap.binding,S.binding)||snap.hotelId!==hotel()||!Number.isFinite(snap.fetchedAt)||snap.fetchedAt>Date.now()+60000||Date.now()-snap.fetchedAt>21600000)throw Error('Compare or refresh this hotel’s live IN-Gauge records first.');
+  }
+  async function readSellerRules(){
+    easyGuard();const binding=S.binding,snapshot=S.snapshot,ref=db(),uid=W.firebase?.auth?.().currentUser?.uid;
+    const key=S.targetKey||await targetKey(binding);
+    if(S.snapshot!==snapshot||!C.sameBinding(binding,S.binding))throw Error('The hotel changed. Reopen seller rules.');
+    if(ref){const value=(await ref.child('ingauge/targets/'+key+'/auditContext/sellerRules').once('value')).val();if(db()!==ref||S.snapshot!==snapshot||!C.sameBinding(binding,S.binding)||uid!==W.firebase?.auth?.().currentUser?.uid)throw Error('The hotel or account changed. Reopen seller rules.');S.targetContext.sellerRules=W.InGaugeSellerRules.document(value,binding);}
+    return W.InGaugeSellerRules.document(S.targetContext.sellerRules,S.binding);
+  }
+  async function saveSellerRules(next,baseline){
+    easyGuard();if(S.selected.size)throw Error('Apply or unselect your saved changes before changing seller rules.');
+    const ref=db(),binding=S.binding,uid=W.firebase?.auth?.().currentUser?.uid,snapshot=S.snapshot;
+    if(!ref||!uid||navigator.onLine===false)throw Error('Connect to HotelOps before saving shared seller rules.');
+    const R=W.InGaugeSellerRules,doc=R.document(next,binding),key=S.targetKey||await targetKey(binding),node=ref.child('ingauge/targets/'+key+'/auditContext/sellerRules');
+    const current=()=>allowed()&&db()===ref&&S.snapshot===snapshot&&C.sameBinding(binding,S.binding)&&uid===W.firebase?.auth?.().currentUser?.uid&&!S.busy&&!S.switching&&!S.uploading&&!S.selected.size;
+    if(!current())throw Error('The hotel or account changed. Reopen seller rules.');
+    if(typeof node.transaction!=='function')throw Error('Reconnect to safely save shared seller rules.');
+    let result;const keep=()=>{};node.on?.('value',keep);
+    try{
+      const latest=(await node.once('value')).val();if(!current()||C.stable(R.document(latest,binding))!==C.stable(R.document(baseline,binding)))throw Error('The rules changed on another device or your hotel changed. Reload the latest rules before saving.');
+      result=await node.transaction(value=>{if(!current())return;try{return C.stable(R.document(value,binding))===C.stable(R.document(baseline,binding))?doc:undefined;}catch(_){return;}});
+    }finally{node.off?.('value',keep);}
+    if(!result.committed)throw Error('The rules changed on another device or your hotel changed. Reload the latest rules before saving.');
+    if(!current())throw Error('The rule was saved for the previous hotel. Reopen that hotel to see it.');
+    S.targetContext.sellerRules=doc;invalidate();renderControls();return doc;
+  }
+  function ruleOperation(op,doc,resolver){
+    if(!W.InGaugeSellerRules||!['add','edit','approve'].includes(op.action))return op;
+    const before=S.snapshot.records.find(r=>r.id===op.recordId),source=before||{contributorId:op.contributorId,productId:op.productId,seller:S.snapshot.contributors.find(p=>p.id===op.contributorId)?.name};
+    const match=(resolver||W.InGaugeSellerRules.compile(S.snapshot,doc)).match(source);if(!match)return op;
+    if(match.issue)throw Error(match.issue);
+    if(before&&match.to.id===before.contributorId)return op;
+    const pin=W.InGaugeSellerPins?.find(sellerPins(),op,S.snapshot);
+    if(pin?.seller){const who=W.InGaugeSellerPins.owner(pin,S.snapshot,Object.values(aliases()));if(who.person?.id!==match.to.id)throw Error('A fixed seller conflicts with this replacement rule. Review or unfreeze this sale individually.');}
+    if(op.action==='approve'){op.action='edit';op.statusAfter='APPROVED';}
+    op.contributorId=String(match.to.id);op.reason=[op.reason,match.reason].filter(Boolean).join(' · ');op.evidence+=' · '+match.reason;op.sellerRule={id:match.rule.id,fromId:match.rule.fromId,toId:match.rule.toId};
+    if(op.requireAssignment){op.assignmentReviewed=true;op.assignmentContributorId=op.contributorId;}
+    return op;
+  }
+  function easyStateToken(){
+    const data=S.independent?S.reports:W.ManualUpsells?.state.data||{},context=el('igMonthlyTally')?._mtMoney;
+    return C.stable({uid:W.firebase?.auth?.().currentUser?.uid,hotel:hotel(),binding:S.binding,snapshot:S.snapshot,period:activePeriod(),scope:S.scope,preferences:preferences(),codes:W.InGaugeSettings?.journal?.(S),context:context?.signature||'',journal:data.journal?.rows,reservations:data.reservations?.rows,rules:S.targetContext.sellerRules,pins:sellerPins(),selected:[...S.selected],drafts:[...S.drafts.values()],fresh:Date.now()-S.snapshot.fetchedAt<=21600000});
+  }
+  async function suggestedFixes(){
+    easyGuard();if(!W.InGaugeEasyAudit||!W.InGaugeSellerRules)throw Error('Refresh HotelOps to load easy review.');
+    const monthly=el('igMonthlyTally')?._mtMoney;if(S.screen==='monthly'&&monthly?.scope&&monthly.scope!==S.scope){if(S.selected.size)throw Error('Finish or unselect saved changes before changing sale types.');setScope(monthly.scope);}
+    const rules=await readSellerRules(),resolver=W.InGaugeSellerRules.compile(S.snapshot,rules),candidates=[],selected=[...S.selected].map(k=>S.drafts.get(k)).filter(Boolean),period=activePeriod(),context=el('igMonthlyTally')?._mtMoney;
+    const add=(op,label)=>{try{candidates.push({op:ruleOperation(clone(op),rules,resolver),label});}catch(error){candidates.push({label,issue:error.message});}};
+    for(const op of S.drafts.values())if(!op.completed)add(op,op.confirmation+' · '+(op.source||'Saved suggestion'));
+    if(context&&context.snapshot===S.snapshot){
+      const data=S.independent?S.reports:W.ManualUpsells?.state.data||{};
+      if(data.journal?.rows===context.journal&&data.reservations?.rows===context.reservations&&C.withinPeriod(context.period.from,period)&&C.withinPeriod(context.period.to,period)){
+        const result=W.InGaugeReconciliation.analyse(context);
+        for(const item of result.cases){const label=(item.confirmation||'Booking needed')+' · '+item.product;if(!item.canReview){if(item.gapCents)candidates.push({label,issue:item.reason});continue;}
+          try{const op=W.InGaugeReconciliation.proposal(item,S.snapshot,context.period,{},Object.values(aliases()));add(op,label);}catch(error){candidates.push({label,issue:error.message});}}
+      }
+    }
+    const used=new Set(candidates.filter(c=>c.op).map(c=>c.op.key));
+    for(const record of S.snapshot.records){if(!inScopeRecord(record)||!['APPROVED','REVIEWED','PENDING'].includes(record.status))continue;
+      const match=resolver.match(record);if(!match||used.has('r-'+record.id))continue;
+      if(match.issue){candidates.push({label:record.confirmation,issue:match.issue});continue;}
+      const op=draftFor(record,'edit','Seller replacement rule');op.recordReview=C.recordReview(op,S.snapshot,period);add(op,record.confirmation+' · '+record.product);used.add(op.key);
+    }
+    const result=W.InGaugeEasyAudit.collect({candidates,existing:selected,snapshot:S.snapshot,period,scope:S.scope,validate:operationIssue});
+    result.existingOperations=selected.map(clone);result.token=easyStateToken();result.snapshotId=S.snapshot.id;result.binding=C.binding(S.binding);result.period={...period};result.currency=S.snapshot.settings.currency;return result;
+  }
+  async function acceptSuggestedFixes(preview,keys,reviewed,{apply=false}={}){
+    if(!reviewed)throw Error('Review the displayed bookings, sellers, amounts and statuses first.');
+    if(!Array.isArray(keys)||!keys.length||keys.length>100||new Set(keys).size!==keys.length)throw Error('Choose up to 100 suggested fixes.');
+    const fresh=await suggestedFixes();if(fresh.token!==preview.token||fresh.snapshotId!==preview.snapshotId||!C.sameBinding(fresh.binding,preview.binding))throw Error('The data or seller rules changed. Reload and review the fresh suggestions.');
+    const operations=keys.map(key=>{const op=fresh.operations.find(o=>o.key===key),shown=preview.operations.find(o=>o.key===key);if(!op||C.stable(op)!==C.stable(shown))throw Error('A suggestion changed. Reload the review.');return op;});
+    const all=[...[...S.selected].map(k=>S.drafts.get(k)).filter(Boolean),...operations];
+    C.validatePlan({schema:2,mode:'apply',hotelId:hotel(),binding:S.binding,snapshotId:S.snapshot.id,scope:S.scope,period:activePeriod(),operations:all},S.snapshot);
+    for(const op of operations){S.drafts.set(op.key,op);S.selected.add(op.key);}S.analysisDone=true;S.analysisScope=S.scope;S.cycleAt=Date.now();invalidate();showReviewSelection();if(apply){S.reviewed=true;renderControls();try{await startApply();}catch(error){S.error=error.message;renderControls();notify('Your selection is saved. '+error.message,'err');throw error;}}else notify(operations.length+' suggested fixes selected · review and apply this batch','ok');return operations.length;
+  }
   function showReviewSelection(){const origin=S.screen;setTask('audit');S.reviewReturn=['quick','monthly'].includes(origin)?origin:'';S.auditStep='apply';render();el('igStepRun')?.scrollIntoView({behavior:'smooth',block:'start'});}
   function returnToReview(){const target=S.reviewReturn;S.reviewReturn='';if(target==='quick')showQuickReview();else if(target==='monthly')showMonthly();else auditStep('review');}
   function moneyEvidence(op){const proof=op.reconciliation;if(!proof)return '';const currency=S.snapshot.settings.currency;
@@ -610,6 +689,7 @@
     if(el('igOverview'))el('igOverview').hidden=!overview;
     if(el('igQuickReviewPanel'))el('igQuickReviewPanel').hidden=!quickList;
     root.querySelectorAll('[data-ig-quick-review]').forEach(b=>{b.hidden=!W.InGaugeQuickReview||prefs.quickReview===false;b.disabled=S.busy;b.setAttribute('aria-pressed',String(quickList));});
+    const easy=el('igEasyActions');if(easy){easy.hidden=!W.InGaugeEasyUI;if(W.InGaugeEasyUI)easy.innerHTML=W.InGaugeEasyUI.toolbar(S);}
     const error=el('igWorkspaceError');if(error){error.textContent=S.error||'';error.hidden=!S.error;}
     el('igStepReports').hidden=!work||!editing&&S.auditStep!=='reports';
     el('igStepReview').hidden=!work||!editing&&S.auditStep!=='review'||editing&&!S.snapshot;
@@ -834,7 +914,7 @@
     root.innerHTML=`<header class="iga-simple-header"><div><span class="iga-eyebrow">UPSELLS</span><h2>Package audit</h2><p data-ig-optional>Compare the month. Review each change. See the verified result.</p></div><div class="iga-header-tools"><button type="button" id="igSettingsButton" class="btn iga-settings-trigger" data-ig-settings aria-haspopup="dialog"><span aria-hidden="true">⚙</span> Settings</button><button type="button" class="btn" id="igReviewSelection" data-ig-review-selection hidden></button></div></header>
 <nav class="iga-task-tabs" aria-label="Choose your task"><button type="button" data-ig-quick-review aria-pressed="false">Review list</button><button type="button" data-ig-overview aria-pressed="false">Team overview</button><button type="button" data-ig-monthly aria-pressed="true">Monthly close</button><button type="button" data-ig-task="audit" aria-pressed="false">Review packages</button><button type="button" data-ig-task="edit" aria-pressed="false">Find a sale</button></nav>
 <details id="igSetupDetails" class="iga-setup"><summary id="igSetupSummary">Connect your IN-Gauge hotel</summary><section id="igStepHotel"><div id="igConfiguration" class="iga-panel"></div></section></details>
-<p id="igWorkspaceError" class="iga-error" role="alert" hidden></p><section id="igRunBox" class="iga-panel iga-run-activity" hidden></section>
+<p id="igWorkspaceError" class="iga-error" role="alert" hidden></p><section id="igEasyActions" class="iga-easy-actions" hidden></section><section id="igRunBox" class="iga-panel iga-run-activity" hidden></section>
 <section id="igQuickReviewPanel" class="qr-panel" aria-label="Package review list" hidden></section>
 <section id="igOverview" class="igo" aria-label="IN-Gauge daily team overview" hidden></section>
 <section id="igMonthlyTally" class="mt-panel" aria-label="Monthly Opera and IN-Gauge totals"></section>
@@ -846,7 +926,7 @@
 <div id="igSelectionBar" class="iga-selection-bar" hidden></div>
 <details id="igHistoryDetails" class="iga-history-details"><summary>Past changes and full history</summary><section id="igStepHistory"><section id="igHistory" class="iga-panel iga-history"></section></section></details>`;
     main.parentNode.insertBefore(root,main.nextSibling);
-    root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const act=async()=>{S.error='';if(b.hasAttribute('data-ig-quick-review'))showQuickReview();else if(b.hasAttribute('data-ig-back-selection'))returnToReview();else if(b.hasAttribute('data-ig-overview'))await showOverview();else if(b.dataset.igAuditStep)auditStep(b.dataset.igAuditStep);else if(b.hasAttribute('data-ig-settings'))openSettings(b);else if(b.hasAttribute('data-ig-monthly'))showMonthly();else if(b.hasAttribute('data-ig-review-selection'))showReviewSelection();else if(b.dataset.igTask)setTask(b.dataset.igTask);else if(b.hasAttribute('data-ig-current-month'))choosePeriod({from:today().slice(0,7)+'-01',to:today()});else if(b.hasAttribute('data-ig-find'))await findPackage();else if(b.hasAttribute('data-ig-more')){S.limit+=20;renderProposals(true);}else if(b.dataset.igStepTarget){el(b.dataset.igStepTarget)?.scrollIntoView({behavior:'smooth',block:'start'});}else if(b.hasAttribute('data-ig-history'))await loadHistory();else if(b.dataset.igScope)setScope(b.dataset.igScope);else if(b.hasAttribute('data-ig-select-ready')){S.selected.clear();for(const op of S.drafts.values())if(inScopeOperation(op)&&!op.completed&&!operationIssue(op))S.selected.add(op.key);invalidate();renderProposals();renderControls();}else if(b.hasAttribute('data-ig-open-run'))openRun();else if(b.hasAttribute('data-ig-discover'))await discover();else if(b.hasAttribute('data-ig-bind'))await saveBinding();else if(b.hasAttribute('data-ig-refresh-reference'))await fetchSnapshot(true);else if(b.hasAttribute('data-ig-fetch'))await fetchSnapshot();else if(b.hasAttribute('data-ig-check'))await checkReports();else if(b.hasAttribute('data-ig-apply'))await startApply();else if(b.dataset.igView){S.view=b.dataset.igView;S.limit=20;renderProposals();}else if(b.dataset.igUnselect)unselectChange(b.dataset.igUnselect);else if(b.dataset.igEdit)edit(b.dataset.igEdit,b);else if(b.dataset.igRecord)editRecord(b.dataset.igRecord,b.dataset.igAction,b);else if(b.hasAttribute('data-ig-stop'))await cancelRun();};act().catch(error=>{S.error=error.message;renderControls();notify(error.message,'err');});});
+    root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const act=async()=>{S.error='';if(b.hasAttribute('data-ig-easy-review'))await W.InGaugeEasyUI.open(b);else if(b.hasAttribute('data-ig-seller-rules'))await W.InGaugeEasyUI.rules(b);else if(b.hasAttribute('data-ig-quick-review'))showQuickReview();else if(b.hasAttribute('data-ig-back-selection'))returnToReview();else if(b.hasAttribute('data-ig-overview'))await showOverview();else if(b.dataset.igAuditStep)auditStep(b.dataset.igAuditStep);else if(b.hasAttribute('data-ig-settings'))openSettings(b);else if(b.hasAttribute('data-ig-monthly'))showMonthly();else if(b.hasAttribute('data-ig-review-selection'))showReviewSelection();else if(b.dataset.igTask)setTask(b.dataset.igTask);else if(b.hasAttribute('data-ig-current-month'))choosePeriod({from:today().slice(0,7)+'-01',to:today()});else if(b.hasAttribute('data-ig-find'))await findPackage();else if(b.hasAttribute('data-ig-more')){S.limit+=20;renderProposals(true);}else if(b.dataset.igStepTarget){el(b.dataset.igStepTarget)?.scrollIntoView({behavior:'smooth',block:'start'});}else if(b.hasAttribute('data-ig-history'))await loadHistory();else if(b.dataset.igScope)setScope(b.dataset.igScope);else if(b.hasAttribute('data-ig-select-ready')){S.selected.clear();for(const op of S.drafts.values())if(inScopeOperation(op)&&!op.completed&&!operationIssue(op))S.selected.add(op.key);invalidate();renderProposals();renderControls();}else if(b.hasAttribute('data-ig-open-run'))openRun();else if(b.hasAttribute('data-ig-discover'))await discover();else if(b.hasAttribute('data-ig-bind'))await saveBinding();else if(b.hasAttribute('data-ig-refresh-reference'))await fetchSnapshot(true);else if(b.hasAttribute('data-ig-fetch'))await fetchSnapshot();else if(b.hasAttribute('data-ig-check'))await checkReports();else if(b.hasAttribute('data-ig-apply'))await startApply();else if(b.dataset.igView){S.view=b.dataset.igView;S.limit=20;renderProposals();}else if(b.dataset.igUnselect)unselectChange(b.dataset.igUnselect);else if(b.dataset.igEdit)edit(b.dataset.igEdit,b);else if(b.dataset.igRecord)editRecord(b.dataset.igRecord,b.dataset.igAction,b);else if(b.hasAttribute('data-ig-stop'))await cancelRun();};act().catch(error=>{S.error=error.message;renderControls();notify(error.message,'err');});});
     root.addEventListener('change',e=>{
       if(e.target.dataset.igFile&&e.target.files[0])upload(e.target.dataset.igFile,Array.from(e.target.files)).catch(error=>{S.error=error.message;renderControls();}).finally(()=>{e.target.value='';});
       else if(e.target.id==='igProperty')renderDepartments();
@@ -892,6 +972,6 @@
   function overviewError(message){S.error=message;renderControls();notify(message,'err');}
   async function fetchMonth(p){if(!preferences().monthly)throw Error('Monthly totals is turned off in IN-Gauge settings.');if(S.busy)throw Error('Wait for the current run.');if(S.selected.size)throw Error('Apply or unselect your saved changes before refreshing the monthly comparison.');choosePeriod(p);return fetchSnapshot();}
   D.addEventListener('click',e=>{const b=e.target.closest?.('[data-ig-copy]');if(!b)return;const number=b.dataset.igCopy;(W.InGaugeMonthlyAssistant?W.InGaugeMonthlyAssistant.copy(number):navigator.clipboard.writeText(number)).then(()=>notify('Confirmation copied','ok')).catch(error=>notify(error.message,'err'));});
-  W.InGaugeWorkspace={reviewListApprovalIssue,showQuickReview,refreshReviewList,changeReviewScope,reviewListRecord,reviewListDraft:edit,queueReviewApprovals,recordAccess,showOverview,chooseOverviewMonth,refreshOverview,saveOverviewGoal,showOverviewPending,overviewError,auditStep,settingsLocked:()=>restoring||!S.independent&&!!W.ManualUpsells?.state.busy,preferences,updateSettings,updateJournalCodes,reviewMoneyDifference,reviewMonthlyRecord,chooseMoneyBooking,editSelectedChange,unselectChange,showReviewSelection,activePeriod,choosePeriod,restorePeriod,openSettings,openPackageChoices,openHotelSettings,sameTarget,showMonthly,fetchMonth,state:S,setTask,findPackage,setScope,checkReports,reportRequirements,loadHistory,renderHistory,verifiedHistoryResult,renderGuide,runSteps,runAnimation,liveConsole,open,openRun,closeRun,cancelRun,renderRun,fromAudit,upload,mount,tableRows,buildProposals,hydrate};
+  W.InGaugeWorkspace={suggestedFixes,acceptSuggestedFixes,readSellerRules,saveSellerRules,reviewListApprovalIssue,showQuickReview,refreshReviewList,changeReviewScope,reviewListRecord,reviewListDraft:edit,queueReviewApprovals,recordAccess,showOverview,chooseOverviewMonth,refreshOverview,saveOverviewGoal,showOverviewPending,overviewError,auditStep,settingsLocked:()=>restoring||!S.independent&&!!W.ManualUpsells?.state.busy,preferences,updateSettings,updateJournalCodes,reviewMoneyDifference,reviewMonthlyRecord,chooseMoneyBooking,editSelectedChange,unselectChange,showReviewSelection,activePeriod,choosePeriod,restorePeriod,openSettings,openPackageChoices,openHotelSettings,sameTarget,showMonthly,fetchMonth,state:S,setTask,findPackage,setScope,checkReports,reportRequirements,loadHistory,renderHistory,verifiedHistoryResult,renderGuide,runSteps,runAnimation,liveConsole,open,openRun,closeRun,cancelRun,renderRun,fromAudit,upload,mount,tableRows,buildProposals,hydrate};
   if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',mount);else mount();
 })(window);

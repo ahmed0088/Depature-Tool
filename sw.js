@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v677-count-ignore-display';
+const CACHE_NAME = 'ibis-ops-shell-v678-easy-audit';
 
 const SHELL_FILES = [
   './',
@@ -77,6 +77,9 @@ const SHELL_FILES = [
   './manual-sales-automation.js',
   './manual-upsells.css',
   './ingauge-workspace.css',
+  './ingauge-seller-rules.js',
+  './ingauge-easy-audit.js',
+  './ingauge-easy-ui.js',
   './ingauge-workspace.js',
   './ingauge-quick-review.js',
   './ingauge-quick-review.css',

@@ -132,6 +132,12 @@ jobs:
         if: matrix.group == 'Audit rules'
         run: node tests/manual-sales-automation.test.js
 
+      - name: Easy audit batches and shared seller replacement rules
+        if: matrix.group == 'Audit rules'
+        run: |
+          node --test tests/ingauge-easy-audit.test.js
+          node tests/ingauge-easy-audit.browser.test.js
+
       - name: Fixed sellers in package automation
         if: matrix.group == 'Audit rules'
         run: |
