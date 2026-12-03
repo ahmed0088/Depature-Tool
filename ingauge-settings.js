@@ -42,7 +42,7 @@
     try {W.localStorage.setItem(path,JSON.stringify({schema:extended?2:1,...next}));}catch(_){throw Error('The package choices could not be saved on this device. Allow browser storage and try again.');}
     return next;
   }
-  const FAMILIES={ROOM:'Room upselling',EC:'Early check-in',LC:'Late checkout',BB:'Breakfast',DIN:'Dinner',HB:'Half board',FB:'Full board',exclude:'Exclude'};
+  const FAMILIES={ROOM:'Room upselling',EC:'Early check-in',LC:'Late checkout',BB:'Breakfast',DIN:'Dinner',LUNCH:'Lunch',HB:'Half board',FB:'Full board',exclude:'Exclude'};
   function packageControls(S,codes,disabled){
     const mapping=W.InGaugeAuditCore.journalMapping(codes),source=S.independent?S.reports?.journal:W.ManualUpsells?.state?.data?.journal,found=new Map();
     for(const row of source?.rows||[]){const code=String(row.TRX_CODE||'').trim();if(/^\d{1,10}$/.test(code)&&!found.has(code))found.set(code,String(row.TRX_DESC||''));}

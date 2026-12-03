@@ -88,7 +88,7 @@
   function journalMapping(options={}){
     if(options.codeMapping!==undefined){
       const map=options.codeMapping;if(!map||typeof map!=='object'||Array.isArray(map)||!Object.keys(map).length||Object.keys(map).length>100)fail('Choose at least one Opera upsell code (up to 100 codes).');
-      const out={};for(const [code,family] of Object.entries(map)){if(!/^\d{1,10}$/.test(code)||Number(code)===0||!['ROOM','EC','LC','BB','DIN','HB','FB','exclude'].includes(family))fail('Choose a numeric Opera code and a valid package family.');out[code]=family;}
+      const out={};for(const [code,family] of Object.entries(map)){if(!/^\d{1,10}$/.test(code)||Number(code)===0||!['ROOM','EC','LC','BB','DIN','LUNCH','HB','FB','exclude'].includes(family))fail('Choose a numeric Opera code and a valid package family.');out[code]=family;}
       if(!Object.values(out).some(f=>f!=='exclude'))fail('Include at least one Opera upsell code.');return out;
     }
     const breakfast=options.breakfastCode===undefined?'2090':options.breakfastCode;
@@ -101,12 +101,13 @@
     if(/(?:EC$|^1061$)/.test(compact)||['EARLYCHECKIN','EARLYARRIVAL'].includes(compact))return 'EC';
     if(/(?:LC$|^1062$)/.test(compact)||['LATECHECKOUT','LATEDEPARTURE'].includes(compact))return 'LC';
     if(/BB$|^BB|BREAKFAST/.test(compact)||compact==='2090')return 'BB';
+    if(/LUN$|^LUNCH/.test(compact))return 'LUNCH';
     if(/DIN$|^DINNER$/.test(compact))return 'DIN';if(/^HB|HALFBOARD/.test(compact))return 'HB';if(/^FB|FULLBOARD/.test(compact))return 'FB';
     if(/^(?:1010|ROOMUPSELL(?:ING)?|ROOMUPGRADE|USS\d+)$/.test(compact)||/^STANDARDROOM|^CLASSICROOM|^SUPERIOR(?:FAMILY)?ROOM|^PRIVILEGEROOM|^STUDIO(?:WITH|WITHOUT)|^(?:ONE|TWO|THREE|\d+)BEDROOMAPARTMENT/.test(compact))return 'ROOM';
     return '';
   }
   function recordFamily(record,products){const product=products.find(p=>p.id===record.productId);return kind(record.product)||kind(product?.name)||kind(product?.code);}
-  const familyLabel=family=>({EC:'Early check-in',LC:'Late checkout',BB:'Breakfast',ROOM:'Room upselling',DIN:'Dinner',HB:'Half board',FB:'Full board'})[family]||'';
+  const familyLabel=family=>({EC:'Early check-in',LC:'Late checkout',BB:'Breakfast',ROOM:'Room upselling',DIN:'Dinner',LUNCH:'Lunch',HB:'Half board',FB:'Full board'})[family]||'';
   const journalIds=value=>[...new Set([...text(value).matchAll(/\bOpera\s+journal\s+(\d+)\b/gi)].map(m=>m[1]))];
   function resolveProduct(proposal,products){
     const pool=(products||[]).filter(p=>p.activeStatus==='NORMAL'&&!/UNKNOWN|UNMAPPED/.test(key(p.code+' '+p.name)));

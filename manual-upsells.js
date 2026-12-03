@@ -11,7 +11,7 @@
     const C=global.InGaugeAuditCore||(typeof module!=='undefined'&&module.exports?require('./ingauge-audit-core.js'):null);
     return C?.journalMapping?C.journalMapping(context):{'1010':'ROOM','1061':'EC','1062':'LC','2090':'BB'};
   }
-  const productNames={ROOM:'Room upselling',EC:'Early Check In',LC:'Late Check Out',BB:'Breakfast',DIN:'Dinner',HB:'Half board',FB:'Full board'};
+  const productNames={ROOM:'Room upselling',EC:'Early Check In',LC:'Late Check Out',BB:'Breakfast',DIN:'Dinner',LUNCH:'Lunch',HB:'Half board',FB:'Full board'};
   function journalContext(){const S=global.InGaugeWorkspace?.state,binding=state.liveContext?.binding||S?.legacyBinding||(!S?.independent?S?.binding:null);return global.InGaugeSettings?.journal?.({binding})||{breakfastCode:'2090'};}
   function codeDescription(){return Object.entries(journalMapping(journalContext())).map(([code,family])=>code+' ('+(productNames[family]||'Excluded')+')').join(', ');}
 

@@ -1,7 +1,7 @@
 // Read-only Opera/IN-Gauge reconciliation. Proposals require an explicit review before a financial run.
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./ingauge-audit-core.js'):root.InGaugeAuditCore,typeof module==='object'&&module.exports?require('./ingauge-monthly-assistant.js'):root.InGaugeMonthlyAssistant);if(typeof module==='object'&&module.exports)module.exports=api;else root.InGaugeReconciliation=api;})(typeof window!=='undefined'?window:globalThis,function(C,A){
  'use strict';
- const labels={EC:'Early check-in',LC:'Late checkout',BB:'Breakfast',ROOM:'Room upselling',DIN:'Dinner',HB:'Half board',FB:'Full board'},active=new Set(['CKIN','CKOT','DUEIN','DUEOUT','DUOT']);
+ const labels={EC:'Early check-in',LC:'Late checkout',BB:'Breakfast',ROOM:'Room upselling',DIN:'Dinner',LUNCH:'Lunch',HB:'Half board',FB:'Full board'},active=new Set(['CKIN','CKOT','DUEIN','DUEOUT','DUOT']);
  const text=v=>String(v??'').trim(),room=v=>text(v).replace(/^0+(?=\d)/,''),norm=v=>text(v).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/\b(MR|MRS|MS|MISS|DR|MSTR|MASTER|PROF)\b/g,' ').match(/[A-Z]+/g)?.sort().join(' ')||'';
  function reportDate(value){
   const iso=C.day(value);if(iso)return iso;

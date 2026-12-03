@@ -72,3 +72,5 @@ test('hotel-specific codes replace legacy defaults and package selection uses th
  const result=run(rows,records,{codeMapping:{4020:'ROOM',1062:'exclude',7500:'exclude'},productIds:['42']});assert.equal(result.opera,7300000);assert.equal(result.approved,7300000);assert.equal(result.gap,0);assert.equal(result.products.length,1);assert.equal(result.evidence.flatMap(r=>r.records).length,1);
  assert.equal(result.codes.find(r=>r.code==='4020').cents,7300000,'the raw journal code amount remains visible');assert.equal(result.excluded,2);
 });
+
+test('Lunch from the Adagio catalogue can be explicitly selected with its own Opera code',()=>{const result=run([post(1,'45',{TRX_CODE:'2093'})],[record(1,4500,'APPROVED',{product:'Lunch Package'})],{codeMapping:{2093:'LUNCH'}});assert.equal(result.gap,0);assert.equal(result.products[0].label,'Lunch');assert.equal(C.kind('UPS30LUN'),'LUNCH');assert.equal(C.resolveProduct({kind:'LUNCH'},[{id:'lunch',name:'Lunch',activeStatus:'NORMAL'}]).product.id,'lunch');});

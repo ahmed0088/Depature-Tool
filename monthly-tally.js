@@ -1,7 +1,7 @@
 // Read-only monthly posting reconciliation. All arithmetic uses integer cents.
 (function(W){
   'use strict';
-  const FAMILIES={EC:'Early check-in',LC:'Late checkout',BB:'Breakfast',ROOM:'Room upselling',DIN:'Dinner',HB:'Half board',FB:'Full board'};
+  const FAMILIES={EC:'Early check-in',LC:'Late checkout',BB:'Breakfast',ROOM:'Room upselling',DIN:'Dinner',LUNCH:'Lunch',HB:'Half board',FB:'Full board'};
   const C=typeof module==='object'&&module.exports?require('./ingauge-audit-core.js'):W.InGaugeAuditCore;
   const A=typeof module==='object'&&module.exports?require('./ingauge-monthly-assistant.js'):W.InGaugeMonthlyAssistant;
   const DEFAULTS={'1010':'ROOM','1061':'EC','1062':'LC','2090':'BB'};
