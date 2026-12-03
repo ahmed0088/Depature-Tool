@@ -18,3 +18,5 @@ test('a grouped run never exceeds 100 operations',()=>{const f=sample(),ops=Arra
 test('an old seller missing from the active catalogue can be selected by their exact current-sale ID',()=>{const {snapshot:s}=sample();const record={...s.records[0],contributorId:'88',seller:'Former Staff'};s.records.push(record);const doc=R.create({fromId:'88',toId:'6'},s);assert.equal(doc.rules[0].fromName,'Former Staff');assert.equal(R.match(record,s,doc).to.id,'6');assert.throws(()=>R.create({fromId:'89',toId:'6'},s),/Choose/);});
 
 test('contributors with identical display names still use distinct exact IDs',()=>{const {snapshot:s}=sample();s.contributors[1].name=s.contributors[0].name;const doc=R.create({fromId:'5',toId:'6'},s);assert.equal(R.match(s.records[0],s,doc).to.id,'6');});
+
+test('journal links added in a saved memo cannot also be selected as a new sale',()=>{const f=sample(),one=operation(f.snapshot),two=operation(f.snapshot,2);one.values.memo='Opera journal 999';two.transaction='999';assert.equal(collect(f,[two],[one]).operations.length,0);});

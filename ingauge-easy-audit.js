@@ -1,7 +1,7 @@
 // Prepare a reviewed batch using the existing operation validator and cloud runner.
 (function(root,factory){const api=factory(typeof module==='object'&&module.exports?require('./ingauge-audit-core'):root.InGaugeAuditCore);if(typeof module==='object'&&module.exports)module.exports=api;else root.InGaugeEasyAudit=api;})(typeof window==='undefined'?globalThis:window,function(C){
   'use strict';
-  const clone=v=>JSON.parse(JSON.stringify(v)),transactions=o=>[...new Set([o.transaction,...(o.reconciliation?.journalIds||[])].filter(Boolean).map(String))];
+  const clone=v=>JSON.parse(JSON.stringify(v)),transactions=o=>[...new Set([o.transaction,...(o.reconciliation?.journalIds||[]),...C.journalIds(o.values?.memo)].filter(Boolean).map(String))];
   function collect({candidates,existing=[],snapshot,period,scope,validate}){
     const ready=[],held=[],seen=new Map(),selected=new Map(existing.map(o=>[o.key,o]));
     for(const raw of candidates){

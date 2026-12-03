@@ -525,6 +525,7 @@
   }
   function ruleOperation(op,doc,resolver){
     if(!W.InGaugeSellerRules||!['add','edit','approve'].includes(op.action))return op;
+    if(op.assignmentReviewed||op.recordReview?.reviewed||op.reconciliation?.reviewed)return op;
     const before=S.snapshot.records.find(r=>r.id===op.recordId),source=before||{contributorId:op.contributorId,productId:op.productId,seller:S.snapshot.contributors.find(p=>p.id===op.contributorId)?.name};
     const match=(resolver||W.InGaugeSellerRules.compile(S.snapshot,doc)).match(source);if(!match)return op;
     if(match.issue)throw Error(match.issue);
@@ -542,7 +543,7 @@
   }
   async function suggestedFixes(){
     easyGuard();if(!W.InGaugeEasyAudit||!W.InGaugeSellerRules)throw Error('Refresh HotelOps to load easy review.');
-    const monthly=el('igMonthlyTally')?._mtMoney;if(S.screen==='monthly'&&monthly?.scope&&monthly.scope!==S.scope){if(S.selected.size)throw Error('Finish or unselect saved changes before changing sale types.');setScope(monthly.scope);}
+    const monthly=el('igMonthlyTally')?._mtMoney;if(S.screen==='monthly'&&monthly?.scope&&monthly.scope!==S.scope&&!S.drafts.size&&!S.selected.size)setScope(monthly.scope);
     const rules=await readSellerRules(),resolver=W.InGaugeSellerRules.compile(S.snapshot,rules),candidates=[],selected=[...S.selected].map(k=>S.drafts.get(k)).filter(Boolean),period=activePeriod(),context=el('igMonthlyTally')?._mtMoney;
     const add=(op,label)=>{try{candidates.push({op:ruleOperation(clone(op),rules,resolver),label});}catch(error){candidates.push({label,issue:error.message});}};
     for(const op of S.drafts.values())if(!op.completed)add(op,op.confirmation+' · '+(op.source||'Saved suggestion'));
@@ -561,7 +562,7 @@
       const op=draftFor(record,'edit','Seller replacement rule');op.recordReview=C.recordReview(op,S.snapshot,period);add(op,record.confirmation+' · '+record.product);used.add(op.key);
     }
     const result=W.InGaugeEasyAudit.collect({candidates,existing:selected,snapshot:S.snapshot,period,scope:S.scope,validate:operationIssue});
-    result.existingOperations=selected.map(clone);result.token=easyStateToken();result.snapshotId=S.snapshot.id;result.binding=C.binding(S.binding);result.period={...period};result.currency=S.snapshot.settings.currency;return result;
+    result.existingOperations=selected.map(clone);result.token=easyStateToken();result.snapshotId=S.snapshot.id;result.binding=C.binding(S.binding);result.period={...period};result.scope=S.scope;result.currency=S.snapshot.settings.currency;return result;
   }
   async function acceptSuggestedFixes(preview,keys,reviewed,{apply=false}={}){
     if(!reviewed)throw Error('Review the displayed bookings, sellers, amounts and statuses first.');
