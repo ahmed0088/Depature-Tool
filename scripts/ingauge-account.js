@@ -205,7 +205,8 @@ class InGaugeAccount {
     const v=op.action==='add'||op.action==='edit'?op.values:C.values(current);
     const [lockResponse,records]=await Promise.all([
       this.read(API+'productMetric/secure/isLocked?'+new URLSearchParams({tenantLocationId:scope.binding.propertyId,arrivalDate:v.arrival,departureDate:v.departure,businessDate:v.businessDate,metricDate:v.businessDate})),
-      (['add','edit'].includes(op.action)||op.recordReview)?this.search(scope.binding,'2000-01-01','2099-12-31',op.confirmation):Promise.resolve([])
+      // Exact seller transfers preserve every charge; sibling history cannot alter credit-only validation.
+      ((['add','edit'].includes(op.action)&&!(op.sellerTransfer&&C.creditOnlyEdit(op,current)))||op.recordReview)?this.search(scope.binding,'2000-01-01','2099-12-31',op.confirmation):Promise.resolve([])
     ]);
     const locked=this.data(lockResponse);
     if(typeof locked!=='boolean'||locked)throw new PortalError('This accounting period is locked or its lock state is unknown. Use IN-Gauge’s adjustment workflow.');
