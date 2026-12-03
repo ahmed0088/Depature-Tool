@@ -3294,7 +3294,7 @@ console.log('\nIn-House linked with Departures');
   check('settings: a hotel’s own kind (Spa) with an exact code, then back to default',
     run(`const L = PKG_KINDS_DEFAULT.concat([{ k: 'SPA', label: 'Spa', re: '^SPA', codes: ['RELAX1'], once: true, ig: 'Spa Treatment' }]);
       _pkgSetKinds(_pkgMergeSettings({ kinds: L }).kinds); const a = [_pkgKindOfCode('SPA60'), _pkgKindOfCode('relax1'), _pkgIsOneTime('Spa Treatment'), _pkgKindOfCode('UPS30BB')];
-      _pkgSetKinds(null); return a.concat([_pkgKindOfCode('RELAX1'), PKG_KINDS.length]);`), ['SPA', 'SPA', true, 'BB', 'RELAX', 7]);
+      _pkgSetKinds(null); return a.concat([_pkgKindOfCode('RELAX1'), PKG_KINDS.length, _pkgKindOfCode('LUNCH')]);`), ['SPA', 'SPA', true, 'BB', 'RELAX', 8, 'LUNCH']);
   check('settings: my view keeps my order, adds new values, drops unknown ones',
     run(`return JSON.stringify(_pkgMergeView({ chips: ['seller', 'nope', 'conf', 'seller'], hidden: ['guest', 'x'] }));`),
     JSON.stringify({ chips: ['seller', 'conf', 'room', 'pkg', 'code', 'price', 'dates', 'guest'], hidden: ['guest'] }));
