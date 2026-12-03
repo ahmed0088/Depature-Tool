@@ -189,13 +189,23 @@ async function fixture(browser, phone) {
         // Save all code families and package IDs through the same controls used on phones.
         await page.evaluate(()=>{const S=InGaugeWorkspace.state;S.selected.clear();S.drafts.clear();InGaugeWorkspace.showMonthly();});
         await page.locator('[data-mt-packages]').click();
+        assert.equal(await page.locator('.iga-settings-body').evaluate(e=>e.scrollTop),0,'opening the focused picker starts at its search and instructions');
+        if(process.env.INGAUGE_SETTINGS_SCREENSHOT_DIR)await page.screenshot({path:process.env.INGAUGE_SETTINGS_SCREENSHOT_DIR+'/package-picker-'+(phone?'phone':'desktop')+'.png'});
+        assert.equal(await page.locator('#igSettingsTitle').innerText(),'Choose what counts');assert.equal(await page.locator('[data-ig-setting]').count(),0,'the package task hides unrelated settings');
+        assert.match(await page.locator('#igPackageCount').innerText(),/kept.*excluded/);await page.locator('.iga-package-advanced > summary').click();
         await page.locator('[data-ig-code-add]').click();const newRow=page.locator('[data-ig-code-row]').last();await newRow.locator('[data-ig-code]').fill('4020');await newRow.locator('[data-ig-code-family]').selectOption('ROOM');
         await page.locator('#igAllProducts').uncheck();await page.locator('[data-ig-product-id]').first().check();const selectedProduct=await page.locator('[data-ig-product-id]').first().getAttribute('data-ig-product-id');
         await page.locator('[data-ig-packages-save]').click();assert.equal(await page.locator('#igSettingsError').isHidden(),true);const configured=await page.evaluate(()=>InGaugeSettings.journal(InGaugeWorkspace.state));assert.equal(configured.codeMapping['4020'],'ROOM');assert.deepEqual(configured.productIds,[selectedProduct]);
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'package selector stays inside phone viewport');
-        await page.locator('#igSettingsDone').click();assert.match(await page.locator('.mt-package-choice').innerText(),/1 selected IN-Gauge packages/);
+        assert.equal(await page.locator('#igSettingsOverlay').isHidden(),true,'one Save updates the comparison and closes the picker');assert.match(await page.locator('.mt-package-choice').innerText(),/1 selected IN-Gauge packages/);
         await page.locator('[data-mt-packages]').click();assert.equal(await page.locator('[data-ig-code-row]').filter({has:page.locator('[data-ig-code][value="4020"]')}).count(),1,'saved code survives reopening');
-        await page.locator('[data-ig-packages-reset]').click();const resetScope=await page.evaluate(()=>InGaugeSettings.journal(InGaugeWorkspace.state));assert.equal(resetScope.codeMapping['4020'],undefined);assert.equal(resetScope.productIds,null);await page.locator('#igSettingsDone').click();
+        const customRow=page.locator('[data-ig-code-row]').filter({has:page.locator('[data-ig-code][value="4020"]')});
+        await customRow.locator('[data-ig-code-keep]').uncheck();assert.match(await customRow.innerText(),/Excluded/);assert.equal((await page.evaluate(()=>InGaugeSettings.journal(InGaugeWorkspace.state))).codeMapping['4020'],'ROOM','toggling a row does not save it');
+        await page.locator('#igSettingsDone').click();await page.locator('[data-mt-packages]').click();assert.equal(await page.locator('[data-ig-code][value="4020"]').evaluate(e=>e.closest('[data-ig-code-row]').querySelector('[data-ig-code-keep]').checked),true,'Cancel preserves the saved choices');
+        await page.locator('#igPackageSearch').fill('4020');assert.equal(await page.locator('.iga-package-pick:visible').count(),1,'search narrows the list without deleting other choices');await page.locator('#igPackageSearch').fill('');
+        await page.locator('.iga-package-advanced > summary').click();await page.locator('[data-ig-code-add]').click();const unknown=page.locator('[data-ig-code-row]').last();await unknown.locator('[data-ig-code]').fill('9999');await unknown.locator('[data-ig-code-keep]').check();assert.match(await unknown.innerText(),/Needs review/);await page.locator('[data-ig-packages-save]').click();assert.match(await page.locator('#igSettingsError').innerText(),/package type/);assert.equal(await unknown.locator('[data-ig-code-keep]').isChecked(),true,'validation keeps the unsaved choices');await unknown.locator('[data-ig-code-remove]').click();
+        await page.locator('[data-ig-packages-reset]').click();assert.equal((await page.evaluate(()=>InGaugeSettings.journal(InGaugeWorkspace.state))).codeMapping['4020'],'ROOM','default choices also wait for Save');await page.locator('[data-ig-packages-save]').click();const resetScope=await page.evaluate(()=>InGaugeSettings.journal(InGaugeWorkspace.state));assert.equal(resetScope.codeMapping['4020'],'exclude');assert.equal(resetScope.productIds,null);
+
         assert.equal(await page.evaluate(() => requests.length), 0); assert.deepEqual(errors, []);
       } finally { await page.close(); }
     }
