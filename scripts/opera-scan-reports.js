@@ -98,8 +98,8 @@ function parseJournalExport(text){
  try{return Parsers.parseJournal(text);}catch(error){
   if(!/Unrecognized amount/.test(error.message))throw error;
   const lines=text.replace(/\r\n?/g,'\n').split('\n'),h=lines.slice(0,40).findIndex(l=>l.split('\t').includes('TRX_NO'));if(h<0)throw error;
-  const cols=lines[h].split('\t'),id=cols.indexOf('TRX_NO'),indices=['CASHIER_DEBIT','CASHIER_CREDIT'].map(k=>cols.indexOf(k));
-  for(let n=h+1;n<lines.length;n++){const cells=lines[n].split('\t');if(!/^\d+$/.test(cells[id]||''))continue;for(const i of indices){const v=(cells[i]||'').trim().replace(/,/g,'');if(v&&!/^-?(?:\d+(?:\.\d{1,12})?|\.\d{1,12})$/.test(v))throw error;if(Parsers.amount(v)===null)cells[i]='0';}lines[n]=cells.join('\t');}
+  const cols=lines[h].split('\t'),id=cols.indexOf('TRX_NO'),indices=['CASHIER_DEBIT','CASHIER_CREDIT'].map(k=>cols.indexOf(k)),seen=new Map();
+  for(let n=h+1;n<lines.length;n++){const cells=lines[n].split('\t');if(!/^\d+$/.test(cells[id]||''))continue;if(seen.has(cells[id])&&seen.get(cells[id])!==lines[n])throw Error('Conflicting copies of a journal transaction.');seen.set(cells[id],lines[n]);for(const i of indices){const v=(cells[i]||'').trim().replace(/,/g,'');if(v&&!/^-?(?:\d+(?:\.\d{1,12})?|\.\d{1,12})$/.test(v))throw error;if(Math.abs(Number(v||0))*100>Number.MAX_SAFE_INTEGER)throw error;if(Parsers.amount(v)===null)cells[i]='0';}lines[n]=cells.join('\t');}
   return Parsers.parseJournal(lines.join('\n'));
  }
 }
