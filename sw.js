@@ -82,6 +82,7 @@ const SHELL_FILES = [
   './ingauge-quick-review.css',
   './ingauge-settings.js',
   './monthly-tally.js',
+  './upsell-lines.js',
   './ingauge-overview.js',
   './ingauge-overview.css',
   './ingauge-reconciliation.js',
@@ -189,6 +190,7 @@ const SHELL_FILES = [
   './skip-clean.js',
   './dtcm-fill.js',
   './neorcha.js',
+  './gh-proxy.js',
 ];
 
 const SHELL_URLS = new Set(SHELL_FILES.map(u => new URL(u, self.location.href).href));

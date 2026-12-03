@@ -175,6 +175,37 @@
     return day((m[3].length===2?'20':'')+m[3]+'-'+String(month).padStart(2,'0')+'-'+m[1].padStart(2,'0'));
   }
   const isPmRoom=v=>/^\d+$/.test(text(v))&&Number(v)>=9000;
+  // A night-audit package posting ("[NA Pkgs.CODE]") whose package was first put on the booking by a system
+  // account (TARS, an interface, an online channel) came WITH the booking. Nobody sold it, so it is not an upsell.
+  const SYSTEM_LOGIN=/(^|[^A-Z0-9])(TARS|PRODUCTION|INTERFACE|WEBSERVICE|SYSTEM|IFC|ONLINE|CHANNEL|BOOKING|PMS)([^A-Z0-9]|$)/i;
+  function systemLogin(u){const k=text(u).toUpperCase();if(!k)return false;if(SYSTEM_LOGIN.test(k))return true;const login=k.split('-').pop()||k;return /\d/.test(login)&&/^[0-9A-F]{6,}$/.test(login);}
+  function withBooking(note,confirmation,events){
+    const m=/\[NA\s+Pkgs\.([^\]]+)/i.exec(text(note)),list=confirmation&&events?events[text(confirmation)]:null;
+    if(!m||!Array.isArray(list)||!list.length)return null;
+    const codes=[...new Set(m[1].toUpperCase().match(/[A-Z0-9]+/g)||[])];if(!codes.length)return null;
+    const origins=[];
+    for(const code of codes){
+      const own=list.filter(e=>String(e.code||'').toUpperCase()===code&&['ADDED','ATTACHED'].includes(String(e.action||'').toUpperCase())&&text(e.user));
+      if(!own.length)return null;
+      const added=own.filter(e=>String(e.action).toUpperCase()==='ADDED'),pool=added.length?added:own;
+      const first=pool.slice().sort((a,b)=>Number(a.ts)-Number(b.ts))[0];
+      if(!systemLogin(first.user))return null;
+      origins.push({code,user:text(first.user)});
+    }
+    return {codes,origins};
+  }
+  // One "line" is what sits inside a transaction code: a night-audit package (2090 | BBWIN) or the manual postings.
+  function lineInfo(row){
+    const note=[row.REMARK,row.REFERENCE,row.TRX_DESC].map(text).join(' '),m=/\[NA\s+Pkgs\.([^\]]+)/i.exec(note),code=text(row.TRX_CODE);
+    const pkg=m?packageCodeScope([]).codeOf(row):'';
+    return {code,pkg,note,auto:!!m,desc:text(row.TRX_DESC).replace(/\s+/g,' ').slice(0,40),key:code+'|'+(pkg||(m?'UNVERIFIED_PACKAGE':'MANUAL'))};
+  }
+  // ignore = the reviewer's choice for this line, else the automatic rule (a system login added the package).
+  const INCLUDED_PKG=/^BB[A-Z0-9]*$/;
+  function lineDecision(row,confirmation,events,rules){
+    const info=lineInfo(row),byCode=info.auto&&INCLUDED_PKG.test(info.pkg),booking=byCode||(info.auto&&!!info.pkg&&!!withBooking(info.note,confirmation,events)),rule=rules&&rules[info.key];
+    return {...info,booking,rule:rule==='count'||rule==='ignore'?rule:'',ignore:rule==='ignore'||(rule!=='count'&&booking)};
+  }
   function pmOwner(raw,reservations,snapshot,dateOf){
     if(!isPmRoom(raw.ROOM))return null;
     const normalize=v=>key(v).replace(/\b(MR|MRS|MS|MISS|DR|MSTR|MASTER|PROF)\b/g,' ').split(' ').filter(Boolean).sort().join(' '),room=v=>text(v).replace(/^0+(?=\d)/,''),note=[raw.REFERENCE,raw.REMARK,raw.CREDIT_CARD_SUPPLEMENT].map(text).join(' '),physical=new Set();
@@ -368,6 +399,6 @@
     const excluded=new Set(codes),codeOf=row=>{const source=[row?.REFERENCE,row?.REMARK,row?.SUPPLEMENT].filter(Boolean).join(' '),found=[...new Set([...source.matchAll(/\[NA\s+Pkgs\.\s*([A-Z0-9_.-]+)\s*\]/gi)].map(m=>m[1].toUpperCase()))];return found.length===1?found[0]:'';};
     return {codes,codeOf,excluded:row=>excluded.has(codeOf(row))};
   }
-  const api={packageCodeScope,isPmRoom,pmOwner,text,id,key,day,cents,stable,portalUrl,binding,sameBinding,humanLoginMatch,resolveSeller,resolveProduct,journalMapping,kind,familyLabel,journalIds,flatten,record,fingerprint,amountTotal,withinPeriod,operationPeriodError,operationError,validatePlan,values,creditOnlyEdit,payload,approvalPayload,auditParams,duplicates,reviewedDuplicate,recordReview,recordReviewError,matches,differences,systemMemoChange,systemMemoNote,terminal,saleCategory,operationCategory,scopeAllows,isRevenueStatus,reportingMessage,reportingCents,reportingRecord,recordAmountIssue};
+  const api={packageCodeScope,isPmRoom,pmOwner,withBooking,systemLogin,lineInfo,lineDecision,text,id,key,day,cents,stable,portalUrl,binding,sameBinding,humanLoginMatch,resolveSeller,resolveProduct,journalMapping,kind,familyLabel,journalIds,flatten,record,fingerprint,amountTotal,withinPeriod,operationPeriodError,operationError,validatePlan,values,creditOnlyEdit,payload,approvalPayload,auditParams,duplicates,reviewedDuplicate,recordReview,recordReviewError,matches,differences,systemMemoChange,systemMemoNote,terminal,saleCategory,operationCategory,scopeAllows,isRevenueStatus,reportingMessage,reportingCents,reportingRecord,recordAmountIssue};
   root.InGaugeAuditCore=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

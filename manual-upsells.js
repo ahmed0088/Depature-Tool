@@ -12,7 +12,7 @@
     return C?.journalMapping?C.journalMapping(context):{'1010':'ROOM','1061':'EC','1062':'LC','2090':'BB'};
   }
   const productNames={ROOM:'Room upselling',EC:'Early Check In',LC:'Late Check Out',BB:'Breakfast',DIN:'Dinner',LUNCH:'Lunch',HB:'Half board',FB:'Full board'};
-  function journalContext(){const S=global.InGaugeWorkspace?.state,binding=state.liveContext?.binding||S?.legacyBinding||(!S?.independent?S?.binding:null);return global.InGaugeSettings?.journal?.({binding})||{breakfastCode:'2090'};}
+  function journalContext(){const S=global.InGaugeWorkspace?.state,binding=state.liveContext?.binding||S?.legacyBinding||(!S?.independent?S?.binding:null);return {...(global.InGaugeSettings?.journal?.({binding})||{breakfastCode:'2090'}),lineRules:global.InGaugeSettings?.lineRules?.(S)||{}};}
   function codeDescription(){return Object.entries(journalMapping(journalContext())).map(([code,family])=>code+' ('+(productNames[family]||'Excluded')+')').join(', ');}
 
   const labels = { add: 'What to add', review: 'Needs review', coverage: 'Await newer export', existing: 'Already submitted', package: 'Automatic packages', holding: 'PM holding accounts' };
@@ -164,7 +164,7 @@
     if(period&&(!date(period.from)||!date(period.to)||period.from>period.to))throw new Error('Choose a valid audit period.');
     const selectedJournal=period?journal.filter(j=>{const d=date(j.BUSINESS_DATE);return !d||(period.from<=d&&d<=period.to);}):journal;
     const C=global.InGaugeAuditCore||(typeof module!=='undefined'&&module.exports?require('./ingauge-audit-core.js'):null);if(context.excludedPackageCodes?.length&&!C?.packageCodeScope)throw Error('Refresh the app to load package-code scope checks.');const packageScope=C?.packageCodeScope?C.packageCodeScope(context.excludedPackageCodes||[]):{excluded:()=>false};
-    const result = selectedJournal.filter(j=>!packageScope.excluded(j)).map(j => {
+    const result = selectedJournal.filter(j=>context.lineRules?.[C?.lineInfo?.(j)?.key]==='count'||!packageScope.excluded(j)&&context.lineRules?.[C?.lineInfo?.(j)?.key]!=='ignore').map(j => {
       const day = date(j.BUSINESS_DATE), code = clean(j.TRX_CODE), product = products[code] || clean(j.TRX_DESC) || 'Unmapped product', cents = amount(j.CASHIER_DEBIT)===null||amount(j.CASHIER_CREDIT)===null?null:amount(j.CASHIER_DEBIT) - amount(j.CASHIER_CREDIT), seller = sellerOf(j, employees);
       const candidates = [...new Map((guestIndex.get(room(j.ROOM) + '|' + norm(j.GUEST_FULL_NAME)) || []).filter(r => ['CKIN','CKOT','DUEIN','DUEOUT','DUOT'].includes(r.SHORT_RESV_STATUS) && day && date(r.TRUNC_BEGIN) <= day && day <= date(r.TRUNC_END)).map(r => [r.CONFIRMATION_NO, r])).values()];
       const r = { transaction: j.TRX_NO, day, code, product, family:mapping[code]||'', cents, room: clean(j.ROOM), guest: clean(j.GUEST_FULL_NAME), currency: clean(j.CURRENCY1).toUpperCase(), note: noteText(j), seller, cashier: clean(j.CASHIER_NAME), username: clean(j.USER_NAME), userId: clean(j.INSERT_USER), conf: candidates.length === 1 ? candidates[0].CONFIRMATION_NO : '', candidates, matches: [], line: j.line, bucket: '', reason: '', action: '' };
@@ -210,7 +210,7 @@
     const groups = new Map();
     result.filter(r => r.bucket !== 'package').forEach(r => { const key = (r.conf || norm(r.guest) + '|' + room(r.room)) + '|' + r.code + '|' + r.day; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(r); });
     groups.forEach(rows => { if (rows.length > 1) rows.forEach(r => { if (r.bucket !== 'coverage') Object.assign(r, { bucket: 'review', reason: 'Multiple postings or reversals for this event. One IN-Gauge line cannot clear multiple Opera transactions.', action: 'Reconcile the event’s net total and existing requests before adding.' }); }); });
-    return { rows: result, dates, excludedPackageCount:selectedJournal.filter(j=>packageScope.excluded(j)).length, ...(period?{period:{...period},skippedOutsidePeriod:journal.length-selectedJournal.length}:{}), summary: Object.fromEntries(Object.keys(labels).map(k => [k, result.filter(r => r.bucket === k).length])), totalCents: result.some(r=>r.cents===null)?null:result.reduce((s, r) => s + r.cents, 0) };
+    return { rows: result, dates, excludedPackageCount:selectedJournal.filter(j=>packageScope.excluded(j)&&context.lineRules?.[C?.lineInfo?.(j)?.key]!=='count').length, ...(period?{period:{...period},skippedOutsidePeriod:journal.length-selectedJournal.length}:{}), summary: Object.fromEntries(Object.keys(labels).map(k => [k, result.filter(r => r.bucket === k).length])), totalCents: result.some(r=>r.cents===null)?null:result.reduce((s, r) => s + r.cents, 0) };
   }
 
   const state = { files: {}, data: {}, shared: {}, result: null, filter: 'add', search: '', busy: false, error: '', open: new Set(), limit: 60 };

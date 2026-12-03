@@ -230,6 +230,16 @@ async function fixture(browser, phone) {
         assert(await page.locator('#igSettingsOverlay [role=dialog]').evaluate(el=>el.getBoundingClientRect().right<=innerWidth+1),'package lists fit the phone');
         await page.locator('#igSettingsDone').click();
 
+        // Both published package screens share explicit Count/Ignore choices.
+        await page.addScriptTag({content:fs.readFileSync('upsell-lines.js','utf8')});
+        await page.evaluate(()=>{const S=InGaugeWorkspace.state,key=S.targetKey||[S.binding.portalUrl,S.binding.tenantId,S.binding.propertyId,S.binding.departmentId].join('|');UpsellLines.save(key,{'2090|BBSUM':'count','2090|BBWIN':'count'});ManualUpsells.state.data.journal={rows:['BBSUM','BBWIN','UPS40BB'].map((code,i)=>({TRX_NO:String(i+1),TRX_CODE:'2090',TRX_DESC:'Breakfast Upsell',BUSINESS_DATE:'2026-11-01',CASHIER_DEBIT:'40',CASHIER_CREDIT:'0',CURRENCY1:'AED',REFERENCE:'[NA Pkgs.'+code+']'}))};InGaugeWorkspace.open();});
+        await page.locator('[data-mt-packages]').click();assert(await page.locator('[data-ig-package-keep="BBSUM"]').isChecked(),'Count/Ignore overrides an older saved exclusion');
+        await page.locator('[data-ig-package-keep="BBSUM"]').uncheck();await page.locator('[data-ig-packages-save]').click();
+        assert.equal(await page.evaluate(()=>InGaugeSettings.lineRules(InGaugeWorkspace.state)['2090|BBSUM']),'ignore');
+        assert.equal(await page.evaluate(()=>document.getElementById('igMonthlyTally')._mtComparison.lines.find(l=>l.pkg==='BBSUM').ignoredCount),1,'the monthly list is rebuilt from the saved picker choice');
+        await page.locator('[data-mt-lines]').click();await page.locator('[data-move="2090|BBSUM"][data-to="count"]').click();await page.locator('.ul-x').click();
+        await page.locator('[data-mt-packages]').click();assert(await page.locator('[data-ig-package-keep="BBSUM"]').isChecked(),'the detailed picker follows Keep in Count/Ignore');await page.locator('#igSettingsDone').click();
+
         assert.equal(await page.evaluate(() => requests.length), 0); assert.deepEqual(errors, []);
       } finally { await page.close(); }
     }

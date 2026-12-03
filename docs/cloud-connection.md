@@ -1,6 +1,8 @@
 # Shared cloud connection
 
-Settings → Cloud automation is the common connection for Opera Scan, IN-Gauge audit, manual sales, Immigration, Neorcha, guest enrolment and run controls. Credentials remain local to the device and are not included in synced preferences or written to the hotel database. Readers fetch the current local value for every request. Save & check validates a replacement before overwriting the existing credential; network failure, invalid responses, storage failure or another concurrent replacement preserve the saved value. A GET check verifies workflow access, not proof of Actions write permission. Starting a workflow remains the write-permission check.
+The existing server-held GitHub connection remains the default for every device; no personal token is needed to use it. The server placeholder is never copied as a key. Settings can check the server connection through the existing proxy.
+
+For an optional personal token, Settings → Cloud automation is the common connection for Opera Scan, IN-Gauge audit, manual sales, Immigration, Neorcha, guest enrolment and run controls. Credentials remain local to the device and are not included in synced preferences or written to the hotel database. Readers fetch the current local value for every request. Save & check validates a replacement before overwriting the existing credential; network failure, invalid responses, storage failure or another concurrent replacement preserve the saved value. A GET check verifies workflow access, not proof of Actions write permission. Starting a workflow remains the write-permission check.
 
 Copy saved key transfers an existing connection from another trusted device through the user's clipboard. It never renders the stored token in the Settings HTML. A revoked or expired key still needs replacement.
 

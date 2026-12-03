@@ -78,7 +78,7 @@ test('Lunch from the Adagio catalogue can be explicitly selected with its own Op
 test('package codes separate Adagio upsells from booking breakfast within transaction 2090',()=>{
  const rows=[['BBSUM','9000'],['BBWIN','2000'],['UPS30BB','30'],['UPS40BB','40'],['UPS80BB','80']].map(([code,value],i)=>post(i+1,value,{TRX_CODE:'2090',TRX_DESC:'Breakfast - Upsell',REFERENCE:'[NA Pkgs.'+code+']'}));
  rows.push(post(6,'0',{TRX_CODE:'2090',CASHIER_CREDIT:'10',REFERENCE:'[NA Pkgs.BBSUM]'}),post(7,'25',{TRX_CODE:'2090',REFERENCE:'Breakfast upsell ** Seller'}));
- const all=run(rows,[]);assert.equal(all.opera,1116500);
+ const all=run(rows,[],{lineRules:{'2090|BBSUM':'count','2090|BBWIN':'count'}});assert.equal(all.opera,1116500);
  const filtered=run(rows,[],{excludedPackageCodes:['BBSUM','BBWIN']});assert.equal(filtered.opera,17500);assert.equal(filtered.excludedPackageCount,3);assert.equal(filtered.excludedPackageCents,1099000);assert.equal(filtered.codes.find(c=>c.code==='2090').cents,all.opera);assert.equal(filtered.evidence.flatMap(e=>e.transactions).length,4);assert.deepEqual(filtered.packageScope.excludedPackageCodes,['BBSUM','BBWIN']);
  assert.equal(run(rows,[],{scope:'manual',excludedPackageCodes:['BBSUM','BBWIN']}).opera,2500);
 });
@@ -93,4 +93,9 @@ test('unrelated fractional journal codes retain exact aggregate previews without
  const r=run(rows,[]);assert.equal(r.opera,4000);assert.equal(r.codes.find(c=>c.code==='5102').cents,2,'sum exact fractions before formatting cents');assert.equal(r.unmapped.find(c=>c.code==='5102').cents,2);
  assert.equal(run(rows,[],{mapping:{5102:'exclude'}}).opera,4000);
  assert.throws(()=>run(rows,[],{mapping:{5102:'BB'}}),/sub-cent precision/,'a precise original amount must not be rounded into a financial correction');
+});
+
+test('Count/Ignore overrides saved exclusions and conflicting package markers are not guessed',()=>{
+ const row=post(1,'40',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.BBSUM]'});assert.equal(run([row],[],{excludedPackageCodes:['BBSUM'],lineRules:{'2090|BBSUM':'count'}}).opera,4000);assert.equal(run([row],[],{lineRules:{'2090|BBSUM':'ignore'}}).opera,0);
+ const ambiguous={...row,REFERENCE:'[NA Pkgs.BBSUM] [NA Pkgs.UPS40BB]'};assert.equal(C.lineInfo(ambiguous).pkg,'');assert.equal(run([ambiguous],[]).opera,4000,'a booking-package default cannot discard an ambiguous line');
 });
