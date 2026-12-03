@@ -22,7 +22,8 @@ async function sellerPinGuard(db,plan,snapshot){
   const aliases=Object.values(initial).some(pin=>pin?.seller&&!pin.contributorId)?Object.values(await db.get(base==='pkgPins'?'packageAudit/staff':context+'/staff')||{}):[];
   return async op=>{
     if(!['add','edit','approve'].includes(op.action))return;
-    let pins=initial;
+    let pins=op.sellerTransfer?await db.get(base)||{}:initial;
+    if(op.sellerTransfer&&Object.values(pins).some(p=>p?.skip&&(!p.binding||Pins.sameTarget(p.binding,plan.binding))&&String(p.confirmation)===op.confirmation&&String(p.productId)===op.productId))throw Error('This booking/package has a saved Skip decision. Review it before moving credit.');
     if(op.sellerFreeze?.key){
       const key=String(op.sellerFreeze.key);if(!key||key.length>512||/[.#$\[\]\/]/.test(key))throw Error('The fixed seller reference is invalid. Review this sale again.');
       const current=await db.get(base+'/'+key);pins={...initial,[key]:current};

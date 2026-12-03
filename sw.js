@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v678-easy-audit';
+const CACHE_NAME = 'ibis-ops-shell-v679-seller-transfer';
 
 const SHELL_FILES = [
   './',
@@ -79,6 +79,7 @@ const SHELL_FILES = [
   './ingauge-workspace.css',
   './ingauge-seller-rules.js',
   './ingauge-easy-audit.js',
+  './ingauge-seller-transfer.js',
   './ingauge-easy-ui.js',
   './ingauge-workspace.js',
   './ingauge-quick-review.js',

@@ -28,7 +28,7 @@ jobs:
   audit:
     if: github.repository == 'ahmed0088/Depature-Tool'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

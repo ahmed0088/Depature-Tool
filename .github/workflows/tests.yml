@@ -137,6 +137,8 @@ jobs:
         run: |
           node --test tests/ingauge-easy-audit.test.js
           node tests/ingauge-easy-audit.browser.test.js
+          node --test tests/ingauge-seller-transfer.test.js
+          node tests/ingauge-seller-transfer.browser.test.js
 
       - name: Fixed sellers in package automation
         if: matrix.group == 'Audit rules'

@@ -13,3 +13,16 @@ Rules are shared under the existing hotel-specific `ingauge/targets/<target>/aud
 Seller-only edits preserve the product, booking, stay, charge days, journal links and amount. Applying a replacement during approval changes the pending entry through the existing edit-and-approve path. A conflicting fixed booking/package seller stays held. Previously confirmed individual edits keep their chosen seller; a general rule does not silently rewrite that saved decision. Rule IDs and exact source/replacement IDs travel only as plan evidence; the normal API payload controls which IN-Gauge fields are written.
 
 Validation uses synthetic records and mocked Firebase/GitHub endpoints on desktop and phone, plus pure rule/batch checks. It covers scope, unchanged entries, unknown sellers, inactive replacements, conflicts/chains, shared charges, limits, stale data, source immutability, fixed sellers, pending approvals, existing selections and concurrent-device rule changes. No live sales are changed by these tests.
+
+
+## Move existing upsells between sellers (v679)
+
+Open Package Audit → Move upsells. Choose the source and destination seller by name and ID, posting dates, packages and sale types. Dates must be covered by the current complete live IN-Gauge read. Clear or apply any existing selection first; unrelated drafts remain available.
+
+Preview displays exact selected cents, accepted versus pending totals, package counts, and each seller’s totals before/after within the chosen scope. All ready sales are selected by default up to 1,000. Larger previews require narrowing the filters or explicitly selecting up to 1,000. Uncheck any sale; changing filters requires a fresh preview and confirmation. Fixed-seller conflicts, saved Skip choices, locked entries, excluded products, invalid amounts and missing permissions remain held with reasons.
+
+The one-time transfer edits only seller credit. It preserves product, confirmation, amount, quantity, stay, business date, room and notes. Pending stays Pending. The supported IN-Gauge edit flow saves Reviewed entries as Approved; both were already counted as accepted revenue. This does not save a recurring replacement rule.
+
+Each exact record is checked again before sending and reread after saving. The live run and saved history show selected total, verified moved count/value, held, uncertain and remaining entries. Uncertain outcomes stop the run and require a fresh read; there is no blind retry. Close keeps the cloud run going; Cancel stops at the next safe point. Transfer plans alone allow 1,000 exact credit edits; other audit plans keep the 100-operation limit. The cloud timeout is 90 minutes to accommodate larger approved transfers.
+
+Validation uses synthetic records and mocked financial requests. It does not move live guest revenue during tests.

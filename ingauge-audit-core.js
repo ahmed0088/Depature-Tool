@@ -304,7 +304,14 @@
   function scopeAllows(scope,category){return ['manual','automatic','all'].includes(scope)&&['manual','automatic'].includes(category)&&(scope==='all'||scope===category);}
   function validatePlan(plan,snapshot){
     if(!plan||plan.schema!==2||plan.mode!=='apply'||!snapshot||!snapshot.complete||snapshot.invalidatedAt||!snapshot.pagination?.verified||snapshot.pagination.total!==snapshot.records.length||snapshot.pagination.read!==snapshot.records.length||!sameBinding(plan.binding,snapshot.binding)||plan.snapshotId!==snapshot.id||plan.hotelId!==snapshot.hotelId)fail('Refresh live IN-Gauge to fetch and verify every page for this hotel before reviewing changes.');
-    if(!Array.isArray(plan.operations)||!plan.operations.length||plan.operations.length>100)fail('Select between 1 and 100 reviewed operations.');
+    const transfer=plan.sellerTransfer;
+    if(transfer){
+      if(transfer.schema!==1||transfer.reviewed!==true||!id(transfer.fromId)||!id(transfer.toId)||transfer.fromId===transfer.toId||typeof transfer.includePending!=='boolean'||!day(plan.period?.from)||!day(plan.period?.to)||plan.period.from>plan.period.to||!withinPeriod(plan.period.from,snapshot)||!withinPeriod(plan.period.to,snapshot))fail('Review the seller transfer and covered posting dates again.');
+      if(!snapshot.contributors.some(p=>p.id===transfer.toId&&p.activeStatus==='NORMAL'))fail('Choose an active destination seller from this hotel.');
+    }
+    const limit=transfer?1000:100;
+    if(!Array.isArray(plan.operations)||!plan.operations.length||plan.operations.length>limit)fail('Select between 1 and '+limit+' reviewed operations.');
+    for(const op of plan.operations){if(transfer){const before=snapshot.records.find(r=>r.id===id(op.recordId));if(!sellerTransferEdit(op,before)||op.sellerTransfer.fromId!==transfer.fromId||op.sellerTransfer.toId!==transfer.toId||(transfer.productId&&op.productId!==transfer.productId)||(!transfer.includePending&&before.status==='PENDING'))fail('A seller transfer must preserve each sale and use the exact reviewed sellers and filters.');}else if(op.sellerTransfer)fail('Review seller transfers in Move upsells.');}
     const scope=plan.scope||'all';if(!['manual','automatic','all'].includes(scope))fail('Choose Manual upsells, Automatic packages or Both.');
     const seen=new Set(),sources=new Map();for(const op of plan.operations){if(!scopeAllows(scope,operationCategory(op,snapshot)))fail('A selected change is outside your chosen audit mode. Choose the matching mode and review again.');const error=operationError(op,snapshot,plan.period);if(error)fail(error);const k=op.action==='add'?'new:'+op.transaction:'record:'+op.recordId;if(seen.has(k))fail('A record or Opera transaction appears more than once in this plan.');seen.add(k);for(const tx of new Set([op.transaction,...(op.reconciliation?.journalIds||[])].map(text).filter(Boolean))){const prior=sources.get(tx);if(prior&&!(prior.reconciliation?.key===op.reconciliation?.key&&prior.reconciliation?.kind==='duplicate'&&op.reconciliation?.kind==='duplicate'))fail('The same Opera posting is selected in more than one change. Review the combined booking charges first.');sources.set(tx,op);}}
     const keepers=new Set();for(const op of plan.operations){const proof=op.reconciliation;if(proof?.recordIds?.some(id=>!withinPeriod(snapshot.records.find(r=>r.id===id)?.businessDate,plan.period===undefined?snapshot:plan.period)))fail('A reconciliation source entry is outside the selected posting period.');if(proof?.role==='keep'){if(keepers.has(proof.key))fail('Choose only one entry to retain for this one-off fee.');keepers.add(proof.key);}}
@@ -313,10 +320,14 @@
   function values(r){return {unitCents:r.unitCents,totalCents:r.totalCents,chargeDays:r.chargeDays,arrival:r.arrival,departure:r.departure,businessDate:r.businessDate,room:r.room,memo:r.memo};}
   // Existing charges may share a booking, package and date. Reassigning one
   // exact record does not add revenue or decide whether its siblings are duplicates.
+  function sellerTransferEdit(op,current){
+    const proof=op?.sellerTransfer;
+    return !!(proof?.schema===1&&current&&op.action==='edit'&&op.key==='r-'+current.id&&id(op.recordId)===current.id&&op.expected===fingerprint(current)&&op.confirmation===current.confirmation&&id(op.productId)===current.productId&&proof.fromId===current.contributorId&&proof.toId===op.contributorId&&proof.fromId!==proof.toId&&['APPROVED','REVIEWED','PENDING'].includes(current.status)&&op.statusAfter===(current.status==='PENDING'?'PENDING':'APPROVED')&&stable(op.values)===stable(values(current))&&!op.reconciliation&&!op.recordReview&&!op.transaction);
+  }
   function creditOnlyEdit(op,current){
     return !!(op?.action==='edit'&&current&&id(op.recordId)===current.id&&op.expected===fingerprint(current)
       &&op.confirmation===current.confirmation&&id(op.productId)===current.productId
-      &&op.statusAfter===current.status&&stable(op.values)===stable(values(current)));
+      &&(op.statusAfter===current.status||sellerTransferEdit(op,current))&&stable(op.values)===stable(values(current)));
   }
   function payload(op,snapshot,current){
     const error=operationError(op,snapshot);if(error)fail(error);if(!['add','edit'].includes(op.action))fail('This action changes audit status, not product data.');
