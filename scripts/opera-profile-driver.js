@@ -2,6 +2,8 @@
 // Trusted browser input for the reviewed profile fixer. The page validates every
 // request against its current approved guest, field, native element and emptiness.
 async function attachProfileDriver(page,{allowSave=false}={}){
+ // The helper's fixed panel otherwise covers Oracle's bottom-right Save button.
+ await page.evaluate(()=>{window.__hoFixerCloud=true;document.querySelectorAll('[data-hotelops=fixer]').forEach(e=>e.style.display='none');});
  const origin=new URL(page.url()).origin;
  const sameOrigin=()=>{try{return new URL(page.url()).origin===origin;}catch(_){return false;}};
  await page.exposeBinding('__hoProfileInput',async({frame},request)=>{
@@ -20,11 +22,18 @@ async function attachProfileDriver(page,{allowSave=false}={}){
   }catch(_){return false;}
  });
  await page.exposeBinding('__hoProfileSave',async({frame},request)=>{
-  const note=async w=>{try{await page.evaluate(x=>{window.__hoSaveWhy=x;},w);}catch(_){}return false;};if(!allowSave)return note('save-not-allowed');if(frame!==page.mainFrame())return note('not-main-frame');if(!sameOrigin())return note('origin-changed');if(typeof request?.id!=='string')return note('bad-request');
+  const stopped=(why,sent=false)=>({ok:false,sent,why});
+  if(!allowSave)return stopped('Save is not enabled for this run.');if(frame!==page.mainFrame())return stopped('The profile is in a different browser frame.');if(!sameOrigin())return stopped('The Opera origin changed.');if(typeof request?.id!=='string')return stopped('The reviewed Save control has no ID.');
   try{
-   const approved=await page.evaluate(p=>{const t=window.__hoFixer?._test,item=t?.st.cur;if(!item)return 'no-current-guest';if(t.st.dry)return 'dry-run';if(!t.check(item).ok)return 'guest-check-failed';const actions=t.actionButtons('Save');if(actions.length!==1)return 'save-buttons:'+actions.length;if(actions[0].id!==p.id)return 'save-id-changed';return 'ok';},request);if(approved!=='ok')return note(String(approved));
-   try{await page.locator('[id='+JSON.stringify(request.id)+']').click();}catch(e){return note('click-error: '+String(e&&e.message||e).split('\n')[0].slice(0,100));}return true;
-  }catch(_){return false;}
+   const approved=await page.evaluate(p=>{const t=window.__hoFixer?._test,item=t?.st.cur;if(!item)return 'No reviewed guest is open.';if(t.st.dry)return 'The run is read-only.';if(!t.check(item).ok)return 'The guest identity check failed.';const actions=t.actionButtons('Save');if(actions.length!==1)return 'The Identification Save action is missing or ambiguous.';if(actions[0].id!==p.id)return 'The Save control changed.';return '';},request);if(approved)return stopped(approved);
+   const control=page.locator('[id='+JSON.stringify(request.id)+']');
+   // Trial checks visibility and hit testing without sending a click. Never force Save through another dialog.
+   try{await control.click({trial:true,timeout:8000});}catch(_){return stopped('Opera Save is blocked or not ready. Close any open dialog and retry the reviewed profile.');}
+   const ready=await page.evaluate(p=>{const t=window.__hoFixer?._test,item=t?.st.cur,actions=t?.actionButtons('Save')||[];return !!item&&!t.st.dry&&t.check(item).ok&&actions.length===1&&actions[0].id===p.id;},request);if(!sameOrigin()||!ready)return stopped('The reviewed profile changed before Save.');
+   // Record dispatch before the click, so a page navigation cannot erase its evidence.
+   await page.evaluate(()=>window.__hoFixer._test.noteSave());
+   try{await control.click({timeout:8000});return {ok:true,sent:true,logged:true};}catch(_){return {...stopped('The browser could not confirm the Save click. Verify this profile in Opera.',true),logged:true};}
+  }catch(_){return stopped('The reviewed Save control could not be checked.');}
  });
 }
 module.exports={attachProfileDriver};

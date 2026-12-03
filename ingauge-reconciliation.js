@@ -12,18 +12,19 @@
  const amount=v=>C.cents(text(v)||'0'),key=(...v)=>JSON.stringify(v),unique=rows=>[...new Map(rows.map(r=>[r.conf,r])).values()];
  const sum=(rows,field)=>rows.reduce((n,r)=>{const next=n+r[field];if(!Number.isSafeInteger(next))throw Error('The reconciliation total is outside the supported range.');return next;},0);
  function analyse(input){
-  const {journal=[],reservations=[],snapshot:s,period,scope='all',breakfastCode='2090',mapping={}}=input||{};
+  const {journal=[],reservations=[],snapshot:s,period,scope='all',breakfastCode='2090',codeMapping,productIds=null,mapping={}}=input||{};
   if(!s?.complete||s.invalidatedAt||!Number.isFinite(s.fetchedAt)||Date.now()-s.fetchedAt>21600000||!s.pagination?.verified||s.pagination.total!==s.records?.length||s.pagination.read!==s.records?.length)return {ready:false,reason:'Refresh the complete IN-Gauge snapshot before reviewing corrections.',cases:[]};
   if(!C.withinPeriod(period?.from,period)||!C.withinPeriod(period?.to,period)||!C.withinPeriod(period.from,s)||!C.withinPeriod(period.to,s))return {ready:false,reason:'Fetch IN-Gauge for the same selected posting period before reviewing corrections.',cases:[]};
   if(!['all','manual','automatic'].includes(scope))throw Error('Choose a valid reconciliation scope.');
-  const map={...C.journalMapping({breakfastCode}),...mapping},products=new Map(s.products.map(p=>[String(p.id),p])),families=new Map(s.products.map(p=>[String(p.id),C.kind(p.name)||C.kind(p.code)]));
+  const map={...C.journalMapping({breakfastCode,codeMapping}),...mapping},products=new Map(s.products.map(p=>[String(p.id),p])),families=new Map(s.products.map(p=>[String(p.id),C.kind(p.name)||C.kind(p.code)||map[String(p.code||'')]]));
   const family=r=>C.kind(r.product)||families.get(String(r.productId))||'',sourceIndex=new Map(),confRecords=new Map(),unknownByDay=new Map(),allByConfFamily=new Map(),recordsByTransaction=new Map();
   for(const r of reservations){const name=norm(r.FULL_NAME),a=reportDate(r.TRUNC_BEGIN),d=reportDate(r.TRUNC_END),conf=text(r.CONFIRMATION_NO);if(!name||!/^\d+$/.test(conf)||!a||!d||!active.has(text(r.SHORT_RESV_STATUS)))continue;const row={conf,name,room:room(r.ROOM_NO||r.DISP_ROOM_NO),arrival:a,departure:d,roomType:text(r.ROOM_CATEGORY_LABEL)};if(!sourceIndex.has(name))sourceIndex.set(name,[]);sourceIndex.get(name).push(row);}
   for(const r of s.records){
    if(String(r.propertyId)!==String(s.binding.propertyId)||String(r.departmentId)!==String(s.binding.departmentId))throw Error('A saved record belongs to another hotel or department.');
-   if(C.withinPeriod(r.businessDate,period)&&C.scopeAllows(scope,C.saleCategory(r))&&(C.isRevenueStatus(r.status)||r.status==='PENDING')&&!Number.isSafeInteger(C.reportingRecord(r).totalCents))return {ready:false,reason:C.recordAmountIssue(r),cases:[]};
+   if((!productIds||productIds.includes(String(r.productId)))&&C.withinPeriod(r.businessDate,period)&&C.scopeAllows(scope,C.saleCategory(r))&&(C.isRevenueStatus(r.status)||r.status==='PENDING')&&!Number.isSafeInteger(C.reportingRecord(r).totalCents))return {ready:false,reason:C.recordAmountIssue(r),cases:[]};
    for(const tx of C.journalIds(r.memo)){if(!recordsByTransaction.has(tx))recordsByTransaction.set(tx,[]);recordsByTransaction.get(tx).push(r);}
    const f=family(r),k=key(text(r.confirmation),f);if(!allByConfFamily.has(k))allByConfFamily.set(k,[]);allByConfFamily.get(k).push(r);
+   if(productIds&&!productIds.includes(String(r.productId)))continue;
    if(!C.withinPeriod(r.businessDate,period)||!C.scopeAllows(scope,C.saleCategory(r)))continue;
    if(!f){const u=key(text(r.confirmation),r.businessDate);if(!unknownByDay.has(u))unknownByDay.set(u,[]);unknownByDay.get(u).push(r);}
    const k2=key(text(r.confirmation),f,r.businessDate);if(!confRecords.has(k2))confRecords.set(k2,[]);confRecords.get(k2).push(r);
@@ -57,7 +58,7 @@
   for(const [k,posts] of groups){if(['EC','LC'].includes(posts[0].family)){const b=key(posts[0].conf,posts[0].family);if(!onceGroups.has(b))onceGroups.set(b,[]);onceGroups.get(b).push(...posts);}}
   for(const [k,posts] of onceGroups){
    if(posts.some(p=>(recordsByTransaction.get(p.id)||[]).some(r=>r.confirmation!==p.conf||family(r)!==p.family)))continue;
-   if(posts.length!==1||posts.some(p=>p.cents<=0||p.currency!==text(s.settings.currency).toUpperCase()))continue;const p=posts[0],all=allByConfFamily.get(k)||[],records=all.filter(r=>C.withinPeriod(r.businessDate,period)&&C.scopeAllows(scope,C.saleCategory(r))&&(C.isRevenueStatus(r.status)||['PENDING','DENIED'].includes(r.status)));
+   if(posts.length!==1||posts.some(p=>p.cents<=0||p.currency!==text(s.settings.currency).toUpperCase()))continue;const p=posts[0],all=(allByConfFamily.get(k)||[]).filter(r=>!productIds||productIds.includes(String(r.productId))),records=all.filter(r=>C.withinPeriod(r.businessDate,period)&&C.scopeAllows(scope,C.saleCategory(r))&&(C.isRevenueStatus(r.status)||['PENDING','DENIED'].includes(r.status)));
    const settled=records.filter(r=>C.isRevenueStatus(r.status));if(records.length>1&&settled.length===1&&records.every(r=>C.isRevenueStatus(r.status)||r.status==='DENIED')&&settled[0].totalCents===p.cents&&settled[0].businessDate===p.day){consumed.add(key(p.conf,p.family,p.day));continue;}
    const outside=all.filter(r=>!C.withinPeriod(r.businessDate,period)&&!['PURGED','DELETED'].includes(r.status));
    if(outside.length&&(records.length!==1||records[0].businessDate!==p.day||records[0].totalCents!==p.cents||!C.isRevenueStatus(records[0].status))){make('held',posts,records,'This one-off fee also has an existing request outside the selected posting period.','Verify the current charge against its history. Older completed entries must not be edited or duplicated from this period.',{canReview:false});consumed.add(key(p.conf,p.family,p.day));continue;}
@@ -67,13 +68,14 @@
   }
   const dated=new Map();for(const posts of groups.values()){const p=posts[0];if(['EC','LC'].includes(p.family))continue;const k=key(p.conf,p.family);if(!dated.has(k))dated.set(k,[]);dated.get(k).push(...posts);}
   for(const [k,posts]of dated){
-   if(posts.length!==1)continue;const p=posts[0],records=(allByConfFamily.get(k)||[]).filter(r=>C.withinPeriod(r.businessDate,period)&&C.scopeAllows(scope,C.saleCategory(r))&&(C.isRevenueStatus(r.status)||r.status==='PENDING'));
+   if(posts.length!==1)continue;const p=posts[0],records=(allByConfFamily.get(k)||[]).filter(r=>!productIds||productIds.includes(String(r.productId))).filter(r=>C.withinPeriod(r.businessDate,period)&&C.scopeAllows(scope,C.saleCategory(r))&&(C.isRevenueStatus(r.status)||r.status==='PENDING'));
    if(records.length!==1||records[0].businessDate===p.day||records[0].totalCents!==p.cents||p.cents<=0||p.currency!==text(s.settings.currency).toUpperCase())continue;
    const r=records[0];if((recordsByTransaction.get(p.id)||[]).some(linked=>linked.id!==r.id)||C.journalIds(r.memo).some(tx=>tx!==p.id))continue;
    make('date',posts,records,'The same booking and product has one Opera charge and one IN-Gauge entry for the same amount, on different business dates.','Confirm the posting date on the Opera bill. Move the existing entry to '+p.day+' through the reviewed automation; preserve its seller and do not add another sale.',{canReview:true});consumed.add(key(p.conf,p.family,p.day));
   }
   for(const [k,posts] of groups){
    if(consumed.has(k))continue;const p=posts[0],records=confRecords.get(k)||[],unknown=unknownByDay.get(key(p.conf,p.day))||[],net=sum(posts,'cents');
+   const hiddenExisting=productIds?(allByConfFamily.get(key(p.conf,p.family))||[]).filter(r=>r.businessDate===p.day&&!productIds.includes(String(r.productId))&&!['DENIED','PURGED','DELETED'].includes(r.status)):[];if(hiddenExisting.length){make('held',posts,hiddenExisting,'An existing request for this booking and product family is outside the selected packages.','Include that package in Settings before reviewing the existing request. Do not create a duplicate sale.',{canReview:false});continue;}
    if(net===0&&posts.some(p=>p.cents>0)&&posts.some(p=>p.cents<0)&&posts.every(p=>p.currency===text(s.settings.currency).toUpperCase())&&records.some(r=>C.isRevenueStatus(r.status)||r.status==='PENDING')){make('reversed',posts,records.filter(r=>C.isRevenueStatus(r.status)||r.status==='PENDING'),'Opera’s original charge and reversal net to zero, but IN-Gauge still contains this sale.','Check the original charge and reversal on the bill. Review each existing entry before denying it; no replacement sale is created.',{canReview:true});continue;}
    const zeroNotes=posts.filter(q=>{let raw;try{raw=JSON.parse(seen.get(q.id));}catch(_){return false;}return q.cents===0&&C.cents(text(raw.CASHIER_DEBIT))===0&&C.cents(text(raw.CASHIER_CREDIT))===0&&q.note;});
    const settled=records.filter(r=>C.isRevenueStatus(r.status)),links=posts.flatMap(q=>recordsByTransaction.get(q.id)||[]);

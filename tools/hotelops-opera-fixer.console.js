@@ -180,7 +180,7 @@
   const say = (m, bad) => { if (UI.msg) { UI.msg.textContent = m; UI.msg.style.color = bad ? '#c0392b' : '#1b6b3a'; } try { if (st.hook) st.hook('say', m, !!bad); } catch (_) {} };
   function logIt(item, field, value, result) {
     const e = { t: new Date().toISOString(), hotel: (st.plan && st.plan.hotel) || '', room: item.room, guestKey: item.id || hash(norm(item.room)+'|'+fold(item.name)+'|'+String(item.arrival||'')), arrival: item.arrival || '', field, to: field === 'idNumber' ? last4(value) : value, result, dry: st.dry };
-    st.log.push(e); saveLog(); renderLog(); try { if (st.hook) st.hook('log', e); } catch (_) {}
+    st.log.push(e); saveLog(); renderLog(); try { if (st.hook) return st.hook('log', e); } catch (_) {}
   }
 
   /** read-only check: is the right guest open, and which approved fields are empty */
@@ -463,7 +463,7 @@
     if(!nameOnScreen(item.name))return {ok:false,sent:false,why:'The profile identity changed before Save; no Save was sent.'};
     const buttons=actionButtons('Save'),btn=buttons.length===1?buttons[0]:null;
     if (!btn) return { ok: false, sent:false, why: 'no Identification Save action found; Save was not sent' };
-    logIt(item, 'save', '', 'pressing Save ' + dsc(btn));if(typeof window.__hoProfileSave==='function'){window.__hoSaveWhy='';if(!await window.__hoProfileSave({id:btn.id}))return {ok:false,sent:true,why:'The reviewed Save could not be confirmed by the cloud browser.'+(window.__hoSaveWhy?' ('+String(window.__hoSaveWhy).slice(0,120)+')':'')};}else btn.click();   // the one deliberate Save, profile fields only
+    if(typeof window.__hoProfileSave==='function'){const response=await window.__hoProfileSave({id:btn.id}),ok=response===true||response?.ok===true;if(response?.sent!==false&&!response?.logged)logIt(item,'save','','pressing Save '+dsc(btn));if(!ok)return {ok:false,sent:response?.sent!==false,why:response?.why||'The cloud browser could not confirm Save.'};}else{logIt(item,'save','','pressing Save '+dsc(btn));btn.click();}
     {
       const tS = Date.now(); let sawBusy = false, idle = 0;
       const dlgNow = () => [...document.querySelectorAll('[role=dialog],[role=alertdialog],oj-dialog,.oj-dialog')].some(vis);
@@ -479,7 +479,7 @@
     if (miss.length) return { ok: false, sent:true, why: 'saved but could not confirm: ' + miss.join(', ') };
     return { ok: true, sent:true, why: '' };
   }
-  const CODE_V = 'v669';
+  const CODE_V = 'v672';
   async function autoRun(from) {
     if (st.auto || !st.plan) return; st.auto = true; st.stop = false; setBtns();
     logIt({}, 'version', '', 'fixer code ' + CODE_V + ', helper ' + (window.__hoFxVer || 'unknown'));
@@ -540,6 +540,6 @@
   sh.getElementById('x').onclick = () => { const b = sh.getElementById('body'); b.style.display = b.style.display === 'none' ? '' : 'none'; };
   document.documentElement.appendChild(host); renderLog();
   // helper mode (the Chrome extension sets __hoFixerLazy): the window stays hidden until HotelOps hands it a list
-  if (window.__hoFixerLazy) host.style.display = 'none';
-  window.__hoFixer = { open() { host.style.display = ''; }, setHook(f) { st.hook = f; }, loadCode(code) { st.plan = decode(code); st.cur = null; st.paused = false; renderList(); setBtns(); host.style.display = ''; sh.getElementById('plan').value = ''; say('List loaded: ' + st.plan.items.length + ' room(s). Dry run is on. Press Start.', false); return st.plan.items.length; }, _test: { busy, identificationPrefix, actionButtons, readField, sameValue, saveProfile, ensureInHouse, roomRows, decode, check, fill, st, nameOk, profileName, safeClick, setPlan(p) { st.plan = p; renderList(); setBtns(); }, autoRun, goToGuest, setDry(v) { st.dry = v; } } };
+  if (window.__hoFixerLazy||window.__hoFixerCloud) host.style.display = 'none';
+  window.__hoFixer = { open() { host.style.display = window.__hoFixerCloud?'none':''; }, setHook(f) { st.hook = f; }, loadCode(code) { st.plan = decode(code); st.cur = null; st.paused = false; renderList(); setBtns(); host.style.display = window.__hoFixerCloud?'none':''; sh.getElementById('plan').value = ''; say('List loaded: ' + st.plan.items.length + ' room(s). Dry run is on. Press Start.', false); return st.plan.items.length; }, _test: { noteSave(){return logIt(st.cur,'save','','pressing Save');}, busy, identificationPrefix, actionButtons, readField, sameValue, saveProfile, ensureInHouse, roomRows, decode, check, fill, st, nameOk, profileName, safeClick, setPlan(p) { st.plan = p; renderList(); setBtns(); }, autoRun, goToGuest, setDry(v) { st.dry = v; } } };
 })();

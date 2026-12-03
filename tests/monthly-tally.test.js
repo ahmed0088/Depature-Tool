@@ -64,3 +64,11 @@ test('custom breakfast code uses the same mapping as manual audit and replaces t
  const r=run(journal,records,{breakfastCode:'3100'});assert.equal(r.opera,8000);assert.equal(r.approved,6000);assert.equal(r.pending,2000);assert.equal(r.gap,2000);assert.equal(r.products[0].family,'BB');assert.equal(r.unmapped.length,1);assert.equal(r.unmapped[0].code,'2090');
  assert.equal(run(journal,records).opera,5000);assert.equal(C.journalMapping()['2090'],'BB');assert.equal(C.journalMapping({breakfastCode:'3100'})['2090'],undefined);
 });
+
+
+test('hotel-specific codes replace legacy defaults and package selection uses the same records in totals and evidence',()=>{
+ const rows=[post(1,'159',{TRX_CODE:'1062'}),post(2,'73000',{TRX_CODE:'4020'}),post(3,'5000',{TRX_CODE:'7500'})],records=[record(1,7300000,'APPROVED',{productId:'42',product:'Room upgrade'}),record(2,12345,'APPROVED',{productId:'43',product:'Breakfast'})];
+ assert.equal(run(rows,records).opera,15900);
+ const result=run(rows,records,{codeMapping:{4020:'ROOM',1062:'exclude',7500:'exclude'},productIds:['42']});assert.equal(result.opera,7300000);assert.equal(result.approved,7300000);assert.equal(result.gap,0);assert.equal(result.products.length,1);assert.equal(result.evidence.flatMap(r=>r.records).length,1);
+ assert.equal(result.codes.find(r=>r.code==='4020').cents,7300000,'the raw journal code amount remains visible');assert.equal(result.excluded,2);
+});

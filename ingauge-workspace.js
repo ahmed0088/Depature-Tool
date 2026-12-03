@@ -32,7 +32,7 @@
   const scopeEnabled=(scope,p=preferences())=>scope==='all'?p.manual&&p.automatic:scope==='manual'?p.manual:scope==='automatic'&&p.automatic;
   const enabledScope=(scope,p=preferences())=>scopeEnabled(scope,p)?scope:p.manual&&!p.automatic?'manual':!p.manual&&p.automatic?'automatic':'all';
   function actionIssue(op){if(!op)return 'This change is unavailable.';if(!actionEnabled(op.action))return 'This action is turned off in IN-Gauge settings.';if(!preferences().approve&&['add','edit'].includes(op.action)&&op.statusAfter==='APPROVED'&&(op.action==='add'||S.snapshot?.records.find(r=>r.id===op.recordId)?.status==='PENDING'))return 'Approving requests is turned off in IN-Gauge settings.';return '';}
-  const operationIssue=op=>actionIssue(op)||C.operationError(op,S.snapshot,activePeriod())||(W.InGaugeSellerPins?W.InGaugeSellerPins.issue(op,S.snapshot,sellerPins(),Object.values(aliases())):'');
+  const operationIssue=op=>actionIssue(op)||packageIssue(op)||C.operationError(op,S.snapshot,activePeriod())||(W.InGaugeSellerPins?W.InGaugeSellerPins.issue(op,S.snapshot,sellerPins(),Object.values(aliases())):'');
   let settingsKey='';
   function syncSettings(){
     const p=preferences(),key=W.InGaugeSettings?.key(S)||'';
@@ -58,8 +58,8 @@
     if(!S.binding)throw Error('Choose the IN-Gauge hotel before changing journal codes.');
     if(S.selected.size)throw Error('Apply or unselect your saved changes before changing journal codes.');
     const before=W.InGaugeSettings.journal(S),after=W.InGaugeSettings.setJournal(S,patch);
-    if(before.breakfastCode!==after.breakfastCode){clearReview();S.manualResult=null;if(!S.independent)W.ManualUpsells?.invalidateJournal?.();}
-    S.error='';render();W.InGaugeSettings.sync(S);notify('Breakfast journal code '+after.breakfastCode+' saved · check your reports again','ok');return after;
+    if(JSON.stringify(before)!==JSON.stringify(after)){clearReview();S.manualResult=null;if(!S.independent)W.ManualUpsells?.invalidateJournal?.();}
+    S.error='';render();W.InGaugeSettings.sync(S);notify('Package choices saved for this hotel · comparison updated','ok');return after;
   }
   function openSettings(button){if(!W.InGaugeSettings)throw Error('Refresh the app to load settings.');W.InGaugeSettings.open(S,button||el('igSettingsButton'));}
   function openHotelSettings(){W.InGaugeSettings?.close();const setup=el('igSetupDetails');if(setup)setup.open=true;const details=el('igConfiguration')?.querySelector('details');if(details)details.open=true;setup?.scrollIntoView({behavior:'smooth',block:'start'});}
@@ -266,8 +266,9 @@
     S.screen='work';S.task='audit';S.auditStep='review';S.analysisScope=S.scope;S.analysisDone=true;S.view='proposals';render();
   }
   const scopeLabel=scope=>({manual:'Manual upsells only',automatic:'Automatic packages only',all:'Manual + automatic'}[scope]||'Both');
-  function inScopeRecord(record){return inAuditDate(record.businessDate)&&C.scopeAllows(S.scope,C.saleCategory(record));}
-  function inScopeOperation(op){return !!S.snapshot&&!C.operationPeriodError(op,S.snapshot,activePeriod())&&C.scopeAllows(S.scope,C.operationCategory(op,S.snapshot));}
+  function packageIssue(op){const ids=W.InGaugeSettings?.journal?.(S)?.productIds;return ids&&op?.productId&&!ids.includes(String(op.productId))?'This package is outside your saved package selection. Update Packages and Opera codes before reviewing it.':'';}
+  function inScopeRecord(record){return !packageIssue(record)&&inAuditDate(record.businessDate)&&C.scopeAllows(S.scope,C.saleCategory(record));}
+  function inScopeOperation(op){return !!S.snapshot&&!packageIssue(op)&&!C.operationPeriodError(op,S.snapshot,activePeriod())&&C.scopeAllows(S.scope,C.operationCategory(op,S.snapshot));}
   function reportRequirements(){
     const missing=[],data=S.independent?S.reports:W.ManualUpsells?.state.data||{};
     if(S.scope!=='automatic'&&!data.journal)missing.push('Opera Journal');

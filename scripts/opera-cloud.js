@@ -120,17 +120,19 @@ async function main() {
   page.setDefaultTimeout(30000);
   const limit = Math.max(0, parseInt(E.LIMIT, 10) || 0);
   const reportStatus=async(stage,note)=>{say(note);if(FB)await FB.put('operaCloudResult',{at:Date.now(),state:'running',mode:MODE,stage,note,lines:[],tag:RUN_TAG,target});};
+  const lines=[];
   try {
     await reportStatus('starting','Cloud computer ready; opening the selected Opera link');
     say('mode ' + MODE + (limit ? ', first ' + limit + ' room(s)' : '') + ': opening Opera');
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     await msSignIn(page, E.OPERA_USER, E.OPERA_PASS, getCode,{progress:reportStatus,authMethod:E.AUTH_METHOD==='push'?'push':'code',onApproval:phoneApprovalFromHotelOps(FB,RUN_TAG)});
     await page.waitForTimeout(4000);
+    await page.evaluate(()=>{window.__hoFixerCloud=true;});
     await page.addScriptTag({ content: fs.readFileSync(path.join(ROOT, 'tools/hotelops-opera-fixer.console.js'), 'utf8') });
     await require('./opera-profile-driver').attachProfileDriver(page,{allowSave:MODE==='save'&&(!job||job.mode==='save')});
     const counts = { total: 0 }; 
-    const lines = []; let lastPush = 0;
-    const pushResult = async (state, extra) => { if (FB) await FB.put('operaCloudResult', Object.assign({ at: Date.now(), state, mode: MODE, tag:RUN_TAG, target, lines: lines.slice(-400) }, extra || {})); };
+    let lastPush = 0;
+    const pushResult = async (state, extra) => {if(!FB)return;const result=Object.assign({at:Date.now(),state,mode:MODE,tag:RUN_TAG,target,lines:lines.slice(-400)},extra||{});await FB.put('operaCloudResult',result);if(['done','failed'].includes(state)&&/^[\w-]{1,60}$/.test(RUN_TAG))await FB.put('operaCloudHistory/'+RUN_TAG,{...result,lines:result.lines.map(({to,...line})=>line)}).catch(()=>{});};
     await page.exposeFunction('__opLog', async e => { counts.total++; if (counts.total % 20 === 0) say('progress: ' + counts.total + ' steps'); lines.push({ room: String(e.room || ''), guestKey:String(e.guestKey||'').slice(0,80), field: String(e.field || ''), to: String(e.to || '').replace(/\d{5,}/g, d => '••••' + d.slice(-4)).slice(0, 40), result: mask(e.result).slice(0, 160), dry: !!e.dry }); if (FB && Date.now() - lastPush > 8000) { lastPush = Date.now(); await pushResult('running'); } });
     await page.evaluate(() => window.__hoFixer.setHook((k, a) => { if (k === 'log') window.__opLog(a); }));
     if (MODE === 'signin') {
@@ -152,7 +154,7 @@ async function main() {
       await pushResult(state, { stage:'results', rooms: n, guests:n, mode: wantSave ? 'save' : 'audit', ...details });
       if (state === 'failed') process.exitCode = 1;
     }
-  } catch (e) { try { if (FB) await FB.put('operaCloudResult', { at: Date.now(), state: 'failed', mode: MODE, tag:RUN_TAG,target,error: mask(e && e.message || e).slice(0, 200), lines: [] }); } catch (_) {} throw e;
+  } catch (e) { try { if (FB) await FB.put('operaCloudResult', { at: Date.now(), state: 'failed', mode: MODE, tag:RUN_TAG,target,error: mask(e && e.message || e).slice(0, 200), lines: lines.slice(-400), ...require('../immig-fixer-core').saveCounts(lines) }); } catch (_) {} throw e;
   // a sign-in test never touches a plan that was sent for a check
   } finally { try { if (FB) { for(const key of ['operaCloudCode','operaCloudWant','operaCloudAuthChoice',...(MODE==='signin'?[]:['operaCloudPlan'])]){const value=await FB.get(key);if(!RUN_TAG||value?.tag===RUN_TAG)await FB.del(key);} } } catch (_) {} await browser.close(); }
 }

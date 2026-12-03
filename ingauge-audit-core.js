@@ -86,6 +86,11 @@
     return finish([],'No unique contributor matches this Opera login.');
   }
   function journalMapping(options={}){
+    if(options.codeMapping!==undefined){
+      const map=options.codeMapping;if(!map||typeof map!=='object'||Array.isArray(map)||!Object.keys(map).length||Object.keys(map).length>100)fail('Choose at least one Opera upsell code (up to 100 codes).');
+      const out={};for(const [code,family] of Object.entries(map)){if(!/^\d{1,10}$/.test(code)||Number(code)===0||!['ROOM','EC','LC','BB','DIN','HB','FB','exclude'].includes(family))fail('Choose a numeric Opera code and a valid package family.');out[code]=family;}
+      if(!Object.values(out).some(f=>f!=='exclude'))fail('Include at least one Opera upsell code.');return out;
+    }
     const breakfast=options.breakfastCode===undefined?'2090':options.breakfastCode;
     if(typeof breakfast!=='string'||!/^\d{1,10}$/.test(breakfast.trim())||Number(breakfast)===0)fail('Enter a numeric Opera breakfast transaction code.');
     const code=breakfast.trim();if(['1010','1061','1062'].includes(code))fail('The breakfast code conflicts with room upselling, early check-in or late checkout. Choose a different code.');

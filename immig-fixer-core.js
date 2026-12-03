@@ -155,6 +155,7 @@
   function saveCounts(lines){
     let saveAttempts=0,unverifiedSaves=0,notSentSaves=0,unknownSaveOutcomes=0;const pending={};
     for(const l of lines||[]){const key=String(l.guestKey||l.room||''),result=String(l.result||'');if(l.field==='save'&&/^pressing Save/.test(result)){saveAttempts++;pending[key]=(pending[key]||0)+1;}if(l.field!=='guest')continue;if(/^SAVE NOT SENT/.test(result))notSentSaves++;else if(/^SAVE FAILED/.test(result)){if(pending[key]){unverifiedSaves++;pending[key]--;}else if(/no Save (?:was sent|button)|identity changed before Save/i.test(result))notSentSaves++;else unknownSaveOutcomes++;}else if(/^SAVED/.test(result)&&pending[key])pending[key]--;}
+    unverifiedSaves+=Object.values(pending).reduce((n,count)=>n+count,0);
     return {saveAttempts,unverifiedSaves,notSentSaves,unknownSaveOutcomes};
   }
   function cloudOutcome(lines, expected, save, processed) {

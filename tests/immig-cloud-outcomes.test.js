@@ -24,3 +24,5 @@ test('shared-room guests stay distinct and a verified partial save is visible al
 test('no Save sent is distinct from an uncertain transmitted Save and legacy missing evidence',()=>{
  const {saveCounts}=require('../immig-fixer-core');let c=saveCounts([guest('109','SAVE FAILED The profile identity changed before Save; no Save was sent.')]);assert.equal(c.saveAttempts,0);assert.equal(c.unverifiedSaves,0);assert.equal(c.notSentSaves,1);c=saveCounts([{room:'109',field:'save',result:'pressing Save'},guest('109','SAVE FAILED values not confirmed')]);assert.equal(c.saveAttempts,1);assert.equal(c.unverifiedSaves,1);assert.equal(c.notSentSaves,0);c=saveCounts([guest('109','SAVE FAILED values not confirmed')]);assert.equal(c.unknownSaveOutcomes,1);assert.equal(c.notSentSaves,0);
 });
+
+test('a transmitted Save without a final guest result remains uncertain',()=>{const {saveCounts}=require('../immig-fixer-core');assert.deepEqual(saveCounts([{room:'109',field:'save',result:'pressing Save'}]),{saveAttempts:1,unverifiedSaves:1,notSentSaves:0,unknownSaveOutcomes:0});});

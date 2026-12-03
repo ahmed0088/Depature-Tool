@@ -103,3 +103,13 @@ test('invalid, conflicting and unsaved journal code changes retain the last save
  sb.localStorage.setItem=()=>{throw Error('blocked storage')};assert.throws(()=>api.setJournal(state,{breakfastCode:'2090'}),/saved|storage/);assert.equal(api.journal(state).breakfastCode,'3100');
  values.set(api.journalKey(state),JSON.stringify({schema:1,breakfastCode:'1010'}));assert.equal(api.journal(state).breakfastCode,'2090','invalid stored data is never applied');
 });
+
+
+test('all package codes and product selections persist per hotel with strict validation',()=>{
+ const {api,state}=fixture();const map={'4020':'ROOM','4021':'BB','7500':'exclude'};
+ api.setJournal(state,{codeMapping:map,productIds:['42','43']});assert.deepEqual(plain(api.journal(state).codeMapping),map);assert.deepEqual(plain(api.journal(state).productIds),['42','43']);
+ assert.equal(api.journal({binding:binding({propertyId:'adagio-other'})}).codeMapping,undefined);
+ for(const bad of [{codeMapping:{}},{codeMapping:{4020:'payment'}},{codeMapping:{7500:'exclude'}},{productIds:[]},{productIds:['42','42']},{productIds:[42]}])assert.throws(()=>api.setJournal(state,bad));
+ assert.deepEqual(plain(api.journal(state).codeMapping),map,'invalid input preserves the last saved mapping');
+ api.setJournal(state,{breakfastCode:'4022'});assert.equal(api.journal(state).codeMapping['4020'],'ROOM');assert.equal(api.journal(state).codeMapping['4022'],'BB');
+});
