@@ -149,6 +149,7 @@ function hoSettingsRender() {
   const hotel = document.getElementById('hotelName')?.textContent || '';
 
   box.innerHTML = [
+    window.HoCloudKey ? _hoSec('cloud', 'sync', 'Cloud automation', 'GitHub connection for all cloud tools', HoCloudKey.settingsHtml()) : '',
     _hoSec('look', 'sparkle', 'Appearance', 'How HotelOps looks on this device',
       `<div class="hs-row" data-s="theme colour color dark light night opera midnight">
          <span class="hs-txt"><b>Theme</b><small>Colours for the whole app</small></span>
@@ -291,6 +292,7 @@ function hoSettingsRender() {
          <span class="hs-inline"><button class="btn sm ghost" onclick="wnOpen(true)">What's new</button><button class="btn sm" onclick="appForceUpdate()">Check for update</button></span>
        </div>`),
   ].join('');
+  window.HoCloudKey?.status();
   hoSettingsFilter(document.getElementById('hsSearch')?.value || '');
   hoFillTech();
   if (typeof tnRenderSettings === 'function') tnRenderSettings();

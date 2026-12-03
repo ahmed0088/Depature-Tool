@@ -302,10 +302,10 @@
     if(terminal){const stamp=new Date(Number(v.at||0));if(v.at&&!isNaN(stamp))result.insertAdjacentHTML('beforeend','<div class="imm-small imm-result-time">Last run · '+esc(stamp.toLocaleString())+'</div>');}
     cloudControls();
   }
-  function saveCloudKey() {
+  async function saveCloudKey() {
     const el = document.getElementById('immigCloudKey'), v = String(el && el.value || '').trim();
     if (!v) return toast('Paste the start key first.', 'err');
-    try { localStorage.setItem(GH_KEY, v); el.value = ''; const r = document.getElementById('immigCloudKeyRow'); if (r) r.style.display = 'none'; toast('Key saved on this device. Press Start again.', 'ok'); } catch (_) { toast('Could not save the key on this device.', 'err'); }
+    try { if(window.HoCloudKey)await window.HoCloudKey.save(v);else localStorage.setItem(GH_KEY, v); el.value = ''; const r = document.getElementById('immigCloudKeyRow'); if (r) r.style.display = 'none'; toast('Key saved on this device. Press Start again.', 'ok'); } catch (error) { toast(error.message||'Could not save the key on this device.', 'err'); }
   }
   let cloudStarting=false, cloudRunning=false, cloudTag='', wantedCode=null,wantedApproval=null,approvalChoice='';
   let cloudHotel='';
@@ -342,7 +342,7 @@
     if(mode!=='signin'&&document.getElementById('immigError2')?.classList.contains('show'))return cloudMsg('Replace the Opera report above before starting. The previous review is out of date.',true);
     if(mode!=='signin'&&(!S.plan||document.getElementById('immigResults2')?.style.display==='none'))return cloudMsg('Upload and review the two reports before starting a fix.',true);
     cloudResult=null;
-    let key = ''; try { key = localStorage.getItem(GH_KEY) || ''; } catch (_) {}
+    let key = ''; try { key = window.HoCloudKey?window.HoCloudKey.get():localStorage.getItem(GH_KEY) || ''; } catch (_) {}
     if (!key) { const r = document.getElementById('immigCloudKeyRow'); if (r) r.style.display = ''; return cloudMsg('Needs the GitHub start key once on this device.', true); }
     const d = db(); if (!d) return cloudMsg('Not connected to the database. Refresh the page and try again.', true);
     const ov = S.opera ? A.validateOperaUrl(S.opera) : null, url = ov && ov.ok ? ov.url : '';

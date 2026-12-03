@@ -34,6 +34,7 @@ jobs:
           node --test tests/database-connection.test.js
           node tests/database-connection.browser.test.js
           node tests/login-update.browser.test.js
+          node tests/cloud-key.browser.test.js
       - name: Regression tests
         if: matrix.group == 'Core'
         run: node tests/run-tests.js

@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v675-opera-evidence';
+const CACHE_NAME = 'ibis-ops-shell-v676-shared-cloud-key';
 
 const SHELL_FILES = [
   './',
@@ -24,6 +24,7 @@ const SHELL_FILES = [
   './icon-192.png',
   './icon-512.png',
   './icon-maskable-512.png',
+  './cloud-key.js',
   './firebase-config.js',
   './hotel-settings.js',
   './hotel-setup.js',

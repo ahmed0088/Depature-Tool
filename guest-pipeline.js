@@ -327,7 +327,7 @@ function gpSaveAccorUrl(url) {
 function gpValidAccorUrl(value) {
   try { if(window.GPEnrollmentLinks){GPEnrollmentLinks.validate(value);return true;}const u=new URL(value);return u.protocol==='https:'&&u.hostname==='secure.guestinternet.com'&&!u.username&&!u.password&&!u.port; } catch (_) { return false; }
 }
-const gpAccKey = () => { try { return localStorage.getItem(GP_ACC_GH.key) || ''; } catch (_) { return ''; } };
+const gpAccKey = () => { if(window.HoCloudKey)return HoCloudKey.get();try { return localStorage.getItem(GP_ACC_GH.key) || ''; } catch (_) { return ''; } };
 async function gpAccGh(path, opt) {
   const token = gpAccKey(); if (!token) throw new Error('Set up the GitHub start key first in Neorcha → Run in the cloud.');
   const request = Object.assign({ headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' } }, opt || {});
@@ -337,6 +337,7 @@ async function gpAccGh(path, opt) {
   for (let attempt = 0; ; attempt++) {
     const r = await fetch(GP_ACC_GH.api + (path || ''), request);
     if (r.ok || !dispatch || ![500, 502, 503, 504].includes(r.status) || attempt >= 2) {
+      if(window.HoCloudKey&&[401,403,404].includes(r.status))throw Error(HoCloudKey.problem(r.status,r.headers?.get?.('x-ratelimit-remaining'))+' Open Settings → Cloud automation.');
       if (r.status === 401) throw new Error('The GitHub start key was refused. Create a new one.');
       if (r.status === 403 || r.status === 404) throw new Error('The start key needs Actions: Read and write for Depature-Tool.');
       if (!r.ok) throw new Error('GitHub answered ' + r.status);

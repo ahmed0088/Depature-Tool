@@ -66,8 +66,9 @@
   function openHotelSettings(){W.InGaugeSettings?.close();const setup=el('igSetupDetails');if(setup)setup.open=true;const details=el('igConfiguration')?.querySelector('details');if(details)details.open=true;setup?.scrollIntoView({behavior:'smooth',block:'start'});}
   async function digest(s){return [...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))].map(x=>x.toString(16).padStart(2,'0')).join('');}
   async function github(suffix,options={}){
-    const key=localStorage.getItem('ho_gh_start_key_v1');if(!key)throw Error('Set the GitHub start key in Neorcha → Run in the cloud. This workspace reuses it.');
+    const key=W.HoCloudKey?W.HoCloudKey.get():localStorage.getItem('ho_gh_start_key_v1');if(!key)throw Error('Save the GitHub start key in Settings → Cloud automation. All cloud tools share it.');
     const r=await fetch('https://api.github.com/repos/ahmed0088/Depature-Tool/actions/workflows/ingauge-audit.yml'+suffix,{...options,headers:{Accept:'application/vnd.github+json','Content-Type':'application/json',Authorization:'Bearer '+key,'X-GitHub-Api-Version':'2022-11-28'}});
+    if(!r.ok&&W.HoCloudKey&&[401,403,404].includes(r.status))throw Error(W.HoCloudKey.problem(r.status,r.headers?.get?.('x-ratelimit-remaining'))+' Open Settings → Cloud automation.');
     if(!r.ok)throw Error('GitHub could not access this workflow ('+r.status+'). Check the start key’s Actions access.');return r.status===204?null:r.json();
   }
   function invalidate(){S.reviewed=false;S.readyHash='';S.readyAt=0;}

@@ -14,7 +14,7 @@
   async function digest(plan){const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(Core.canonical(plan)));return [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('');}
   function property(){const names=[...new Set((M()?.state.data.ingauge?.rows||[]).map(r=>String(r['Tenant Location']||'').trim()).filter(Boolean))];if(names.length!==1)throw new Error('Use an IN-Gauge export for exactly one property before automating.');return names[0];}
   async function github(path,options={}){
-    const key=localStorage.getItem('ho_gh_start_key_v1');if(!key)throw new Error('Set up the GitHub start key in Neorcha → Run in the cloud first. This runner reuses that key.');
+    const key=W.HoCloudKey?W.HoCloudKey.get():localStorage.getItem('ho_gh_start_key_v1');if(!key)throw new Error('Save the GitHub start key in Settings → Cloud automation. This runner shares it.');
     const response=await fetch('https://api.github.com/repos/ahmed0088/Depature-Tool/actions/workflows/manual-sales.yml'+path,{...options,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+key,'Content-Type':'application/json','X-GitHub-Api-Version':'2022-11-28'}});
     if(!response.ok)throw new Error('GitHub could not start or read this run ('+response.status+'). Check the start key has Actions read/write access.');return response.status===204?null:response.json();
   }

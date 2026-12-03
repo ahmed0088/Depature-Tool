@@ -303,7 +303,7 @@
           }
           if (!patch && /^https:\/\/github\.com\/ahmed0088\/Depature-Tool\/actions\/runs\/\d+$/i.test(r.url || '')) {
             const id = r.url.split('/').pop(), headers = {Accept:'application/vnd.github+json'};
-            let token = ''; try { token = localStorage.getItem('ho_gh_start_key_v1') || ''; } catch (_) {} if (token) headers.Authorization = 'Bearer '+token;
+            let token = ''; try { token = W.HoCloudKey?W.HoCloudKey.get():localStorage.getItem('ho_gh_start_key_v1') || ''; } catch (_) {} if (token) headers.Authorization = 'Bearer '+token;
             const response = await fetch('https://api.github.com/repos/ahmed0088/Depature-Tool/actions/runs/'+id,{headers,signal:AbortSignal.timeout(10000)});
             if (response.ok) { const job = await response.json(); if (job.status==='completed') { const end = Date.parse(job.updated_at)||Date.now(); patch = {workflowEnded:end}; if (['failure','timed_out','cancelled','startup_failure'].includes(job.conclusion)) Object.assign(patch,{state:job.conclusion==='cancelled'?'stopped':'error',finishedAt:end,note:'Workflow '+(job.conclusion==='cancelled'?'was cancelled':'ended with an error')+'. Final application result unavailable; verify the outcome before retrying.'}); } }
           }

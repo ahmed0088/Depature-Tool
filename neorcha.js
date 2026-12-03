@@ -609,10 +609,11 @@ const GH = { api: 'https://api.github.com/repos/ahmed0088/depature-tool/actions/
 const STEPS = [['gh', '🖥️', 'Start a GitHub computer'], ['open', '🌐', 'Open Neorcha'], ['login', '🔑', 'Log in'], ['search', '🔎', 'Search your dates'], ['read', '🪪', 'Read every card'], ['save', '💾', 'Save in HotelOps']];
 let ASK_ENROLL = false;
 const RUN = { at: 0, tag: '', gh: null, live: null, saved: null, collection: null, hotelId: '', refresh: null, timer: 0, poll: 0, pollBusy: '', starting:false, view: 'run', local: [], conOff: false, ghSt: '' };
-const ghKey = () => { try { return localStorage.getItem(GH.key) || ''; } catch (_) { return ''; } };
+const ghKey = () => { if(W.HoCloudKey)return W.HoCloudKey.get();try { return localStorage.getItem(GH.key) || ''; } catch (_) { return ''; } };
 const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 async function gh(path, opt) {
   const r = await fetch(GH.api + (path || ''), Object.assign({ headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + ghKey(), 'X-GitHub-Api-Version': '2022-11-28', 'Content-Type': 'application/json' } }, opt || {}));
+  if(W.HoCloudKey&&[401,403,404].includes(r.status))throw Error(W.HoCloudKey.problem(r.status,r.headers?.get?.('x-ratelimit-remaining'))+' Open Settings → Cloud automation.');
   if (r.status === 401) throw new Error('The start key was refused (expired or mistyped). Make a new one.');
   if (r.status === 403 || r.status === 404) throw new Error('The start key can\'t start this run — it needs the depature-tool repository and Actions: Read and write.');
   if (!r.ok) throw new Error('GitHub answered ' + r.status);
@@ -758,8 +759,7 @@ function keyWin(then) {
   document.getElementById('nxr-ks').onclick = async () => {
     const k = document.getElementById('nxr-k').value.trim();
     if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(k)) { toast('That does not look like a GitHub token (github_pat_…)', 'err'); return; }
-    try { localStorage.setItem(GH.key, k); } catch (_) {}
-    try { await gh(''); } catch (e) { try { localStorage.removeItem(GH.key); } catch (_) {} toast(e.message, 'err'); return; }
+    try { if(W.HoCloudKey)await W.HoCloudKey.save(k);else{const old=ghKey();localStorage.setItem(GH.key,k);try{await gh('');}catch(e){if(old)localStorage.setItem(GH.key,old);else localStorage.removeItem(GH.key);throw e;}} }catch(e){toast(e.message,'err');return;}
     RUN.view = 'run'; toast('Start key saved on this device', 'ok'); then();
   };
 }
@@ -775,7 +775,7 @@ async function cloudStart(from, to) {
   try { if (W.hoRuns) await W.hoRuns.start('neorcha', RUN.tag, { hotel: W.__hoNxHotel ? W.__hoNxHotel() : '', account: cc.account || 'main', from, to }); } catch (_) {}
   const bx = document.getElementById('nxr-b'); if (bx && !document.getElementById('nxr-main')) bx.innerHTML = ''; runWin();
   try { await gh('/dispatches', { method: 'POST', body: JSON.stringify({ ref: 'main', inputs: Object.assign({ from, to, tag: RUN.tag }, cc) }) }); conNote('NET', '204 · GitHub accepted the run'); }
-  catch (e) { RUN.gh = { status: 'completed', conclusion: 'not started' }; paintRun(); toast(e.message, 'err'); if (/refused/.test(e.message)) { try { localStorage.removeItem(GH.key); } catch (_) {} } return; }
+  catch (e) { RUN.gh = { status: 'completed', conclusion: 'not started' }; paintRun(); toast(e.message, 'err');  return; }
   clearInterval(RUN.poll);
   RUN.poll = setInterval(async () => {
     const tag=RUN.tag;if(RUN.pollBusy===tag)return;RUN.pollBusy=tag;
@@ -793,7 +793,7 @@ function cloudUI() {
   listen();
   $('cloud').onclick = () => { const f = $('from').value, t = $('to').value; if (!f || !t || f > t) { toast('Pick the arrival dates (from ≤ to)', 'err'); return; } cloudStart(f, t); };
   $('cl-show').onclick = () => { RUN.view = 'run'; if (!RUN.poll) RUN.at = RUN.at || 0; runWin(); };
-  $('cl-forget').onclick = e => { e.preventDefault(); try { localStorage.removeItem(GH.key); } catch (_) {} toast('Start key removed from this device', 'ok'); };
+  $('cl-forget').onclick = e => { e.preventDefault(); try { if(W.HoCloudKey)W.HoCloudKey.remove();else localStorage.removeItem(GH.key); } catch(e) {toast(e.message,'err');return;} toast('Start key removed from this device', 'ok'); };
   document.addEventListener('click', async e => { if (e.target.id === 'nxr-see') {
     const tag=RUN.tag;if(RUN.collection?.tag!==tag)await refreshRunStatus();if(RUN.tag!==tag)return;
     const card=RUN.collection?.tag===tag?RUN.collection.card:null;
