@@ -7,7 +7,7 @@
   'use strict';
   var D = W.document, KEY = 'ho_upsell_line_rules_v1:', mem = {};
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function money(n, c) { return (c || 'AED') + ' ' + ((n || 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 0, maximumFractionDigits: 0 }); }
+  function money(n, c) { return money2(n, c); }
   function load(hotel) {
     if (mem[hotel]) return Object.assign({}, mem[hotel]);
     var out = {};
@@ -40,9 +40,9 @@
     if (l.rule === 'ignore') return 'You chose to ignore it';
     if (l.rule === 'count') return 'You chose to count it';
     if (l.manual) return 'Posted by hand';
-    if (l.bookingCount === l.count) return 'Came with the booking (system login)';
+    if (l.bookingCount === l.count) return /^BB[A-Z0-9]+$/.test(l.pkg || '') ? 'Booking package code' : 'Came with the booking (activity log)';
     if (l.bookingCount > 0) return l.bookingCount + ' of ' + l.count + ' came with the booking';
-    return 'Added by a person';
+    return 'Kept by default; check package history';
   }
   var CSS = '.ul-ov{position:fixed;inset:0;z-index:99999;background:rgba(8,12,24,.72);backdrop-filter:blur(4px);display:flex;align-items:flex-end;justify-content:center;font-family:Inter,system-ui,sans-serif}' +
     '.ul-sheet{background:#0f172a;color:#e5e9f2;width:min(980px,100%);max-height:94vh;border-radius:22px 22px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -20px 60px rgba(0,0,0,.45)}' +
@@ -96,7 +96,7 @@
       var label = (l.pkg || (l.manual ? 'Manual postings' : l.label || l.code));
       var shown = box === 'ignore' ? l.ignoredCents : l.cents - l.ignoredCents;
       return '<div class="ul-card" draggable="true" data-key="' + esc(l.key) + '"><div class="ul-main"><b>' + esc(label) +
-        (sys ? '<span class="ul-chip sys">TARS</span>' : '') + (l.rule ? '<span class="ul-chip set">your choice</span>' : '') + '</b><small>' +
+        (sys ? '<span class="ul-chip sys">Booking package</span>' : '') + (l.rule ? '<span class="ul-chip set">your choice</span>' : '') + '</b><small>' +
         esc(why(l)) + (l.label && l.pkg ? ' · ' + esc(l.label) : '') + '</small></div><div class="ul-amt">' + esc(money(shown, opts.currency)) +
         '<small>' + l.count + ' posting' + (l.count === 1 ? '' : 's') + '</small></div><button type="button" class="ul-eye" data-view="' + esc(l.key) + '" aria-label="See the journal lines">Lines</button><button type="button" class="ul-go" data-move="' + esc(l.key) + '" data-to="' +
         (box === 'count' ? 'ignore' : 'count') + '" aria-label="' + (box === 'count' ? 'Move to Ignored' : 'Move to Counts as upsell') + '">' + (box === 'count' ? '⟶' : '⟵') + '</button></div>';
@@ -129,7 +129,7 @@
       return '<div class="ul-body" style="grid-template-columns:minmax(0,1fr)">' + codes.map(function (c) {
         return '<section class="ul-code2"><h4>Code ' + esc(c) + '</h4>' + by[c].sort(function (a, b) { return b.cents - a.cents; }).map(function (l) {
           var off = boxOf(l) === 'ignore', label = l.pkg || (l.manual ? 'Manual postings' : l.label || l.code);
-          return '<div class="ul-r' + (off ? ' off' : '') + '"><div class="ul-rm"><b>' + esc(label) + '</b><small>' + l.count + ' posting' + (l.count === 1 ? '' : 's') + ' · ' + esc(money2(l.cents, opts.currency)) + '</small></div>' +
+          return '<div class="ul-r' + (off ? ' off' : '') + '"><div class="ul-rm"><b>' + esc(label) + '</b><small>' + l.count + ' posting' + (l.count === 1 ? '' : 's') + ' · ' + esc(money2(l.cents, opts.currency)) + '</small><small>' + esc(why(l)) + '</small></div>' +
             '<button type="button" class="ul-eye" data-view="' + esc(l.key) + '">Lines</button>' +
             '<div class="ul-sw" role="group" aria-label="' + esc(label) + '"><button type="button" class="k' + (off ? '' : ' on') + '" data-move="' + esc(l.key) + '" data-to="count" aria-pressed="' + (!off) + '">Keep</button><button type="button" class="x' + (off ? ' on' : '') + '" data-move="' + esc(l.key) + '" data-to="ignore" aria-pressed="' + off + '">Remove</button></div></div>';
         }).join('') + '</section>';

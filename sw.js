@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v676-shared-cloud-key';
+const CACHE_NAME = 'ibis-ops-shell-v677-count-ignore-display';
 
 const SHELL_FILES = [
   './',
