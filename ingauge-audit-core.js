@@ -194,6 +194,17 @@
     }
     return {codes,origins};
   }
+  // One "line" is what sits inside a transaction code: a night-audit package (2090 | BBWIN) or the manual postings.
+  function lineInfo(row){
+    const note=[row.REMARK,row.REFERENCE,row.TRX_DESC].map(text).join(' '),m=/\[NA\s+Pkgs\.([^\]]+)/i.exec(note),code=text(row.TRX_CODE);
+    const pkg=m?(m[1].toUpperCase().match(/[A-Z0-9]+/g)||[])[0]||'':'';
+    return {code,pkg,note,auto:!!m,desc:text(row.TRX_DESC).replace(/\s+/g,' ').slice(0,40),key:code+'|'+(pkg||'MANUAL')};
+  }
+  // ignore = the reviewer's choice for this line, else the automatic rule (a system login added the package).
+  function lineDecision(row,confirmation,events,rules){
+    const info=lineInfo(row),booking=info.auto&&!!withBooking(info.note,confirmation,events),rule=rules&&rules[info.key];
+    return {...info,booking,rule:rule==='count'||rule==='ignore'?rule:'',ignore:rule==='ignore'||(rule!=='count'&&booking)};
+  }
   function pmOwner(raw,reservations,snapshot,dateOf){
     if(!isPmRoom(raw.ROOM))return null;
     const normalize=v=>key(v).replace(/\b(MR|MRS|MS|MISS|DR|MSTR|MASTER|PROF)\b/g,' ').split(' ').filter(Boolean).sort().join(' '),room=v=>text(v).replace(/^0+(?=\d)/,''),note=[raw.REFERENCE,raw.REMARK,raw.CREDIT_CARD_SUPPLEMENT].map(text).join(' '),physical=new Set();
@@ -380,6 +391,6 @@
   function matches(op,r){
     return differences(op,r).length===0;
   }
-  const api={isPmRoom,pmOwner,withBooking,systemLogin,text,id,key,day,cents,stable,portalUrl,binding,sameBinding,humanLoginMatch,resolveSeller,resolveProduct,journalMapping,kind,familyLabel,journalIds,flatten,record,fingerprint,amountTotal,withinPeriod,operationPeriodError,operationError,validatePlan,values,creditOnlyEdit,payload,approvalPayload,auditParams,duplicates,reviewedDuplicate,recordReview,recordReviewError,matches,differences,systemMemoChange,systemMemoNote,terminal,saleCategory,operationCategory,scopeAllows,isRevenueStatus,reportingMessage,reportingCents,reportingRecord,recordAmountIssue};
+  const api={isPmRoom,pmOwner,withBooking,systemLogin,lineInfo,lineDecision,text,id,key,day,cents,stable,portalUrl,binding,sameBinding,humanLoginMatch,resolveSeller,resolveProduct,journalMapping,kind,familyLabel,journalIds,flatten,record,fingerprint,amountTotal,withinPeriod,operationPeriodError,operationError,validatePlan,values,creditOnlyEdit,payload,approvalPayload,auditParams,duplicates,reviewedDuplicate,recordReview,recordReviewError,matches,differences,systemMemoChange,systemMemoNote,terminal,saleCategory,operationCategory,scopeAllows,isRevenueStatus,reportingMessage,reportingCents,reportingRecord,recordAmountIssue};
   root.InGaugeAuditCore=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);
