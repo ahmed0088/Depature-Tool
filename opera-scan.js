@@ -383,7 +383,12 @@ function paint(){if(!el('oscState'))return;
  paintScanPlan();paintResults();paintHistory();paintWorkspace();paintConsole();W.OperaAuditBridge?.renderScan();W.InGaugeWorkspace?.renderOperaReports?.();
 }
 function fileFor(kind){const f=S.result?.reports?.find(f=>f.kind===kind&&f.state==='collected');if(!f)throw Error('This report was not collected.');const chunks=f.encoding==='base64-chunks-v1'?f.base64Chunks:null;if(chunks&&(!Array.isArray(chunks)||chunks.length>44||chunks.some(s=>typeof s!=='string'||!s.length||s.length>512*1024)))throw Error('The saved report has incomplete file parts. Scan this report again.');const body=chunks?chunks.join(''):f.base64;if(typeof body!=='string'||body.length!==4*Math.ceil(f.bytes/3))throw Error('The saved report is incomplete. Scan this report again.');const bytes=Uint8Array.from(atob(body),c=>c.charCodeAt(0));if(bytes.length!==f.bytes||bytes.length>(f.type==='application/pdf'||kind==='tax'?16:4)*1024*1024)throw Error('The saved report is incomplete. Run another scan.');return new File([bytes],f.name,{type:f.type});}
-async function useAudit(options={}){if(S.auditLoading)throw Error('Package Audit preparation is already running.');S.auditLoading=true;try{return await loadAudit(options);}finally{S.auditLoading=false;}}
+async function useAudit(options={}){
+ const tagOf=o=>String(o?.origin?.automationId||o?.origin?.tag||o?.origin?.period?.from||'');
+ // A second caller for the same load waits for the first and shares its result; a different one runs after it. Read only.
+ while(S.auditRun){const running=S.auditRun;let value,failed=false;try{value=await running.promise;}catch(error){failed=true;}if(running.tag===tagOf(options)&&!failed&&running.prepare===(options.prepare!==false))return value;}
+ S.auditLoading=true;const run={tag:tagOf(options),prepare:options.prepare!==false};run.promise=(async()=>{try{return await loadAudit(options);}finally{S.auditLoading=false;if(S.auditRun===run)S.auditRun=null;}})();S.auditRun=run;return run.promise;
+}
 async function loadAudit({prepare=false,origin=null}={}){const r=S.result;if(!permitted()||!terminal(r)||r.hotel!==S.hotel||r.target?.property!==S.settings.property)throw Error('Choose the matching hotel and scan results first.');
  const audit=W.InGaugeWorkspace;if(origin){const issue=audit?.operaReportIssue(origin);if(issue)throw Error(issue);}if(!audit)throw Error('Package Audit is not loaded. Refresh the app.');audit.open();
  const b=audit.state.binding;if(!b)throw Error('Connect the matching IN-Gauge hotel in Package Audit, then return to use these reports.');

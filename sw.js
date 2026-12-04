@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v717-attachjob';
+const CACHE_NAME = 'ibis-ops-shell-v718-auditlock';
 
 const SHELL_FILES = [
   './',
