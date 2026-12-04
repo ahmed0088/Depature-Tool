@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v686-stop-wait';
+const CACHE_NAME = 'ibis-ops-shell-v687-ups-only';
 
 const SHELL_FILES = [
   './',
