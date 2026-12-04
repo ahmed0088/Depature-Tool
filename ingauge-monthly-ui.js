@@ -6,7 +6,7 @@
   const active=s=>!!s&&!['done','attention','cancelled','failed','error'].includes(s.stage);
   let starting=false,context='',serial=0,refs=[],lastId='',adopted='';
   const state=()=>WS()?.state;
-  const key=()=>{const s=state();return s?.binding&&s.targetKey&&db()&&uid()?C.stable([uid(),hotel(),s.targetKey,C.binding(s.binding)]):'';};
+  const key=()=>{const s=state();return s?.binding&&s.targetKey&&db()&&uid()?C.stable([uid(),hotel(),s.targetKey,C.binding(s.binding),WS().activePeriod()]):'';};
   function paint(){const s=state(),root=D.getElementById('igMonthlyTally');if(s&&root&&s.screen==='monthly')W.MonthlyTally?.render(s,root);}
   function clear(){for(const r of refs)r.off?.();refs=[];lastId='';adopted='';serial++;}
   function status(){watch();return state()?.monthlyAutomation||null;}
