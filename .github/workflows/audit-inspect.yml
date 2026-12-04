@@ -1,0 +1,33 @@
+name: Saved audit inspection (read only)
+run-name: Inspect saved audit · ${{ inputs.tag }}
+on:
+  workflow_dispatch:
+    inputs:
+      hotel:
+        description: HotelOps workspace containing the saved run
+        default: ibis_dubai
+        required: true
+      tag:
+        description: Saved IN-Gauge run to inspect; no new portal run
+        required: true
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: github.repository == 'ahmed0088/Depature-Tool'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Prepare parser dependency
+        run: npm install --no-save --no-audit --no-fund graphql@16.11.0
+      - name: Inspect saved private evidence; no Opera or IN-Gauge edits
+        run: node scripts/audit-inspect.js
+        env:
+          TAG: ${{ inputs.tag }}
+          HOTELOPS_HOTEL: ${{ inputs.hotel }}
+          HOTELOPS_EMAIL: ${{ secrets.HOTELOPS_EMAIL }}
+          HOTELOPS_PASS: ${{ secrets.HOTELOPS_PASS }}
