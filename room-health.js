@@ -657,8 +657,8 @@ async function loadHist(days) {
   for (let i = 1; i <= days; i++) { const d = addDays(t, -i); if (!R.hist[d]) need.push(d); }
   if (!need.length) { R.loadedDays = Math.max(R.loadedDays, days); return false; }
   const cfg = CFG();
-  for (let i = 0; i < need.length; i += 15) {
-    await Promise.all(need.slice(i, i + 15).map(async d => {
+  for (let i = 0; i < need.length; i += 5) {
+    await Promise.all(need.slice(i, i + 5).map(async d => {
       let v = null; try { v = await fbGet('waChat/' + d); } catch (_) { return; }
       const L = [];
       if (v && typeof v === 'object') Object.keys(v).forEach(k => { const r = v[k]; if (!r || !r.x || isOurs(r.x)) return; extract({ text: r.x, quote: r.q || '', at: atOf(d, r.t) || atOf(d, '12:00'), source: 'wa', who: r.s || '' }, cfg).forEach(e => L.push({ r: rk(e.room), k: e.kind, d: e.dept, v: e.severity, x: String(e.text).slice(0, 160), a: e.at, w: String(e.who || '').slice(0, 40), f: e.fix || 0, h: e.hk ? 1 : 0 })); });
