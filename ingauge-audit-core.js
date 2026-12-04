@@ -208,7 +208,8 @@
   }
   function lineDecision(row,confirmation,events,rules,opts){
     const info=lineInfo(row),byCode=info.auto&&(opts&&opts.upsOnly&&info.pkg?!/^UPS/i.test(info.pkg):INCLUDED_PKG.test(info.pkg)),booking=byCode||(info.auto&&!!info.pkg&&!!withBooking(info.note,confirmation,events)),rule=rules&&rules[info.key];
-    return {...info,booking,rule:rule==='count'||rule==='ignore'?rule:'',ignore:rule==='ignore'||(rule!=='count'&&booking)};
+    const one=rules&&rules['trx:'+text(row.TRX_NO)]==='ignore';
+    return {...info,booking,rule:rule==='count'||rule==='ignore'?rule:'',postingIgnored:!!one,ignore:one||rule==='ignore'||(rule!=='count'&&booking)};
   }
   function pmOwner(raw,reservations,snapshot,dateOf){
     if(!isPmRoom(raw.ROOM))return null;
