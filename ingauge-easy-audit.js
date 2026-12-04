@@ -21,8 +21,8 @@
       if(op.action==='edit'&&before&&C.matches(op,before))continue;
       if(op.reconciliation&&['booking','duplicate','ingauge-only','reversed','split-missing','denied'].includes(op.reconciliation.kind)){held.push({label,reason:'This needs a booking, billing or denial decision in the original worklist.'});continue;}
       if(op.requireAssignment&&!op.assignmentReviewed){
-        if(op.sellerCredit?.basis==='Opera note'&&!op.sellerCredit.warning&&String(op.sellerCredit.recommendedContributorId)===String(op.contributorId)){op.assignmentReviewed=true;op.assignmentContributorId=op.contributorId;}
-        else{held.push({label,reason:'The actual seller needs checking. Open this sale or save an exact seller rule.'});continue;}
+        if((op.sellerCredit?.basis==='Opera note'||op.sellerCredit?.aliasConfirmed===true)&&!op.sellerCredit.warning&&String(op.sellerCredit.recommendedContributorId)===String(op.contributorId)){op.assignmentReviewed=true;op.assignmentContributorId=op.contributorId;}
+        else{held.push({label,reason:'The actual seller needs checking. Open this sale or save an exact seller rule.',sellerLogin:String(op.sellerCredit?.postingLogin||op.sellerCredit?.postedBy||op.operaLogin||'').trim(),amountCents:op.values?.totalCents});continue;}
       }
       // These flags are staged only after the user checks the batch review confirmation.
       if(op.reconciliation)op.reconciliation.reviewed=true;
