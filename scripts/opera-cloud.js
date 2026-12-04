@@ -55,7 +55,9 @@ async function fbOpen() {
   if (!/^[\w-]{1,80}$/.test(hid)) fail('No hotel found for the HotelOps account (add the HOTELOPS_HOTEL secret)');
   const at = p => db + '/hotels/' + hid + '/' + p + '.json?auth=' + a.idToken;
   const request=async(p,method,value)=>{const response=await fetch(at(p),{method,...(value===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(value)})});if(!response.ok)throw Error('HotelOps could not '+(method==='GET'?'read':'save')+' the private automation state ('+response.status+'). Check the worker account’s database access.');return response.json().catch(()=>null);};
-  return {get:p=>request(p,'GET'),put:(p,v)=>request(p,'PUT',v),patch:(p,v)=>request(p,'PATCH',v),del:p=>request(p,'DELETE')};
+  // the signed-in user's own phone setup (waGuard/{uid}/...), the same one the app's alerts use; null when unreadable
+  const mine=async p=>{try{const x=await fetch(db+'/waGuard/'+a.localId+'/'+p+'.json?auth='+a.idToken);return x.ok?await x.json():null;}catch(_){return null;}};
+  return {get:p=>request(p,'GET'),put:(p,v)=>request(p,'PUT',v),patch:(p,v)=>request(p,'PATCH',v),del:p=>request(p,'DELETE'),mine};
 }
 // HotelOps waits five minutes for a CURRENT code; this never extends the provider's code validity.
 const CODE_WAIT_MS=5*60*1000;
