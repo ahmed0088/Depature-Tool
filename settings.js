@@ -289,7 +289,7 @@ function hoSettingsRender() {
     _hoSec('about', 'reports', 'About', 'HotelOps',
       `<div class="hs-row" data-s="version update about">
          <span class="hs-txt"><b>HotelOps ${escapeHtml(typeof APP_VERSION !== 'undefined' ? APP_VERSION : '')}</b><small>Front office operations for ${escapeHtml(hotel || 'your hotel')}</small></span>
-         <span class="hs-inline"><button class="btn sm ghost" onclick="wnOpen(true)">What's new</button><button class="btn sm" onclick="appForceUpdate()">Check for update</button></span>
+         <span class="hs-inline"><button class="btn sm ghost" onclick="wnOpen(true)">What's new</button><button class="btn sm" onclick="appCheckUpdate()">Check for update</button></span>
        </div>`),
   ].join('');
   window.HoCloudKey?.status();
