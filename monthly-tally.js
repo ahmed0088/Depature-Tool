@@ -45,7 +45,7 @@
     return '\ufeff'+rows.map(row=>row.map(value=>{const v=typeof value==='string'&&/^[=+\-@]/.test(value)?"'"+value:value;return '"'+String(v??'').replace(/"/g,'""')+'"';}).join(',')).join('\r\n');
   }
   function compare({journal,snapshot,month,mapping={},breakfastCode='2090',codeMapping,productIds=null,excludedPackageCodes=[],scope='all',binding,hotelId,dateOf=iso,kind=()=>'',asOf='',reservations=[],historyBookings={},events={},lineRules={}}){
-    const dates=period(month);if(iso(asOf)&&asOf>=dates.from&&asOf<dates.to)dates.to=asOf;const map={...journalMapping({breakfastCode,codeMapping}),...mapping},currency=String(snapshot?.settings?.currency||'AED').toUpperCase();
+    const dates=period(month);if(iso(asOf)&&asOf>=dates.from&&asOf<dates.to)dates.to=asOf;const map={'1009':'LC',...journalMapping({breakfastCode,codeMapping}),...mapping},currency=String(snapshot?.settings?.currency||'AED').toUpperCase();
     if(!['all','manual','automatic'].includes(scope))throw Error('Choose a valid comparison scope.');
     const result={...dates,month,currency,scope,opera:0,approved:0,pending:0,approvedOnly:0,reviewed:0,approvedCount:0,reviewedCount:0,amountRounding:[],excluded:0,unmapped:[],warnings:[],products:[],daily:[],journalReady:Array.isArray(journal),snapshotReady:false,withBooking:{cents:0,count:0,codes:{}},lines:[]};
     const packageScope=C.packageCodeScope(excludedPackageCodes);result.excludedPackageCount=0;result.excludedPackageCents=0;result.packageScope={excludedPackageCodes:[...packageScope.codes]};
