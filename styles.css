@@ -212,7 +212,7 @@ body {
   border: 1px solid var(--border2); background: transparent;
   color: var(--text2); cursor: pointer; font-size: 0.88rem;
   display: flex; align-items: center; justify-content: center;
-  flex-shrink: 0; transition: all 0.12s;
+  flex-shrink: 0; transition: background-color 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s;
 }
 .icon-round:hover { background: var(--surface); color: var(--text); border-color: var(--border3); }
 [data-theme="opera"] .icon-round { border-color: rgba(255,255,255,0.22); background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.85); }
@@ -230,7 +230,7 @@ body {
   padding: 3px 9px; border-radius: 5px; border: none;
   background: transparent; color: rgba(255,255,255,0.55);
   font-size: 0.66rem; font-weight: 600; cursor: pointer;
-  transition: all 0.14s; white-space: nowrap; font-family: var(--font);
+  transition: background-color 0.14s, border-color 0.14s, color 0.14s, box-shadow 0.14s, opacity 0.14s, transform 0.14s; white-space: nowrap; font-family: var(--font);
 }
 .theme-btn:hover { background: rgba(255,255,255,0.1); color: rgba(255,255,255,0.85); }
 .theme-btn.active { background: rgba(255,255,255,0.18); color: #fff; }
@@ -267,7 +267,7 @@ body {
   display: flex; align-items: center; gap: 8px;
   padding: 7px 10px; border-radius: var(--r);
   font-size: 0.82rem; font-weight: 500; color: var(--text2);
-  cursor: pointer; transition: all 0.1s; position: relative; user-select: none;
+  cursor: pointer; transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s; position: relative; user-select: none;
   border: 1px solid transparent;
 }
 [data-theme="opera"] .nav-item { padding: 7px 16px; border-radius: 0; border: none; border-left: 3px solid transparent; }
@@ -327,7 +327,7 @@ body {
   font-family: var(--font); font-size: 0.77rem; font-weight: 600;
   padding: 6px 13px; border-radius: var(--r);
   border: 1px solid var(--border2); background: var(--surface); color: var(--text2);
-  cursor: pointer; transition: all 0.12s; white-space: nowrap; flex-shrink: 0;
+  cursor: pointer; transition: background-color 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s; white-space: nowrap; flex-shrink: 0;
 }
 .btn:hover { background: var(--card2); color: var(--text); border-color: var(--border3); }
 .btn.gold, .btn.primary {
@@ -355,7 +355,7 @@ body {
 .vt-btn {
   padding: 4px 9px; font-size: 0.68rem; font-family: var(--mono);
   cursor: pointer; color: var(--text3); border: none; background: var(--surface);
-  transition: all 0.1s; border-right: 1px solid var(--border);
+  transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s; border-right: 1px solid var(--border);
 }
 .vt-btn:last-child { border-right: none; }
 .vt-btn.on { background: var(--accent); color: #fff; }
@@ -370,7 +370,7 @@ body {
   font-family: var(--mono); font-size: 0.64rem; font-weight: 500;
   padding: 4px 10px; border-radius: var(--r);
   border: 1px solid var(--border2); background: var(--surface); color: var(--text3);
-  cursor: pointer; transition: all 0.1s; white-space: nowrap;
+  cursor: pointer; transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s; white-space: nowrap;
 }
 .fchip:hover { color: var(--text); background: var(--card2); border-color: var(--border3); }
 .fchip.on          { background: var(--accent-bg); color: var(--accent); border-color: var(--accent-border); }
@@ -551,7 +551,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
   width: 26px; height: 26px; border: none; background: transparent;
   cursor: pointer; border-radius: var(--r);
   display: inline-flex; align-items: center; justify-content: center;
-  font-size: 12px; color: var(--text3); transition: all 0.1s;
+  font-size: 12px; color: var(--text3); transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s;
 }
 .icon-btn:hover    { background: var(--red-bg); color: var(--red); }
 .icon-btn.ai-btn:hover { background: var(--purple-bg); color: var(--purple); }
@@ -635,13 +635,13 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
 .btn-task-cancel {
   background: transparent; border: 1px solid var(--border2); color: var(--text2);
   font-size: 0.76rem; padding: 6px 15px; border-radius: var(--r);
-  cursor: pointer; font-family: var(--font); transition: all 0.1s;
+  cursor: pointer; font-family: var(--font); transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s;
 }
 .btn-task-cancel:hover { border-color: var(--border3); color: var(--text); }
 .btn-task-save {
   background: var(--accent); border: 1px solid var(--accent); color: #fff;
   font-size: 0.76rem; font-weight: 700; padding: 6px 18px;
-  border-radius: var(--r); cursor: pointer; font-family: var(--font); transition: all 0.1s;
+  border-radius: var(--r); cursor: pointer; font-family: var(--font); transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s;
 }
 [data-theme="night-ops"] .btn-task-save { color: #08090d; }
 .btn-task-save:hover { background: var(--accent2); border-color: var(--accent2); transform: translateY(-1px); }
@@ -655,7 +655,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
 .kpi-row.c2 { grid-template-columns: repeat(2,1fr); }
 .kpi {
   background: var(--card); border: 1px solid var(--border);
-  border-radius: var(--r2); padding: 14px 16px; position: relative; overflow: hidden; transition: all 0.12s;
+  border-radius: var(--r2); padding: 14px 16px; position: relative; overflow: hidden; transition: background-color 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s;
 }
 .kpi:hover { border-color: var(--border2); transform: translateY(-1px); }
 .kpi-label { font-family: var(--mono); font-size: 0.62rem; font-weight: 600; letter-spacing: 0.5px; text-transform: uppercase; color: var(--text3); margin-bottom: 6px; }
@@ -673,7 +673,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
 .dep-kpi-strip { display: grid; grid-template-columns: repeat(auto-fill,minmax(108px,1fr)); gap: 8px; margin-bottom: 16px; }
 .dep-kpi {
   background: var(--card); border: 1px solid var(--border); border-radius: var(--r2);
-  padding: 12px 14px; position: relative; overflow: hidden; cursor: pointer; transition: all 0.12s;
+  padding: 12px 14px; position: relative; overflow: hidden; cursor: pointer; transition: background-color 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s;
 }
 .dep-kpi:hover   { border-color: var(--border2); transform: translateY(-1px); }
 .dep-kpi.kpion   { border-color: var(--accent); background: var(--accent-bg); }
@@ -1024,13 +1024,13 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
 .dep-na-copy-btn {
   background: var(--red); color: #fff; border: none; border-radius: var(--r);
   font-family: var(--mono); font-size: 0.68rem; font-weight: 700;
-  padding: 5px 13px; cursor: pointer; transition: all 0.1s;
+  padding: 5px 13px; cursor: pointer; transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s;
 }
 .dep-na-copy-btn:hover { opacity: 0.88; transform: translateY(-1px); }
 .dep-na-filter-btn {
   background: transparent; border: 1px solid var(--red-border); color: var(--red);
   border-radius: var(--r); font-family: var(--mono); font-size: 0.66rem;
-  padding: 4px 11px; cursor: pointer; transition: all 0.1s;
+  padding: 4px 11px; cursor: pointer; transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s;
 }
 .dep-na-filter-btn:hover { background: var(--red-bg); }
 
@@ -1038,7 +1038,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
 .dc-intent-clear { background: none; border: none; cursor: pointer; font-size: 0.7rem; opacity: 0.5; color: inherit; }
 .dc-intent-clear:hover { opacity: 1; }
 .dc-intent-row { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
-.dc-intent-select { font-family: var(--mono); font-size: 0.68rem; padding: 5px 8px; border-radius: var(--r); border: 1px solid var(--border2); background: var(--surface); color: var(--text2); cursor: pointer; width: 100%; outline: none; transition: all 0.1s; }
+.dc-intent-select { font-family: var(--mono); font-size: 0.68rem; padding: 5px 8px; border-radius: var(--r); border: 1px solid var(--border2); background: var(--surface); color: var(--text2); cursor: pointer; width: 100%; outline: none; transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s; }
 .dc-intent-select:hover { color: var(--purple); border-color: var(--purple-border); background: var(--purple-bg); }
 .dc-overdue-strip { background: var(--red-bg); color: var(--red); font-size: 0.78rem; font-weight: 700; padding: 6px 10px; border-radius: var(--r); margin-bottom: 9px; display: flex; align-items: center; gap: 5px; border: 1px solid var(--red-border); }
 .dc-stamp-btn { background: var(--surface); color: var(--text2); border: 1px solid var(--border2); padding: 4px 9px; border-radius: var(--r); font-size: 0.78rem; cursor: pointer; transition: background 0.1s, color 0.1s, border-color 0.1s, transform 0.15s cubic-bezier(0.34,1.56,0.64,1); display: inline-flex; align-items: center; gap: 4px; position: relative; overflow: hidden; }
@@ -1064,10 +1064,10 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
 .log-act-undo { color: var(--amber);  background: var(--amber-bg);  border-color: var(--amber-border); }
 .log-undo-detail { font-weight: 400; opacity: 0.7; margin-left: 4px; }
 .log-time   { font-family: var(--mono); font-size: 0.62rem; color: var(--text3); min-width: 50px; text-align: right; margin-left: auto; }
-.log-undo-btn { padding: 3px 9px; border-radius: var(--r); border: 1px solid var(--border2); background: transparent; color: var(--text3); font-size: 0.66rem; cursor: pointer; transition: all 0.1s; flex-shrink: 0; }
+.log-undo-btn { padding: 3px 9px; border-radius: var(--r); border: 1px solid var(--border2); background: transparent; color: var(--text3); font-size: 0.66rem; cursor: pointer; transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s; flex-shrink: 0; }
 .log-undo-btn:hover { color: var(--amber); border-color: var(--amber-border); background: var(--amber-bg); }
 /* keep .log-undo alias for any legacy references */
-.log-undo { padding: 3px 9px; border-radius: var(--r); border: 1px solid var(--border2); background: transparent; color: var(--text3); font-size: 0.66rem; cursor: pointer; transition: all 0.1s; }
+.log-undo { padding: 3px 9px; border-radius: var(--r); border: 1px solid var(--border2); background: transparent; color: var(--text3); font-size: 0.66rem; cursor: pointer; transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s; }
 .log-undo:hover { color: var(--amber); border-color: var(--amber-border); background: var(--amber-bg); }
 
 .dep-quick-bar {
@@ -1121,7 +1121,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
   border: 2px solid var(--border2); background: var(--bg2);
   display: flex; align-items: center; justify-content: center;
   font-size: 0.6rem; color: transparent; flex-shrink: 0;
-  transition: all 0.15s; margin-top: 2px;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s; margin-top: 2px;
 }
 [data-theme="night-ops"] .cl-check { border-radius: 99px; }
 .cl-step.done .cl-check { border-color: var(--green); background: var(--green); color: #fff; }
@@ -1159,7 +1159,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
 .cl-has-photo { font-size: 0.7rem; opacity: 0.7; }
 
 .cl-step-btns { display: flex; flex-direction: column; gap: 3px; flex-shrink: 0; align-items: flex-end; }
-.cl-step-btn { padding: 3px 8px; border-radius: var(--r); border: 1px solid var(--border); background: transparent; color: var(--text3); font-size: 0.67rem; font-family: var(--font); cursor: pointer; transition: all 0.1s; white-space: nowrap; }
+.cl-step-btn { padding: 3px 8px; border-radius: var(--r); border: 1px solid var(--border); background: transparent; color: var(--text3); font-size: 0.67rem; font-family: var(--font); cursor: pointer; transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s; white-space: nowrap; }
 .cl-step-btn:hover              { color: var(--text); background: var(--surface); border-color: var(--border2); }
 .cl-step-btn.del:hover          { color: var(--red);    background: var(--red-bg);    border-color: var(--red-border); }
 .cl-step-btn.edit-btn:hover     { color: var(--accent); background: var(--accent-bg); border-color: var(--accent-border); }
@@ -1233,7 +1233,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
    SHIFT TASKS
 ══════════════════════════════════════════════════════ */
 .shift-tabs { display: flex; gap: 0; border-bottom: 2px solid var(--border); margin-bottom: 18px; overflow-x: auto; }
-.shift-tab { padding: 8px 18px; font-size: 0.82rem; font-weight: 600; color: var(--text2); cursor: pointer; transition: all 0.1s; border-bottom: 2px solid transparent; margin-bottom: -2px; display: flex; align-items: center; gap: 8px; white-space: nowrap; flex-shrink: 0; background: transparent; }
+.shift-tab { padding: 8px 18px; font-size: 0.82rem; font-weight: 600; color: var(--text2); cursor: pointer; transition: background-color 0.1s, border-color 0.1s, color 0.1s, box-shadow 0.1s, opacity 0.1s, transform 0.1s; border-bottom: 2px solid transparent; margin-bottom: -2px; display: flex; align-items: center; gap: 8px; white-space: nowrap; flex-shrink: 0; background: transparent; }
 .shift-tab:hover { color: var(--text); background: var(--accent-bg); }
 .shift-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
 .shift-tab .shift-prog { font-family: var(--mono); font-size: 0.6rem; font-weight: 600; padding: 2px 6px; border-radius: 99px; background: var(--surface); color: var(--text3); border: 1px solid var(--border); }
@@ -1605,7 +1605,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
   padding: 5px 12px; border-radius: var(--r);
   border: 1px solid var(--border2);
   background: var(--bg); color: var(--text2);
-  cursor: pointer; transition: all .12s; white-space: nowrap;
+  cursor: pointer; transition: background-color .12s, border-color .12s, color .12s, box-shadow .12s, opacity .12s, transform .12s; white-space: nowrap;
   display: inline-flex; align-items: center; gap: 5px;
 }
 .tt-pre-btn:hover {
@@ -1814,7 +1814,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
   background: var(--card2);
   color: var(--text3);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s;
   white-space: nowrap;
 }
 .dep-sort-btn:hover { color: var(--text); border-color: var(--border3); background: var(--card3); }
@@ -1830,7 +1830,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
   background: var(--card2);
   color: var(--text2);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s;
   white-space: nowrap;
 }
 .dep-jump-btn:hover { border-color: var(--accent-border); color: var(--accent); }
@@ -1887,7 +1887,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
   background: var(--card3);
   color: var(--text2);
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -1995,7 +1995,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
   cursor: pointer;
   font-weight: 600;
   width: 100%;
-  transition: all 0.15s;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s, opacity 0.15s, transform 0.15s;
 }
 .ext-confirmed-no {
   background: rgba(240,164,58,0.1);
@@ -2219,7 +2219,7 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
   border-radius: 8px;
   border: 1px solid var(--border3);
   cursor: pointer;
-  transition: all 0.12s;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s;
   white-space: nowrap;
 }
 .dep-sel-tray-btn.secondary {
@@ -2441,7 +2441,7 @@ kbd {
     padding: 12px 8px;
     background: var(--surface); border: 1px solid var(--border); border-radius: var(--r2);
     color: var(--text2); font-size: 0.72rem; font-weight: 600;
-    cursor: pointer; -webkit-tap-highlight-color: transparent; transition: all 0.12s;
+    cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s;
   }
   .mob-more-item span:first-child { font-size: 1.3rem; }
   .mob-more-item:active { background: var(--card2); color: var(--accent); }
@@ -2944,7 +2944,7 @@ kbd {
 .ap-drop-zone {
   border: 2px dashed var(--border2); border-radius: var(--r);
   padding: 28px 20px; text-align: center; cursor: pointer;
-  transition: all .2s; position: relative; background: var(--surface);
+  transition: background-color .2s, border-color .2s, color .2s, box-shadow .2s, opacity .2s, transform .2s; position: relative; background: var(--surface);
 }
 .ap-drop-zone.ap-drag-active { border-color: var(--accent); background: var(--accent-bg); }
 .ap-drop-zone.ap-loaded      { border-color: var(--mint); border-style: solid; background: rgba(62,207,142,.05); }
@@ -2996,7 +2996,7 @@ kbd {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 3px 9px; border-radius: var(--r); font-size: 10.5px;
   font-family: var(--mono); border: 1px solid var(--border2);
-  cursor: pointer; transition: all .15s; user-select: none;
+  cursor: pointer; transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, opacity .15s, transform .15s; user-select: none;
 }
 .ap-sb-tag.excl { background: var(--red-bg); border-color: var(--red-border); color: var(--red); }
 .ap-sb-tag.incl { background: var(--card2); color: var(--sky); }
@@ -3046,7 +3046,7 @@ select.ap-col-sel.unmatched        { border-color: var(--amber); }
   background: var(--card2); border: 1px solid var(--border2);
   border-radius: var(--r); padding: 3px 8px; font-size: 10.5px;
   font-family: var(--mono); color: var(--accent); cursor: pointer;
-  transition: all .15s; display: inline-flex; align-items: center; gap: 4px;
+  transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, opacity .15s, transform .15s; display: inline-flex; align-items: center; gap: 4px;
 }
 .ap-detect-code-btn:hover  { background: var(--accent-bg); }
 .ap-detect-code-btn.assigned { opacity: .35; cursor: default; }
@@ -3159,7 +3159,7 @@ select.ap-col-sel.unmatched        { border-color: var(--amber); }
   padding: 9px 22px; font-size: 13px; font-weight: 500;
   background: var(--accent-bg); color: var(--accent);
   border: 1px solid var(--accent-border); border-radius: var(--r2);
-  cursor: pointer; transition: all .15s; font-family: var(--font);
+  cursor: pointer; transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, opacity .15s, transform .15s; font-family: var(--font);
 }
 .ap-bp:hover    { background: var(--accent); color: var(--bg); }
 .ap-bp:disabled { opacity: .4; cursor: not-allowed; }
@@ -3167,7 +3167,7 @@ select.ap-col-sel.unmatched        { border-color: var(--amber); }
   display: flex; align-items: center; gap: 6px;
   padding: 7px 13px; font-size: 12px; color: var(--text2);
   background: var(--surface); border: 1px solid var(--border2);
-  border-radius: var(--r2); cursor: pointer; transition: all .15s; font-family: var(--font);
+  border-radius: var(--r2); cursor: pointer; transition: background-color .15s, border-color .15s, color .15s, box-shadow .15s, opacity .15s, transform .15s; font-family: var(--font);
 }
 .ap-bs:hover { background: var(--card2); color: var(--text); }
 .ap-st      { font-size: 12px; color: var(--text3); font-family: var(--mono); }
@@ -4763,7 +4763,7 @@ select.ap-col-sel.unmatched        { border-color: var(--amber); }
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 0.68rem; color: var(--text2);
   padding: 5px 11px; border: 1px solid var(--border);
-  border-radius: 99px; background: var(--surface); transition: all 0.12s;
+  border-radius: 99px; background: var(--surface); transition: background-color 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s, opacity 0.12s, transform 0.12s;
 }
 .howto > summary::-webkit-details-marker { display: none; }
 .howto > summary:hover { color: var(--text); border-color: var(--accent-border); }
