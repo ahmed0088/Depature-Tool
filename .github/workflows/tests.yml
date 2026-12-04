@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '22'
       - name: Audit parser dependency
-        run: npm install --no-save --no-audit --no-fund graphql@16.11.0 playwright-core@1.49.1 xlsx@0.18.5
+        run: npm install --no-save --no-audit --no-fund graphql@16.11.0 playwright-core@1.49.1 xlsx@0.18.5 pdfjs-dist@3.11.174
       - name: Syntax check every script
         if: matrix.group == 'Core'
         run: for f in *.js scripts/*.js tests/*.js; do node --check "$f"; done
@@ -137,7 +137,9 @@ jobs:
       - name: Easy audit batches and shared seller replacement rules
         if: matrix.group == 'Audit rules'
         run: |
-          node --test tests/ingauge-easy-audit.test.js
+          node --test tests/ingauge-easy-audit.test.js tests/ingauge-auto-policy.test.js tests/ingauge-monthly-cloud.test.js tests/audit-inspect.test.js
+          node tests/ingauge-monthly-ui.browser.test.js
+          node tests/ingauge-simple-automation-design.browser.test.js
           node tests/ingauge-easy-audit.browser.test.js
           node --test tests/ingauge-seller-transfer.test.js tests/ingauge-seller-history.test.js
           node tests/ingauge-seller-transfer.browser.test.js

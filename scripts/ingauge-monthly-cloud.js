@@ -28,7 +28,7 @@ function sourceIssue(a,r,now=Date.now()){
   const target=a.target||a.sourceTarget;
   if(!target?.property||!target.url||!r||r.tag!==a.sourceTag||r.hotel!==a.hotel)return 'The collected report result belongs to another automatic audit.';
   if(Scan.savedResultIssue(r,{tag:a.sourceTag,target,at:a.authorizedAt},a.hotel))return 'The collected result does not match this authorised Opera connection and completion time.';
-  if(now-r.finishedAt>86400000)return 'The collected reports are too old for this automatic audit.';
+  if(now-r.finishedAt>2*3600000)return 'The collected reports are too old for this automatic audit.';
   const ready=Scan.auditReadiness({...r,reports:list(r.reports)},{requiredCodes:a.codes});
   if(!ready.ready)return ready.checks.filter(c=>!c.ok).map(c=>c.why).join(' ');
   if(C.stable(ready.period)!==C.stable(a.period))return 'The collected journal has different posting dates.';
@@ -169,4 +169,4 @@ async function main(){
   }finally{if(browser)await browser.close();}
 }
 if(require.main===module)main().catch(()=>{console.error('Automatic monthly audit stopped. Open its private HotelOps result for the exact reason.');process.exitCode=1;});
-module.exports={authorizationIssue,sourceIssue,reportBytes,parseSourceBundle,snapshotIssue,comparison,runMonthly,handoffMonthly,cleanupMonthly};
+module.exports={authorizationIssue,sourceIssue,reportBytes,parseSourceBundle,snapshotIssue,comparison,activityEvents,runMonthly,handoffMonthly,cleanupMonthly};
