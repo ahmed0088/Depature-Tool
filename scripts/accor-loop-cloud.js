@@ -265,33 +265,38 @@ async function main() {
   const browser = await chromium.launch(executablePath ? { executablePath, headless: true } : { headless: true });
   // bypassCSP: the portal's security policy must not stop our own worker from starting
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: 'en-GB', timezoneId: 'Asia/Dubai', bypassCSP: true });
-  const page = await context.newPage();
+  let page = await context.newPage();
   // speed: the robot needs the form, not the portal's pictures, fonts or videos
   await context.route('**/*', route => (/^(image|media|font)$/.test(route.request().resourceType()) ? route.abort() : route.continue())).catch(() => {});
-  page.on('console', message => {
-    const text = message.text();
-    // the worker's own lines arrive through its log store (below); here only the page's real errors
-    if (message.type() === 'error' && !/^\[\d/.test(text)) tlog('WARN', 'Portal console: ' + text);
-  });
-  page.on('pageerror', error => {
-    const safe = tlog('ERR', 'Browser page error: ' + (error && error.message || error));
-    void live({ step: 'browser-error', action: safe, note: safe });
-  });
-  page.on('requestfailed', request => {
-    if (/^(image|media|font)$/.test(request.resourceType())) return; // intentionally blocked above
-    let host = 'portal resource';
-    try { host = new URL(request.url()).hostname; } catch (_) {}
-    const safe = tlog('WARN', `Portal request failed (${host}): ${(request.failure() || {}).errorText || 'unknown'}`);
-    void live({ step: 'network', action: safe, note: safe });
-  });
-  page.on('framenavigated', frame => {
-    if (frame === page.mainFrame()) {
-      let location = 'portal page';
-      try { const u = new URL(frame.url()); location = u.origin + u.pathname; } catch (_) {}
-      const safe = tlog('NAV', `Portal page changed: ${location}`);
-      void live({ step: 'page', action: safe, note: safe });
-    }
-  });
+  // handlers live in a function so a fresh page (after a blank/closed first load) gets the same ones
+  const wire = p => {
+    p.on('console', message => {
+      const text = message.text();
+      // the worker's own lines arrive through its log store (below); here only the page's real errors
+      if (message.type() === 'error' && !/^\[\d/.test(text)) tlog('WARN', 'Portal console: ' + text);
+    });
+    p.on('pageerror', error => {
+      const safe = tlog('ERR', 'Browser page error: ' + (error && error.message || error));
+      void live({ step: 'browser-error', action: safe, note: safe });
+    });
+    p.on('requestfailed', request => {
+      if (/^(image|media|font)$/.test(request.resourceType())) return; // intentionally blocked above
+      let host = 'portal resource';
+      try { host = new URL(request.url()).hostname; } catch (_) {}
+      const safe = tlog('WARN', `Portal request failed (${host}): ${(request.failure() || {}).errorText || 'unknown'}`);
+      void live({ step: 'network', action: safe, note: safe });
+    });
+    p.on('framenavigated', frame => {
+      if (frame === p.mainFrame()) {
+        let location = 'portal page';
+        try { const u = new URL(frame.url()); location = u.origin + u.pathname; } catch (_) {}
+        const safe = tlog('NAV', `Portal page changed: ${location}`);
+        void live({ step: 'page', action: safe, note: safe });
+      }
+    });
+    p.on('crash', () => { tlog('WARN', 'Browser page crashed'); });
+  };
+  wire(page);
 
   const portalUrl = String((job && job.portalUrl) || E.PORTAL_URL || 'https://secure.guestinternet.com/portal-system/portal/');
   const state = {
@@ -309,7 +314,7 @@ async function main() {
   //  · chrome.storage.local → this page's localStorage (survives the reloads)
   //  · chrome.runtime.sendMessage → 'log' lines go to a log store HotelOps reads; 'freshTab' = open the portal again
   // The job data is seeded only ONCE, so a reload never undoes a Stop or the worker's progress.
-  await page.addInitScript(seed => {
+  await context.addInitScript(seed => {
     try {
       const P = '__accor_cloud_';
       const read = k => { try { const v = localStorage.getItem(P + k); return v == null ? undefined : JSON.parse(v); } catch (_) { return undefined; } };
@@ -360,15 +365,36 @@ async function main() {
     return started;
   };
   let pendingStart = null;
-  page.on('load', () => {
+  const wireLoad = p => p.on('load', () => {
     clearTimeout(pendingStart);
     pendingStart = setTimeout(() => { startWorker('page reload').catch(() => {}); }, 600);
   });
+  wireLoad(page);
 
   try {
     say('Opening the Accor Loop portal…');
     await live({ step: 'open', note: 'Opening the Accor Loop portal…' });
-    await page.goto(portalUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+    // The portal page sometimes blanks or closes within a second of opening (seen 4 Dec 2026). Check once the page
+    // has settled; if it is blank or closed, open a fresh page and try again (up to 3 tries) before giving up.
+    let opened = false;
+    for (let attempt = 1; attempt <= 3 && !opened; attempt++) {
+      try { await page.goto(portalUrl, { waitUntil: 'domcontentloaded', timeout: 60000 }); }
+      catch (error) { tlog('WARN', `Portal open attempt ${attempt} failed: ${String(error && error.message || error).split('\n')[0]}`); }
+      await new Promise(resolve => setTimeout(resolve, 2500));
+      let url = '';
+      try { url = page.isClosed() ? '' : page.url(); } catch (_) {}
+      opened = !page.isClosed() && /guestinternet\.com/.test(url);
+      if (!opened) {
+        tlog('WARN', `Portal page was ${page.isClosed() ? 'closed' : 'blank'} after opening (try ${attempt} of 3; Chrome ${browser.version()}).`);
+        if (attempt === 3) break;
+        try { if (!page.isClosed()) await page.close(); } catch (_) {}
+        await new Promise(resolve => setTimeout(resolve, 3000 * attempt));
+        page = await context.newPage();
+        wire(page);
+        wireLoad(page);
+      }
+    }
+    if (!opened) throw new Error('The portal page kept going blank or closing on open (3 tries). The portal may be refusing this cloud browser right now.');
     tlog('SYS', 'Portal opened; launching the enrollment worker.');
     await live({ step: 'enroll', note: 'Portal open. Starting the enrollment worker…' });
     await page.waitForTimeout(700);
