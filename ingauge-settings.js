@@ -26,8 +26,34 @@
     const b=C.binding(S.binding),base=key({...S,targetKey:'',binding:{}});
     return base.replace('ho_ingauge_settings_v1:','ho_ingauge_journal_codes_v1:')+':'+encodeURIComponent(JSON.stringify([b.portalUrl,b.tenantId,b.propertyId,b.departmentId]));
   }
+  // Package choices live in Firebase per hotel (so a phone that blocks storage still keeps them);
+  // this device's storage is only a cache. mem is the copy used right now.
+  const mem = {}, pulled = {};
+  const hotelRef = () => { try { return typeof _ref !== 'undefined' && _ref && typeof _ref.child === 'function' ? _ref : null; } catch (_) { return null; } };
+  const fbPath = path => 'ingauge/journalChoices/' + (String(path).split('').reduce((h, c) => ((h * 33) ^ c.charCodeAt(0)) >>> 0, 5381).toString(36)) + '_' + String(path).length;
+  function storedChoices(S) {
+    const path = journalKey(S);
+    if (mem[path]) return mem[path];
+    let local = null; try { local = JSON.parse(W.localStorage.getItem(path) || 'null'); } catch (_) {}
+    if (!pulled[path] && hotelRef()) { try { pull(S, path, local); } catch (_) { pulled[path] = false; } }
+    return local;
+  }
+  function pull(S, path, local) {
+    pulled[path] = true;
+    const ref = hotelRef(); if (!ref) return;
+    Promise.resolve(ref.child(fbPath(path)).once('value')).then(snap => {
+      const v = snap && snap.val(); if (!v || typeof v.json !== 'string') return;
+      let rec; try { rec = JSON.parse(v.json); } catch (_) { return; }
+      if (!rec || (rec.schema !== 1 && rec.schema !== 2)) return;
+      const have = mem[path] || local; if (have && Number(have.at || 0) >= Number(v.at || 0)) return;
+      mem[path] = { ...rec, at: Number(v.at || 0) };
+      try { W.localStorage.setItem(path, JSON.stringify(mem[path])); } catch (_) {}
+      try { W.MonthlyTally?.render(S, doc()?.getElementById('igMonthlyTally')); } catch (_) {}
+      try { if (state === S) paint(); } catch (_) {}
+    }).catch(() => { pulled[path] = false; });
+  }
   function journal(S={}) {
-    try {const stored=JSON.parse(W.localStorage.getItem(journalKey(S))||'null');if(stored?.schema===2){const codeMapping=W.InGaugeAuditCore.journalMapping({codeMapping:stored.codeMapping});const productIds=validateProductIds(stored.productIds),extra=stored.excludedPackageCodes===undefined?{}:{excludedPackageCodes:W.InGaugeAuditCore.packageCodeScope(stored.excludedPackageCodes).codes};return {breakfastCode:stored.breakfastCode||'2090',codeMapping,productIds,...extra};}if(stored?.schema===1){const code=stored.breakfastCode;W.InGaugeAuditCore.journalMapping({breakfastCode:code});return {breakfastCode:code.trim()};}}catch(_){}
+    try {const stored=storedChoices(S);if(stored?.schema===2){const codeMapping=W.InGaugeAuditCore.journalMapping({codeMapping:stored.codeMapping});const productIds=validateProductIds(stored.productIds),extra=stored.excludedPackageCodes===undefined?{}:{excludedPackageCodes:W.InGaugeAuditCore.packageCodeScope(stored.excludedPackageCodes).codes};return {breakfastCode:stored.breakfastCode||'2090',codeMapping,productIds,...extra};}if(stored?.schema===1){const code=stored.breakfastCode;W.InGaugeAuditCore.journalMapping({breakfastCode:code});return {breakfastCode:code.trim()};}}catch(_){}
     return {breakfastCode:'2090'};
   }
   function validateProductIds(value){if(value==null)return null;if(!Array.isArray(value)||!value.length||value.length>1000||value.some(id=>typeof id!=='string'||!id.trim()||id.length>80)||new Set(value).size!==value.length)throw Error('Select at least one IN-Gauge package, or choose All packages.');return [...value];}
@@ -40,7 +66,14 @@
     if('productIds' in patch)next.productIds=validateProductIds(patch.productIds);
     const extended=next.codeMapping!==undefined||next.productIds!==undefined||next.excludedPackageCodes!==undefined;if(extended){next.codeMapping=W.InGaugeAuditCore.journalMapping(next);next.productIds=validateProductIds(next.productIds);}
     const path=journalKey(S);
-    try {W.localStorage.setItem(path,JSON.stringify({schema:extended?2:1,...next}));}catch(_){throw Error('The package choices could not be saved on this device. Allow browser storage and try again.');}
+    const rec = { schema: extended ? 2 : 1, ...next, at: Date.now() };
+    mem[path] = rec;                                   // used right away, whatever the storage does
+    let cached = false; try { W.localStorage.setItem(path, JSON.stringify(rec)); cached = true; } catch (_) {}
+    const ref = hotelRef();
+    if (ref) {
+      try { Promise.resolve(ref.child(fbPath(path)).set({ json: JSON.stringify(rec), at: rec.at, by: (() => { try { return String(W.firebase?.auth?.().currentUser?.uid || ''); } catch (_) { return ''; } })() }))
+        .catch(() => {}); } catch (_) { if (!cached) throw Error('The package choices could not be saved. Check your connection and try again.'); }
+    } else if (!cached) throw Error('The package choices could not be saved. Check your connection and try again.');
     return next;
   }
   const FAMILIES={ROOM:'Room upselling',EC:'Early check-in',LC:'Late checkout',BB:'Breakfast',DIN:'Dinner',LUNCH:'Lunch',HB:'Half board',FB:'Full board',exclude:'Exclude'};
