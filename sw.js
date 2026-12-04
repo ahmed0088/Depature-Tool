@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v697-step-screens';
+const CACHE_NAME = 'ibis-ops-shell-v698-smooth-touch';
 
 const SHELL_FILES = [
   './',
