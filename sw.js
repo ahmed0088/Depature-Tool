@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v683-saved-uploads';
+const CACHE_NAME = 'ibis-ops-shell-v684-hotel-templates';
 
 const SHELL_FILES = [
   './',
