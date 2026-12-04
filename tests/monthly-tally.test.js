@@ -92,10 +92,16 @@ test('unrelated fractional journal codes retain exact aggregate previews without
  const rows=[post(1,'.008163265306',{TRX_CODE:'5102'}),post(2,'.008163265306',{TRX_CODE:'5102'}),post(3,'40',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.UPS40BB]'})];
  const r=run(rows,[]);assert.equal(r.opera,4000);assert.equal(r.codes.find(c=>c.code==='5102').cents,2,'sum exact fractions before formatting cents');assert.equal(r.unmapped.find(c=>c.code==='5102').cents,2);
  assert.equal(run(rows,[],{mapping:{5102:'exclude'}}).opera,4000);
- assert.throws(()=>run(rows,[],{mapping:{5102:'BB'}}),/sub-cent precision/,'a precise original amount must not be rounded into a financial correction');
+ const sub=run(rows,[],{mapping:{5102:'BB'}});assert.ok(sub.warnings.some(w=>w.key==='subcent'&&/5102/.test(w.label)),'a precise amount shows a warning, the comparison still runs');assert.equal(sub.opera,4000+2,'totals use 2 decimals');
 });
 
 test('Count/Ignore overrides saved exclusions and conflicting package markers are not guessed',()=>{
  const row=post(1,'40',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.BBSUM]'});assert.equal(run([row],[],{excludedPackageCodes:['BBSUM'],lineRules:{'2090|BBSUM':'count'}}).opera,4000);assert.equal(run([row],[],{lineRules:{'2090|BBSUM':'ignore'}}).opera,0);
  const ambiguous={...row,REFERENCE:'[NA Pkgs.BBSUM] [NA Pkgs.UPS40BB]'};assert.equal(C.lineInfo(ambiguous).pkg,'');assert.equal(run([ambiguous],[]).opera,4000,'a booking-package default cannot discard an ambiguous line');
+});
+test('when the hotel has UPS packages only UPS packages start on Keep; BB and others start on Remove, and he can move them',()=>{
+ const rows=[['BBSUM','9000'],['BBWIN','2000'],['DIN50','5000'],['UPS30BB','30'],['UPS40BB','40']].map(([code,value],i)=>post(i+1,value,{TRX_CODE:'2090',TRX_DESC:'Breakfast - Upsell',REFERENCE:'[NA Pkgs.'+code+']',REMARK:'',BUSINESS_DATE:'2026-10-0'+(i+1)}));
+ const r=run(rows,[]);assert.equal(r.opera,7000,'only UPS30BB and UPS40BB count');
+ const moved=run(rows,[],{lineRules:{'2090|BBWIN':'count','2090|UPS40BB':'ignore'}});assert.equal(moved.opera,r.opera-4000+200000);
+ const noUps=run(rows.slice(0,3),[]);assert.equal(noUps.opera,500000,'no UPS in the journal: old rule, only BB* start on Remove');
 });
