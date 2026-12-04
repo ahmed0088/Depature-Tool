@@ -50,3 +50,15 @@ jobs:
           HOTELOPS_PASS: ${{ secrets.HOTELOPS_PASS }}
           INGAUGE_EMAIL: ${{ secrets.INGAUGE_EMAIL }}
           INGAUGE_PASS: ${{ secrets.INGAUGE_PASS }}
+      - name: Phone notification (ntfy)
+        if: always()
+        continue-on-error: true
+        run: node scripts/phone-push.js
+        env:
+          PUSH_NAME: Manual sales
+          PUSH_KIND: ''
+          ONLY_STATUS: ''
+          JOB_STATUS: ${{ job.status }}
+          HOTELOPS_HOTEL: ${{ inputs.hid }}
+          HOTELOPS_EMAIL: ${{ secrets.HOTELOPS_EMAIL }}
+          HOTELOPS_PASS: ${{ secrets.HOTELOPS_PASS }}
