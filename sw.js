@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v687-ups-only';
+const CACHE_NAME = 'ibis-ops-shell-v688-scan-push';
 
 const SHELL_FILES = [
   './',
