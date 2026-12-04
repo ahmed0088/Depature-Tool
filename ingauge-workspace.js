@@ -505,16 +505,12 @@
     }catch(error){el('igBookingError').textContent=error.message;}
     finally{if(button.isConnected)button.disabled=false;}
   }
-  async function matchBookings(context,picks){
+  async function matchBookings(context,picks,progress){
     if(!allowed())throw Error('Your role cannot prepare IN-Gauge corrections.');
-    const R=W.InGaugeReconciliation,proofs=[],failed=[];let first=true;
-    for(const pick of picks||[]){
-      try{moneyCase(pick.caseKey,context);const d=R.bookingDetails(context,pick.caseKey,pick.confirmation,true);
-        const done=R.resolveBooking(context,pick.caseKey,{confirmation:pick.confirmation,bookingVerified:true,loose:true,sourceSignature:d.sourceSignature,arrival:d.arrival||pick.arrival,departure:d.departure||pick.departure});
-        if(done.settled){continue;}for(const x of done.proofs||[done.proof])if(!proofs.some(y=>y.transaction===x.transaction))proofs.push(x);
-      }catch(error){failed.push({caseKey:pick.caseKey,reason:error.message});}
-    }
+    moneyCase(picks?.[0]?.caseKey,context);
+    const {proofs,failed}=await W.InGaugeReconciliation.bulkProofs(context,picks||[],progress);
     const known=S.targetContext?.bookingLinks||{},fresh=proofs.filter(x=>!known[x.transaction]);
+    if(progress)progress(picks.length,picks.length,'Saving');
     if(fresh.length)await saveBookingLinks(fresh,context);
     return {saved:fresh.length,skipped:proofs.length-fresh.length,failed};
   }

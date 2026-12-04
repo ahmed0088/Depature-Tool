@@ -21,3 +21,9 @@ test('a partial-name suggestion saves through the normal reviewed booking proof,
  const d=R.bookingDetails(input,item.key,'12345678',true),r=R.resolveBooking(input,item.key,{confirmation:'12345678',bookingVerified:true,loose:true,sourceSignature:d.sourceSignature});
  assert.equal(r.proof.confirmation,'12345678');assert.equal(r.proof.arrival,'2026-11-10');assert.equal(r.proof.day,'2026-11-17');
 });
+test('bulk proofs: one analysis builds the same proofs fast for many rows',async()=>{
+ const rows=[],res=[];for(let i=0;i<300;i++){rows.push(post({TRX_NO:String(1000+i),GUEST_FULL_NAME:'Guest'+String.fromCharCode(65+i%26)+i+', X'}));res.push(reservation({CONFIRMATION_NO:String(5000+i),FULL_NAME:'X Guest'+String.fromCharCode(65+i%26)+i,ROOM_NO:'603',TRUNC_END:'2026-11-18'}));}
+ const input=data({journal:rows,reservations:res}),t=Date.now(),sg=R.suggestBookings(input);assert.equal(sg.auto.length,0);
+ const picks=R.analyse(input).cases.filter(c=>c.canChooseBooking).map(c=>({caseKey:c.key,confirmation:String(5000+Number(c.posts[0].id)-1000)}));
+ assert(picks.length>100,'cases '+picks.length);const out=await R.bulkProofs(input,picks);assert.equal(out.failed.length,0);assert.equal(out.proofs.length,picks.length);assert(Date.now()-t<5000);
+});

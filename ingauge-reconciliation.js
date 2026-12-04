@@ -221,6 +221,33 @@
   }
   return out;
  }
+
+ // Fast bulk version of bookingDetails + resolveBooking: one analysis, indexed lookups, same proof shape.
+ async function bulkProofs(input,picks,progress){
+  const result=analyse(input);if(!result.ready)throw Error(result.reason);
+  const cases=new Map(result.cases.map(c=>[c.key,c])),raw=new Map(input.journal.map(j=>[text(j.TRX_NO),j])),byConf=new Map();
+  for(const r of input.reservations||[]){const c=text(r.CONFIRMATION_NO);if(!byConf.has(c))byConf.set(c,[]);byConf.get(c).push(r);}
+  const proofs=[],failed=[];let n=0;
+  for(const pick of picks){
+   try{
+    const item=cases.get(pick.caseKey);if(!item?.canChooseBooking)throw Error('This case changed. Refresh the comparison.');
+    const conf=text(pick.confirmation);if(!/^\d{1,24}$/.test(conf))throw Error('Bad confirmation number.');
+    const p=item.posts[0],row=raw.get(p.id),explicit=text(row.CONFIRMATION_NO||row.CONFIRMATION_NUMBER);if(explicit&&explicit!==conf)throw Error('The journal already names confirmation '+explicit+'.');
+    const known=byConf.get(conf)||[],named=known.filter(r=>norm(p.guest)&&(norm(r.FULL_NAME)===norm(p.guest)||nameMatch(p.guest,r.FULL_NAME)));
+    if(known.some(r=>norm(r.FULL_NAME))&&!named.length)throw Error('Confirmation '+conf+' belongs to a different guest.');
+    const stays=named.map(r=>({arrival:reportDate(r.TRUNC_BEGIN),departure:reportDate(r.TRUNC_END),room:room(r.ROOM_NO||r.DISP_ROOM_NO),roomType:text(r.ROOM_CATEGORY_LABEL)})).filter(r=>r.arrival&&r.departure&&r.arrival<=r.departure);
+    const dates=[...new Map(stays.map(r=>[key(r.arrival,r.departure),r])).values()];let stay=dates.length===1?dates[0]:dates.find(r=>r.arrival===pick.arrival&&r.departure===pick.departure)||null;
+    if(!stay&&C.day(pick.arrival)&&C.day(pick.departure)&&pick.arrival<=pick.departure&&!known.length)stay={arrival:pick.arrival,departure:pick.departure,roomType:''};
+    if(!stay)throw Error('No single stay for confirmation '+conf+'.');
+    const warnings=[];if(!known.length)warnings.push('Confirmation not found in Reservation Detail. Verify it against the Opera bill.');
+    if(stays.length&&stays.every(r=>r.room&&r.room!==room(p.room)))warnings.push('The reported room differs from the posting room. Check any room move or routed bill.');
+    if(p.day<stay.arrival||p.day>stay.departure)warnings.push('The payment was posted outside the stay dates. The Opera posting date remains '+p.day+'.');
+    proofs.push({schema:1,verified:true,transaction:p.id,confirmation:conf,sourceSignature:C.stable(row),snapshotId:input.snapshot.id,binding:C.binding(input.snapshot.binding),period:{...input.period},day:p.day,arrival:stay.arrival,departure:stay.departure,roomType:stay.roomType||'',source:'Reservation Detail',warnings});
+   }catch(error){failed.push({caseKey:pick.caseKey,reason:error.message});}
+   n++;if(progress&&(n%25===0||n===picks.length)){progress(n,picks.length);await new Promise(r=>setTimeout(r,0));}
+  }
+  return {proofs,failed};
+ }
  function seller(post,s,aliases=[]){
   const note=post.note||'';for(const re of [/\*{1,2}\s*([A-Za-z][A-Za-z .'-]*?)(?=\s+-\s+\d|\*{1,2}|\||$)/gi,/(?:upsold|upsell|sold)\s*(?:by\s+)?([A-Za-z][A-Za-z .'-]+)\s*$/gi,/(?:breakfast|pax)\s+([A-Za-z][A-Za-z .'-]+)\s*$/gi]){for(const m of note.matchAll(re)){const who=C.resolveSeller(m[1].trim(),s.contributors,aliases);if(who.state==='matched')return {person:who.person,basis:'Opera note',named:m[1].trim(),reason:'The note names '+m[1].trim()+'. Posted by '+(post.cashier||post.login)+'. Confirm credit before saving.'};}}
   const who=C.resolveSeller(post.login||post.cashier,s.contributors,aliases),fallback=who.state==='matched'?who:C.resolveSeller(post.cashier,s.contributors,aliases);
@@ -263,5 +290,5 @@
   return op;
  }
  function approvedDelta(op,s){const before=s.records.find(r=>r.id===String(op.recordId||'')),old=C.isRevenueStatus(before?.status)?before.totalCents:0,nextStatus=op.action==='approve'?'APPROVED':['deny','delete'].includes(op.action)?'':op.statusAfter,next=C.isRevenueStatus(nextStatus)?(op.action==='approve'?before?.totalCents:op.values?.totalCents):0;return Number.isSafeInteger(next)?next-old:0;}
- return {learnedStays,analyse,proposal,seller,approvedDelta,bookingDetails,resolveBooking,suggestBookings,nameMatch};
+ return {learnedStays,analyse,proposal,seller,approvedDelta,bookingDetails,resolveBooking,suggestBookings,nameMatch,bulkProofs};
 });
