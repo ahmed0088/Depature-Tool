@@ -31,7 +31,7 @@ jobs:
           node-version: '22'
       - name: Prepare browser
         run: |
-          npm install --no-save --no-audit --no-fund playwright-core@1.49.1
+          npm install --no-save --no-audit --no-fund playwright-core@1.49.1 graphql@16.11.0 pdfjs-dist@3.11.174
           if [ -x /usr/bin/google-chrome ]; then echo "CHROME_PATH=/usr/bin/google-chrome" >> "$GITHUB_ENV"; else npx playwright-core install --with-deps chromium; fi
       - name: Read selected Opera data
         run: node scripts/opera-scan-cloud.js
