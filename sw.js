@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v691-one-to-one';
+const CACHE_NAME = 'ibis-ops-shell-v692-fast-fix';
 
 const SHELL_FILES = [
   './',
