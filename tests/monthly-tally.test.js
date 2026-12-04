@@ -121,3 +121,11 @@ test('one-to-one card lists unpaired rows with the reason, seller, a fix button 
 test('UPS defaults stay inside the same transaction code and selected month',()=>{const rows=[post(1,'30',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.UPS30BB]'}),post(2,'70',{TRX_CODE:'1010',REFERENCE:'[NA Pkgs.USS70]'}),post(3,'90',{TRX_CODE:'1062',REFERENCE:'[NA Pkgs.USS100LC]'})];assert.equal(run(rows,[]).opera,19000);const crossMonth=[post(1,'30',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.UPS30BB]',BUSINESS_DATE:'2026-11-01'}),post(2,'50',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.DIN50]'})];assert.equal(run(crossMonth,[]).opera,5000);});
 
 test('a foreign-currency UPS line cannot change the default inclusion of local-currency packages',()=>{const rows=[post(1,'30',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.UPS30BB]',CURRENCY1:'USD'}),post(2,'50',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.DIN50]'})];assert.equal(run(rows,[]).opera,5000);});
+
+test('code 1009 (Late Check Out Charge) counts as late checkout, even with a saved mapping that lacks it, unless excluded',()=>{
+ const rows=[post(1,'122.45',{TRX_CODE:'1009'}),post(2,'10',{TRX_CODE:'1062'})];
+ const base={journal:rows,snapshot:{hotelId:'t',binding,complete:true,pagination:{verified:true,total:0,read:0},from:'2026-10-01',to:'2026-10-31',records:[],products:[],settings:{currency:'AED'}},month:'2026-10',binding,hotelId:'t'};
+ assert.equal(T.compare({...base}).opera,13245);
+ assert.equal(T.compare({...base,codeMapping:{1062:'LC'}}).opera,13245);
+ assert.equal(T.compare({...base,codeMapping:{1062:'LC',1009:'exclude'}}).opera,1000);
+});
