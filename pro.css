@@ -3768,7 +3768,7 @@ html, body { background: var(--bg); }
 .gp-cloud-set{margin-top:10px;font-size:.82rem;color:var(--text3)}.gp-cloud-set summary{cursor:pointer}
 .gp-agent-st{margin-top:10px;display:inline-block;padding:4px 10px;border-radius:99px;font-size:.78rem;border:1px solid var(--border);background:var(--card)}.gp-agent-st.on{border-color:color-mix(in srgb,#10b981 55%,var(--border));color:var(--text)}
 .gp-agent-on{display:flex;gap:8px;align-items:center;margin:10px 0 6px;font-size:.88rem;color:var(--text);cursor:pointer}
-:root { --ho-css: "v690"; }
+:root { --ho-css: "v691"; }
 .rent-bp-card:empty { display: none; }
 .rent-bp-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 10px; } .rent-bp-h span { color: var(--text3); font-size: .78rem; }
 .rent-bp { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
@@ -4234,3 +4234,14 @@ select option, select optgroup { background: var(--input-bg,var(--card)); color:
 @media(max-width:600px){.acr-term{height:46vh;max-height:380px;font-size:.72rem}.acr-term .atg{width:48px}.acr-con-h{flex-wrap:wrap}.acr-con-h span{flex:1 1 100%;order:9;margin:4px 0 0}}
 .acr-con-h .acr-stop{background:#3b1217;border-color:#7f1d1d;color:#fecaca}.acr-con-h .acr-stop[hidden]{display:none}.osc-console .osc-con-stop{background:#3b1217;border-color:#7f1d1d;color:#fecaca}
 .osc-console .osc-con-stop[hidden]{display:none}
+
+.mt-oo{margin:12px 0;padding:14px;border:1px solid #f0c2bb;background:#fff7f5;border-radius:16px}
+.mt-oo>header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.mt-oo h4{margin:2px 0 0;font-size:1.05rem}.mt-oo h5{margin:14px 0 2px;font-size:.95rem}
+.mt-oo-guide,.mt-oo-grp>p{margin:6px 0;font-size:.85rem;color:#5b6472}
+.mt-oo-row{margin:8px 0;padding:10px 12px;border:1px solid #e5e7eb;background:#fff;border-radius:12px}
+.mt-oo-row header{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.mt-oo-nums{margin:4px 0;font-size:.82rem;color:#374151}.mt-oo-why{margin:4px 0;font-size:.85rem}
+.mt-oo-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}
+.mt-oo-act details{flex-basis:100%;font-size:.84rem}.mt-oo-act summary{cursor:pointer;color:#c2410c;font-weight:600}
+.mt-oo-more>summary{cursor:pointer;margin:8px 0;font-weight:600}
