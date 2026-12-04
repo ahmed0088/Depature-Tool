@@ -105,3 +105,15 @@ test('when the hotel has UPS packages only UPS packages start on Keep; BB and ot
  const moved=run(rows,[],{lineRules:{'2090|BBWIN':'count','2090|UPS40BB':'ignore'}});assert.equal(moved.opera,r.opera-4000+200000);
  const noUps=run(rows.slice(0,3),[]);assert.equal(noUps.opera,500000,'no UPS in the journal: old rule, only BB* start on Remove');
 });
+test('one-to-one card lists unpaired rows with the reason, seller, a fix button and how to find it in Opera',()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path'),A=require('../ingauge-monthly-assistant.js');const sb={console,Intl,Date,JSON,Map,Set,Math,Number,String,Object,Array,Error,InGaugeAuditCore:C,InGaugeMonthlyAssistant:A,document:{getElementById:()=>null,querySelector:()=>null,createElement:()=>({}),addEventListener(){}}};sb.window=sb;vm.createContext(sb);vm.runInContext(fs.readFileSync(path.join(__dirname,'..','monthly-tally.js'),'utf8'),sb);const T=sb.MonthlyTally;
+ const S={drafts:new Map(),selected:new Set(),snapshot:{id:'s1',complete:true,settings:{currency:'AED'}}};
+ const mk=(kind,extra)=>({key:'k-'+kind,kind,confirmation:'123456',product:'Breakfast',journalCents:4000,approvedCents:0,gapCents:4000,posts:[],records:[],canReview:true,reason:'Opera and IN-Gauge differ.',...extra});
+ const cases=[mk('missing',{posts:[{room:'204',login:'TARS',logEvidence:[{user:'Sara'}]}]}),mk('ingauge-only',{journalCents:0,approvedCents:3000,gapCents:-3000,confirmation:'777',records:[{seller:'Omar',confirmation:'777'}]}),mk('amount',{journalCents:5000,approvedCents:4000,gapCents:1000})];
+ const html=T.oneToOne({result:{ready:true,cases}},S,{journalReady:true,currency:'AED',gap:2000});
+ assert.match(html,/3 rows not paired/);assert.match(html,/Room 204/);assert.match(html,/Seller in the Opera package log: Sara/);assert.match(html,/seller Omar/);assert.match(html,/data-mt-fix="k-missing"/);assert.match(html,/Run suggested fix/);assert.match(html,/Open in Opera/);assert.match(html,/data-mt-copy="123456"/);assert.match(html,/never overwritten/);
+ assert.doesNotMatch(html,/data-mt-fix="k-ingauge-only"/,'IN-Gauge only rows are checked, not auto-fixed');
+ assert.match(T.oneToOne({result:{ready:true,cases:[]}},S,{journalReady:true,currency:'AED',gap:0}),/Every Opera row is paired/);
+ assert.match(T.oneToOne({result:{ready:false,reason:'Refresh IN-Gauge'}},S,{journalReady:true,currency:'AED',gap:1}),/Refresh IN-Gauge/);
+ S.selected.add('x');assert.match(T.oneToOne({result:{ready:true,cases}},S,{journalReady:true,currency:'AED',gap:2000}),/data-mt-review-selected/);
+});
