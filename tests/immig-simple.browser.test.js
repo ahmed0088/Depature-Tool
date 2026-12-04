@@ -11,7 +11,7 @@ const vicas='<CrystalReport xmlns="urn:crystal-reports:schemas:report-detail">'+
  try{
   for(const width of (process.env.IMMIG_NARROW?[320,390,1280]:[390,1280])){
    const p=await browser.newPage({viewport:{width,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
-   const css=['styles.css','pro.css','immig-page.css','themes.css','themes-pro.css'].map(read).join('\n');
+   const css=['styles.css','pro.css','immig-page.css','themes.css','themes-pro.css','automation-help.css'].map(read).join('\n');
    await p.route('https://hotelops.mock.test/**',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html data-theme="'+(process.env.IMMIG_THEME||'night-ops')+'"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+css+'\nhtml,body{overflow:auto!important}body{display:block;margin:0;height:auto!important;max-height:none!important}#panel-immig{display:block}</style><span id="immigTabCount"></span>'+panel+'</html>'}));
    await p.goto('https://hotelops.mock.test/');
    await p.evaluate(()=>{
@@ -22,7 +22,7 @@ const vicas='<CrystalReport xmlns="urn:crystal-reports:schemas:report-detail">'+
     window.firebase={database:()=>({ref:path=>({once:async()=>({val:()=>store[path]||null}),set:async v=>{writes.push({path,v});emit(path,v);if(path.endsWith('/operaCloudCode')&&window.consumeImmediately)emit('hotels/h1/operaCloudWant',null);},update:async v=>emit(path,{...store[path],...v}),remove:async()=>emit(path,null),on:(event,fn)=>{(listeners[path]||=[]).push(fn);fn({val:()=>store[path]||null});},off:()=>{listeners[path]=[];},limitToLast(){return this;}})})};
     window.fetch=async(url,opts={})=>{requests.push({url,method:opts.method||'GET',body:opts.body?JSON.parse(opts.body):null});return {ok:true,status:opts.method==='POST'?204:200,json:async()=>({workflow_runs:[]})};};
    });
-   for(const f of ['state.js','reports.js','opera-auto-core.js','immig-fixer-core.js','immig-fixer.js'])await p.addScriptTag({content:read(f)});
+   for(const f of ['automation-help.js','state.js','reports.js','opera-auto-core.js','immig-fixer-core.js','immig-fixer.js'])await p.addScriptTag({content:read(f)});
    assert.equal(await p.locator('#immigFixerCard').count(),0,'no review before reports');
    await p.waitForSelector('#immigCloudOne',{state:'attached'});
    assert.equal(await p.locator('#immigCloudOne').isDisabled(),true,'guest saves require reports');

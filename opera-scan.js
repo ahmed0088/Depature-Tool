@@ -151,7 +151,7 @@ function follow(tag){
    if(scanVisible()||shouldSync(tag)||W.OperaAuditBridge?.wants(S.active))loadEvidence(scanVisible()||W.OperaAuditBridge?.wants(S.active)?'full':'daily').catch(e=>error(e.message));
   }
  });};
- for(const field of ['state','stage','note','error','finishedAt','updatedAt','requestedReports','businessDate','trace','failedStage']){
+ for(const field of ['state','stage','note','error','finishedAt','updatedAt','requestedReports','businessDate','scopes','trace','failedStage']){
   const r=ref('operaScanRuns/'+tag+'/result/'+field);r.on('value',snap=>{if(tok!==S.token||S.active?.tag!==tag)return;const v=snap.val();if(v!==null&&v!==undefined)values[field]=v;else delete values[field];changed();},()=>error('Cannot read the current scan status. Check the database connection.'));resultRefs.push(r);S.refs.push(r);
  }
  pollRun(tag,tok).catch(e=>{if(tok===S.token)error(e.message);});

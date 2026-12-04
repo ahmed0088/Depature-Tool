@@ -10,7 +10,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
    Object.defineProperty(window,'localStorage',{value:{getItem:k=>store[k]||null,setItem:(k,v)=>store[k]=String(v),removeItem:k=>delete store[k]}});
    window._meHotel=()=> 'Ibis Styles Dubai Deira';window.fbListen=(p,fn)=>{(window.listeners||={})[p]=fn};window.fbSet=()=>{};window.showToast=()=>{};window.HOTEL_ID='example';
   });
-  await page.addScriptTag({content:fs.readFileSync('neorcha.js','utf8')});
+  await page.addStyleTag({content:fs.readFileSync('automation-help.css','utf8')});await page.addScriptTag({content:fs.readFileSync('automation-help.js','utf8')});await page.addScriptTag({content:fs.readFileSync('neorcha.js','utf8')});
   assert.equal(await page.locator('#nx-url').inputValue(),'https://mercure.myneorcha.com/tweak/');assert.match(await page.locator('#nx-reader').innerText(),/Tweak/);
   let cfg=await page.evaluate(()=>__hoNxCloud());assert.equal(cfg.account,'MERCURE');assert.equal(cfg.hotel_name,'Mercure');assert.equal(cfg.url,'https://mercure.myneorcha.com/tweak/');assert.equal(cfg.hid,'example');
   // An explicit legacy link for a hotel that has not migrated remains available.
