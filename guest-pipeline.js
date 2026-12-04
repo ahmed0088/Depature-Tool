@@ -34,6 +34,25 @@ function gpFixEmail(email) {
 let gpRows = [];          // parsed guests in the workbench
 let gpLog = {};           // enrollment tracker: key → { email, status, date, name }
 const GP_DRAFT_KEY = 'gp_draft_v1';
+const GP_PAGE_SIZE=50;
+const GP_QUICK_VIEW={rows:null,page:0,offPage:0,query:'',timer:0};
+const GP_TABLE_VIEW={rows:null,page:0};
+let gpDraftTimer=0,gpDraftContext=null;
+function gpFlushDraft(){
+  if(!gpDraftContext)return;const c=gpDraftContext;clearTimeout(gpDraftTimer);gpDraftTimer=0;gpDraftContext=null;
+  if(c.rows===gpRows&&c.key===gpActiveDraftKey()&&c.scope===gpAccScope())gpSaveDraft();
+}
+function gpQueueDraft(){
+  clearTimeout(gpDraftTimer);gpDraftContext={rows:gpRows,key:gpActiveDraftKey(),scope:gpAccScope()};gpDraftTimer=setTimeout(gpFlushDraft,200);
+}
+window.addEventListener('pagehide',gpFlushDraft);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')gpFlushDraft();});
+function gpPage(list,page,size=GP_PAGE_SIZE){const last=Math.max(0,Math.ceil(list.length/size)-1),at=Math.min(last,Math.max(0,page|0));return {at,last,start:at*size,rows:list.slice(at*size,(at+1)*size)};}
+function gpPager(view,count,call){return count>GP_PAGE_SIZE?'<nav class="gp-list-pager" aria-label="Guest list pages"><button type="button" class="btn sm" onclick="'+call+'('+(view.at-1)+')" '+(view.at?'':'disabled')+'>Previous</button><span>'+(view.start+1)+'–'+Math.min(count,view.start+GP_PAGE_SIZE)+' of '+count+'</span><button type="button" class="btn sm" onclick="'+call+'('+(view.at+1)+')" '+(view.at<view.last?'':'disabled')+'>Next</button></nav>':'';}
+function gpTablePage(page){GP_TABLE_VIEW.page=page;gpRender();}
+function gpQuickPage(page,off=false){GP_QUICK_VIEW[off?'offPage':'page']=page;gpQuickPaint();document.querySelector(off?'.gq-off':'.gq-list')?.scrollIntoView({block:'start'});}
+function gpQuickSearch(value){GP_QUICK_VIEW.query=String(value||'');GP_QUICK_VIEW.page=GP_QUICK_VIEW.offPage=0;clearTimeout(GP_QUICK_VIEW.timer);GP_QUICK_VIEW.timer=setTimeout(gpQuickPaint,120);}
+
 
 // ── Scripts ───────────────────────────────────────────────
 async function gpCopyScript(id, btn) {
@@ -64,7 +83,7 @@ function gpNormEmail(raw) {
 function gpLogKey(email) { return String(email || '').toLowerCase().replace(/[.#$\[\]\/@]/g, '_'); }
 function gpReviewKey(r) { return JSON.stringify([typeof HOTEL_ID !== 'undefined' ? String(HOTEL_ID || '') : '', r.conf, r.name, r.email, r.phone, r.nat]); }
 function gpCountryMissing(r) { return !String(r.nat || '').trim() || /^(unknown|n\/a|none|not (provided|given|known)|no nationality|-+)$/i.test(String(r.nat).trim()); }
-function gpCloudSelection() { const selected=gpEnrollRows().filter(r=>!r.member),counts=new Map();if(typeof GP_SOURCE!=='undefined'&&GP_SOURCE==='excel')selected.forEach(r=>counts.set(r.email,(counts.get(r.email)||0)+1));const held=selected.filter(r=>counts.get(r.email)>1),rows=selected.filter(r=>!held.includes(r));return {rows,held,fallback:rows.filter(gpCountryMissing)}; }
+function gpCloudSelection() { const selected=gpEnrollRows().filter(r=>!r.member),counts=new Map();if(typeof GP_SOURCE!=='undefined'&&GP_SOURCE==='excel')selected.forEach(r=>counts.set(r.email,(counts.get(r.email)||0)+1));const held=selected.filter(r=>counts.get(r.email)>1),heldRows=new Set(held),rows=selected.filter(r=>!heldRows.has(r));return {rows,held,fallback:rows.filter(gpCountryMissing)}; }
 
 function gpParse(text) {
   const lines = String(text || '').split(/\r?\n/).filter(l => l.trim());
@@ -116,9 +135,10 @@ function gpResolveTitle(r) {
 /** fill every empty title (a title someone set by hand is kept) */
 function gpAutoTitles() { gpRows.forEach(r => { if (!r.civility) { const x = gpResolveTitle(r); r.civility = x.title; r.civSrc = x.src; } }); }
 /** one tap on the title chip: Mr → Ms → Mrs → Mr (for the rare wrong guess) */
-function gpCycleTitle(i) { const r = gpRows[i]; if (!r) return; const o = ['Mr', 'Ms', 'Mrs']; r.civility = o[(o.indexOf(r.civility) + 1) % 3]; r.civSrc = 'you'; gpSaveDraft(); gpRenderSummary(); if (document.getElementById('gqBody')) gpQuickPaint(); }
+function gpCycleTitle(i) { const r = gpRows[i]; if (!r) return; const o = ['Mr', 'Ms', 'Mrs']; r.civility = o[(o.indexOf(r.civility) + 1) % 3]; r.civSrc = 'you'; gpQueueDraft(); const stats=gpRenderSummary(); gpQuickPatch(i,stats); }
 
 function gpLoadText(text) {
+  gpFlushDraft();
   if(typeof GP_REVIEW_DRAFTS!=='undefined')GP_REVIEW_DRAFTS.clear();
   gpRows = gpParse(text);
   gpRows.forEach(r => { r.reviewKey = gpReviewKey(r); });
@@ -143,12 +163,14 @@ async function gpPasteClipboard() {
 }
 
 function gpClear() {
+  clearTimeout(gpDraftTimer);gpDraftContext=null;
   gpRows = []; document.getElementById('gpInput').value = '';
   try { localStorage.removeItem(GP_DRAFT_KEY); } catch (_) {}
   gpRender();
 }
 
 function gpSaveDraft() {
+  clearTimeout(gpDraftTimer);gpDraftTimer=0;gpDraftContext=null;
   try {
     const d = {};
     gpRows.forEach(r => { if (r.civility || r.consent || r.reviewed) d[GP_SOURCE==='excel'?r.excelId:r.conf] = { reviewKey:r.reviewKey||gpReviewKey(r),civility: r.civility, consent: r.consent, civSrc: r.civSrc || '',...(r.reviewed?{details:{name:r.name,email:r.email,phone:r.phone,nat:r.nat}}:{}) }; });
@@ -159,8 +181,8 @@ function gpSaveDraft() {
 function gpSet(i, field, val) {
   if (!gpRows[i]) return;
   gpRows[i][field] = val;
-  gpSaveDraft();
-  gpRenderSummary();
+  gpQueueDraft();
+  return gpRenderSummary();
 }
 
 // Bulk: tick / untick every usable guest, or set one civility for every usable guest without one.
@@ -169,7 +191,7 @@ const GP_DONE_RE = /submitted|already|^success|^submission_uncertain$/;
 /** the robot's last answer for a guest, in plain words (pure) */
 /** show the guests in one result tile (enrolled / already / skipped / error) with the reason each one did/didn't go through */
 function gpAccShowCat(cat) {
-  GP_ACC.cat = GP_ACC.cat === cat ? '' : cat;   // tap again to close; remembered so the 1-second redraw keeps it open
+  GP_ACC.catPage=0;GP_ACC.cat = GP_ACC.cat === cat ? '' : cat;   // tap again to close; remembered so the 1-second redraw keeps it open
   gpAccRenderCat();
 }
 function gpAccRenderCat() {
@@ -178,13 +200,14 @@ function gpAccRenderCat() {
   document.querySelectorAll('.acr-tile.tap').forEach(t => t.classList.toggle('on', !!cat && (t.getAttribute('onclick') || '').indexOf("'" + cat + "'") >= 0));
   if (!cat) { box.hidden = true; gpAccHtml(box, ''); return; }
   const live = GP_ACC.live, guests = (live && live.report && Array.isArray(live.report.guests)) ? live.report.guests : [];
-  const list = guests.filter(g => g.cat === cat);
+  const list = guests.filter(g => g.cat === cat),page=gpPage(list,GP_ACC.catPage||0);GP_ACC.catPage=page.at;
   box.hidden = false;
   const head = { enrolled: '✅ Enrolled', already: '👤 Already members', skipped: '⏭ Skipped', error: '⚠️ Needs review' }[cat] || cat;
   gpAccHtml(box, `<div class="acr-cat-h">${head} (${list.length})</div>` + (list.length
-    ? list.map(g => `<div class="acr-cat-row"><b>${escapeHtml(g.name || 'Guest')}</b><small>${g.conf ? 'Conf. ' + escapeHtml(g.conf) + ' · ' : ''}${escapeHtml(gpTryWords(g.status))}${gpCountryWords(g)?'<br>'+escapeHtml(gpCountryWords(g)):''}</small></div>`).join('')
+    ? gpPager(page,list.length,'gpAccCatPage')+page.rows.map(g => `<div class="acr-cat-row"><b>${escapeHtml(g.name || 'Guest')}</b><small>${g.conf ? 'Conf. ' + escapeHtml(g.conf) + ' · ' : ''}${escapeHtml(gpTryWords(g.status))}${gpCountryWords(g)?'<br>'+escapeHtml(gpCountryWords(g)):''}</small></div>`).join('')
     : '<div class="acr-cat-row"><small>None in this group.</small></div>'));
 }
+function gpAccCatPage(page){GP_ACC.catPage=page;gpAccRenderCat();}
 function gpCountryWords(row) {
   const a = row && row.countryAudit;
   return a && a.fallback ? 'Country fallback: ' + a.selected + ' · source: ' + (a.requested || 'missing') + ' · ' + (a.reason === 'country_missing' ? 'no country provided' : 'source country unavailable in portal') : '';
@@ -219,24 +242,22 @@ function gpTracked(r) { return r.email ? gpLog[gpLogKey(r.email)] : null; }
 
 function gpEligible(r) { return r.email && !r.enrolHold && r.flag !== 'dup' && r.flag !== 'invalid'; }
 
-function gpRenderSummary() {
-  const box = document.getElementById('gpSummary');
-  if (!box) return;
-  if (!gpRows.length) { box.innerHTML = ''; return; }
-  const n = f => gpRows.filter(f).length;
-  const ready = n(r => gpEligible(r) && r.consent && r.civility && !(gpTracked(r) && GP_DONE_RE.test(gpTracked(r).status))), cloud=gpCloudSelection();
-  box.innerHTML = `
-    <span class="gp-stat"><b>${gpRows.length}</b> guests</span>
-    <span class="gp-stat ok"><b>${n(r => gpEligible(r))}</b> usable emails</span>
-    <span class="gp-stat warn"><b>${n(r => !r.email)}</b> no email / OTA</span>
-    <span class="gp-stat info"><b>${n(r => gpTracked(r))}</b> already in the tracker</span>
-    <span class="gp-stat ${ready ? 'ok' : ''}"><b>${ready}</b> selected with agreement + civility</span>
-    ${cloud.fallback.length?`<span class="gp-stat warn"><b>${cloud.fallback.length}</b> use UAE fallback · source country missing</span>`:''}`;
-  const all = document.getElementById('gpAllConsent');
-  if (all) { const can = gpRows.filter(gpCanEnroll); all.checked = can.length > 0 && can.every(r => r.consent); }
-  const btn = document.getElementById('gpCopyEnroll');
-  if (btn) btn.disabled = !ready;
-  ['gpCloudGo', 'gpCloudTest', 'gpAccCloudGo', 'gpAccCloudTest'].forEach(id => { const b = document.getElementById(id); if (b) b.disabled = !cloud.rows.length; });
+// One pass per interaction; every count includes guests on all pages.
+function gpListStats(){
+  const s={total:gpRows.length,usable:0,noEmail:0,tracked:0,ready:0,workCan:0,workTicked:0,can:0,ticked:0,noCiv:0},selected=[],emails=new Map(),excel=typeof GP_SOURCE!=='undefined'&&GP_SOURCE==='excel';
+  for(const r of gpRows){const tracked=gpTracked(r),eligible=!!gpEligible(r),can=eligible&&!(tracked&&GP_DONE_RE.test(tracked.status));if(eligible)s.usable++;if(!r.email)s.noEmail++;if(tracked)s.tracked++;
+    if(can){s.workCan++;if(r.consent)s.workTicked++;if(r.consent&&r.civility)s.ready++;if(!r.member){s.can++;if(r.consent){s.ticked++;if(!r.civility)s.noCiv++;else{selected.push(r);if(excel)emails.set(r.email,(emails.get(r.email)||0)+1);}}}}
+  }
+  const held=excel?selected.filter(r=>emails.get(r.email)>1):[],blocked=new Set(held),rows=selected.filter(r=>!blocked.has(r));s.selection={rows,held,fallback:rows.filter(gpCountryMissing)};return s;
+}
+function gpRenderSummary(stats){
+  const s=stats||gpListStats(),box=document.getElementById('gpSummary');if(!box)return s;
+  if(!gpRows.length){box.innerHTML='';return s;}
+  box.innerHTML=`<span class="gp-stat"><b>${s.total}</b> guests</span><span class="gp-stat ok"><b>${s.usable}</b> usable emails</span><span class="gp-stat warn"><b>${s.noEmail}</b> no email / OTA</span><span class="gp-stat info"><b>${s.tracked}</b> already in the tracker</span><span class="gp-stat ${s.ready?'ok':''}"><b>${s.ready}</b> selected with agreement + civility</span>${s.selection.fallback.length?`<span class="gp-stat warn"><b>${s.selection.fallback.length}</b> use UAE fallback · source country missing</span>`:''}`;
+  const all=document.getElementById('gpAllConsent');if(all)all.checked=s.workCan>0&&s.workTicked===s.workCan;
+  const copy=document.getElementById('gpCopyEnroll');if(copy)copy.disabled=!s.ready;
+  for(const id of ['gpCloudGo','gpCloudTest','gpAccCloudGo','gpAccCloudTest']){const b=document.getElementById(id);if(b)b.disabled=!s.selection.rows.length;}
+  return s;
 }
 
 function gpRender() {
@@ -245,12 +266,14 @@ function gpRender() {
   if (!body || !wrap) return;
   wrap.style.display = gpRows.length ? '' : 'none';
   document.getElementById('gpActions').style.display = gpRows.length ? '' : 'none';
-  body.innerHTML = gpRows.map((r, i) => {
+  if(GP_TABLE_VIEW.rows!==gpRows){GP_TABLE_VIEW.rows=gpRows;GP_TABLE_VIEW.page=0;}
+  const page=gpPage(gpRows,GP_TABLE_VIEW.page);GP_TABLE_VIEW.page=page.at;
+  body.innerHTML = page.rows.map((r,offset) => {const i=page.start+offset;
     const f = GP_FLAG[r.flag];
     const t = gpTracked(r);
     const tracked = t ? `<span class="gp-flag ${GP_DONE_RE.test(t.status) && t.status !== 'submission_uncertain' ? 'ok' : 'info'}" title="Logged ${escapeHtml(t.date || '')}">${escapeHtml(t.status)}</span>` : '';
     const can = gpEligible(r) && !(t && GP_DONE_RE.test(t.status));
-    return `<tr class="${can ? '' : 'gp-dim'}">
+    return `<tr data-gp-row="${i}" class="${can ? '' : 'gp-dim'}">
       <td style="font-family:var(--mono);font-size:.7rem;">${escapeHtml(r.conf)}</td>
       <td>${escapeHtml(r.name)}</td>
       <td style="font-size:.74rem;">${escapeHtml(r.email || '—')}${r.emailWas ? `<div style="font-size:.64rem;color:var(--text3);">was ${escapeHtml(r.emailWas)}</div>` : ''}</td>
@@ -263,6 +286,7 @@ function gpRender() {
       <td style="text-align:center;"><input type="checkbox" class="gp-consent" ${r.consent ? 'checked' : ''} ${can ? '' : 'disabled'} onchange="gpSet(${i},'consent',this.checked)" title="Tick only if the guest agreed to join ALL"></td>
     </tr>`;
   }).join('');
+  let pages=document.getElementById('gpTablePages');if(!pages){pages=document.createElement('div');pages.id='gpTablePages';wrap.appendChild(pages);}pages.innerHTML=gpPager(page,gpRows.length,'gpTablePage');
   gpRenderSummary();
 }
 
@@ -476,6 +500,7 @@ function gpReviewExcelGuests(rows,meta){
   gpAutoTitles();gpQuickShow();
 }
 function gpQuickClose(){
+  gpFlushDraft();clearTimeout(GP_QUICK_VIEW.timer);
   document.getElementById('gpQuick')?.classList.remove('on');
   if(!GP_EXCEL_RETURN)return;
   gpSaveDraft();const same=GP_EXCEL_CONTEXT?.scope===(typeof HOTEL_ID!=='undefined'?String(HOTEL_ID||''):'');
@@ -552,9 +577,15 @@ function gpQuickShow() {
 function gpQuickCan(r) { return gpCanEnroll(r) && !r.member; }
 function gpQuickPaint() {
   const body = document.getElementById('gqBody'), foot = document.getElementById('gqFoot'); if (!body) return;
-  const scroll=body.scrollTop;
-  body.querySelectorAll('details[data-gq-review][open]').forEach(editor=>{const r=gpRows[+editor.dataset.gqReview];if(r)GP_REVIEW_DRAFTS.set(r.reviewKey,Object.fromEntries(Array.from(editor.querySelectorAll('[data-gq-field]')).map(el=>[el.dataset.gqField,el.value])));});
-  const can = gpRows.map((r, i) => [r, i]).filter(([r]) => gpQuickCan(r)), off = gpRows.filter(r => !gpQuickCan(r));
+  const offOpen=!!body.querySelector('.gq-off')?.open;
+  const scroll=body.scrollTop,searchFocused=document.activeElement?.id==='gqSearch',selectionStart=searchFocused?document.activeElement.selectionStart:null;
+  clearTimeout(GP_QUICK_VIEW.timer);
+  if(GP_QUICK_VIEW.rows!==gpRows){GP_QUICK_VIEW.rows=gpRows;GP_QUICK_VIEW.page=GP_QUICK_VIEW.offPage=0;GP_QUICK_VIEW.query='';}
+  if(body._gpRowsRef===gpRows)body.querySelectorAll('details[data-gq-review][open]').forEach(editor=>{const r=gpRows[+editor.dataset.gqReview];if(r)GP_REVIEW_DRAFTS.set(r.reviewKey,Object.fromEntries(Array.from(editor.querySelectorAll('[data-gq-field]')).map(el=>[el.dataset.gqField,el.value])));});
+  const can=[],off=[];gpRows.forEach((r,i)=>(gpQuickCan(r)?can:off).push([r,i]));
+  const query=GP_QUICK_VIEW.query.toLowerCase().trim(),matches=([r])=>!query||[r.conf,r.name,r.email,r.room].join(' ').toLowerCase().includes(query);
+  const found=can.filter(matches),excluded=off.filter(matches),page=gpPage(found,GP_QUICK_VIEW.page),offPage=gpPage(excluded,GP_QUICK_VIEW.offPage);GP_QUICK_VIEW.page=page.at;GP_QUICK_VIEW.offPage=offPage.at;
+
   const why = r => r.member ? '💎 already an ALL member' : !r.email ? 'no e-mail' : r.flag === 'dup' ? 'listed twice' : r.flag === 'invalid' ? 'e-mail looks wrong' : gpTracked(r) ? gpTryWords(gpTracked(r).status) : 'can\'t be enrolled';
   let url = ''; try { url = (document.getElementById('gqUrl')||document.getElementById('gpAccorUrl') || {}).value || gpLoadAccorUrl(); } catch (_) {}
   gpAutoTitles();
@@ -564,19 +595,30 @@ function gpQuickPaint() {
     : GP_SOURCE === 'neorcha' ? `<div class="gq-src">🪪 From the <b>Neorcha cards</b>. Tick only the guests who agreed to join ALL.</div>` : '';
   const portalPicker=window.GPEnrollmentLinks?GPEnrollmentLinks.html('gq',url):`<label class="gq-url"><span>🔗 Enrolment portal link</span><input id="gqUrl" type="url" value="${escapeHtml(url)}" placeholder="https://secure.guestinternet.com/…" autocomplete="url"></label>`;
   body.innerHTML = `${srcNote}<div class="gq-src">Country: keep the matching source country; use <b>UAE</b> if it is missing or unavailable in the portal. Fallbacks are marked in the results.</div>${portalPicker}${GP_SOURCE==='excel'?'<label class="gex-destination"><input type="checkbox" id="gqExcelDestination" '+(GP_EXCEL_CONTEXT.verifiedUrl&&GP_EXCEL_CONTEXT.verifiedUrl===String(url).trim()?'checked':'')+' onchange="gpVerifyExcelDestination(this.checked)"><span>I checked that this enrolment link belongs to <b>'+escapeHtml(GP_EXCEL_CONTEXT.hotel)+'</b>.</span></label>':''}
-    ${can.length ? `<div class="gq-bar"><span>Tap a guest to tick them</span><button type="button" class="btn sm" onclick="gpQuickAll(${can.every(([r]) => r.consent) ? 'false' : 'true'})">${can.every(([r]) => r.consent) ? '✕ Untick all' : '✓ Tick all'}</button></div><div class="gq-list">${can.map(([r, i]) => `<div class="gq-row${r.consent ? ' on' : ''}" onclick="if(!event.target.closest('.gq-title,input,label,button,details,summary'))gpQuickTick(${i})">
-      <label class="gq-yes"><input type="checkbox" ${r.consent ? 'checked' : ''} onchange="gpSet(${i},'consent',this.checked);gpQuickPaint()"><span>Agreed</span></label>
+    ${gpRows.length>GP_PAGE_SIZE?'<label class="gq-search">Find a guest<input id="gqSearch" type="search" placeholder="Name, room, confirmation or email" value="'+escapeHtml(GP_QUICK_VIEW.query)+'" oninput="gpQuickSearch(this.value)"></label>':''}
+    ${can.length ? `<div class="gq-bar"><span>Tap a guest to tick them${can.length>GP_PAGE_SIZE?' · '+can.length+' eligible across all pages':''}</span><button type="button" class="btn sm" onclick="gpQuickAll(${can.every(([r]) => r.consent) ? 'false' : 'true'})">${can.every(([r]) => r.consent) ? '✕ Untick all' : '✓ Tick all'}${can.length>GP_PAGE_SIZE?' '+can.length:''}</button></div>${gpPager(page,found.length,'gpQuickPage')}<div class="gq-list">${page.rows.map(([r, i]) => `<div class="gq-row${r.consent ? ' on' : ''}" data-gq-row="${i}" onclick="if(!event.target.closest('.gq-title,input,label,button,details,summary'))gpQuickTick(${i})">
+      <label class="gq-yes"><input type="checkbox" ${r.consent ? 'checked' : ''} onchange="gpQuickSetConsent(${i},this.checked)"><span>Agreed</span></label>
       <div class="gq-who"><b>${escapeHtml(r.name || '—')}</b><small>${r.room ? 'Room ' + escapeHtml(r.room) + ' · ' : ''}${escapeHtml(r.email)}${r.phone ? ' · 📞' : ''}${r.nat ? ' · ' + escapeHtml(r.nat) : ''}</small>${gpTracked(r) ? `<small class="gq-last">Last try ${escapeHtml(gpTracked(r).date || '')}: ${escapeHtml(gpTryWords(gpTracked(r).status))}${gpCountryWords(gpTracked(r))?'<br>'+escapeHtml(gpCountryWords(gpTracked(r))):''}</small>` : ''}</div>
       <button type="button" class="gq-title ${escapeHtml(r.civSrc || 'guess')}" onclick="gpCycleTitle(${i})" title="Filled by itself — tap to change">${escapeHtml(r.civility || 'Mr')}<small>${{ card: 'from card', name: 'from name', you: 'set by you' }[r.civSrc] || 'guessed · tap'}</small></button>${gpCountryMissing(r)?'<p class="gq-missing">UAE fallback · source country missing</p>':''}${gpReviewEditor(r,i)}</div>`).join('')}</div>`
       : '<div class="acr-empty">None of these guests can be enrolled (no e-mail, already members or already enrolled).</div>'}
-    ${off.length ? `<details class="gq-off"><summary>${off.length} guest${off.length === 1 ? '' : 's'} left out</summary>${off.map(r => `<div><b>${escapeHtml(r.name || r.conf)}</b> · ${escapeHtml(why(r))}${gpReviewEditor(r,gpRows.indexOf(r))}</div>`).join('')}</details>` : ''}`;
-  const selection=gpCloudSelection(),ready = selection.rows.filter(r => !r.member), ticked = can.filter(([r]) => r.consent).length, noCiv = can.filter(([r]) => r.consent && !r.civility).length;
+    ${off.length ? `<details class="gq-off" ${offOpen?'open':''}><summary>${off.length} guest${off.length === 1 ? '' : 's'} left out</summary>${gpPager(offPage,excluded.length,'gpQuickOffPage')}${offPage.rows.map(([r,i]) => `<div><b>${escapeHtml(r.name || r.conf)}</b> · ${escapeHtml(why(r))}${gpReviewEditor(r,i)}</div>`).join('')}${gpPager(offPage,excluded.length,'gpQuickOffPage')}</details>` : ''}`;
+  gpQuickFooter();
+  body.querySelectorAll('details[data-gq-review]').forEach(editor=>{const r=gpRows[+editor.dataset.gqReview],draft=r&&GP_REVIEW_DRAFTS.get(r.reviewKey);if(draft){editor.open=true;editor.querySelectorAll('[data-gq-field]').forEach(el=>{if(el.dataset.gqField in draft)el.value=draft[el.dataset.gqField];});}});
+  body._gpRowsRef=gpRows;body.scrollTop=scroll;if(searchFocused){const input=document.getElementById('gqSearch');input?.focus({preventScroll:true});if(selectionStart!=null)input?.setSelectionRange(selectionStart,selectionStart);}
+}
+function gpQuickOffPage(page){gpQuickPage(page,true);}
+function gpQuickFooter(stats){
+  const foot=document.getElementById('gqFoot');if(!foot)return;const s=stats||gpListStats(),selection=s.selection,ready=selection.rows,ticked=s.ticked,noCiv=s.noCiv;
+  const bulk=document.querySelector('.gq-bar button');if(bulk){const all=s.can>0&&s.ticked===s.can;bulk.textContent=(all?'✕ Untick all':'✓ Tick all')+(s.can>GP_PAGE_SIZE?' '+s.can:'');bulk.onclick=()=>gpQuickAll(!all);}
   if (foot) foot.innerHTML = `<div class="gq-count"><b>${ready.length}</b> ready${selection.fallback.length?` · <span class="gq-warn">${selection.fallback.length} use UAE fallback</span>`:''}${selection.held.length?` · <span class="gq-warn">${selection.held.length} share an email · review the recipient</span>`:''}${noCiv ? ` · <span class="gq-warn">${noCiv} ticked without Mr/Ms</span>` : ''}${!ticked ? ' · tick who said yes' : ''}</div>
     ${GP_SOURCE==='excel'?'':`<button type="button" class="btn" onclick="gpQuickGo(true)"${ready.length ? '' : ' disabled'}>🧪 Test</button>`}<button type="button" class="btn gold" onclick="gpQuickGo(false)"${ready.length ? '' : ' disabled'}>☁️ Enroll ${ready.length || ''} guest${ready.length === 1 ? '' : 's'}</button>`;
-  body.querySelectorAll('details[data-gq-review]').forEach(editor=>{const r=gpRows[+editor.dataset.gqReview],draft=r&&GP_REVIEW_DRAFTS.get(r.reviewKey);if(draft){editor.open=true;editor.querySelectorAll('[data-gq-field]').forEach(el=>{if(el.dataset.gqField in draft)el.value=draft[el.dataset.gqField];});}});
-  body.scrollTop=scroll;
 }
-function gpQuickTick(i) { const r = gpRows[i]; if (!r || !gpQuickCan(r)) return; gpSet(i, 'consent', !r.consent); gpQuickPaint(); }
+function gpQuickPatch(i,stats){
+  const r=gpRows[i],table=document.querySelector('[data-gp-row="'+i+'"]');if(table&&r){const check=table.querySelector('.gp-consent'),select=table.querySelector('.gp-civ');if(check)check.checked=!!r.consent;if(select)select.value=r.civility||'';}
+  const row=document.querySelector('[data-gq-row="'+i+'"]');if(row&&r){row.classList.toggle('on',!!r.consent);row.querySelector('.gq-yes input').checked=!!r.consent;const title=row.querySelector('.gq-title');title.className='gq-title '+(r.civSrc||'guess');title.firstChild.nodeValue=r.civility||'Mr';title.querySelector('small').textContent=({card:'from card',name:'from name',you:'set by you'})[r.civSrc]||'guessed · tap';}gpQuickFooter(stats);
+}
+function gpQuickSetConsent(i,on){const r=gpRows[i];if(!r)return;if(!gpQuickCan(r)){gpQuickPaint();return;}const stats=gpSet(i,'consent',!!on);gpQuickPatch(i,stats);}
+function gpQuickTick(i){const r=gpRows[i];if(r)gpQuickSetConsent(i,!r.consent);}
 /** tick / untick every guest in the sheet — ticking all asks first: each tick means that guest said yes */
 function gpQuickAll(on) {
   const can = gpRows.filter(gpQuickCan);

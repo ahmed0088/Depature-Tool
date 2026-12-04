@@ -92,11 +92,11 @@ const words = s => String(s || '').toLowerCase().replace(/\b(mr|mrs|ms|miss|dr)\
 function sameGuest(a, b) { const A = new Set(words(a)), B = words(b); return B.filter(w => A.has(w)).length >= Math.min(2, Math.max(1, Math.min(A.size, B.length))); }
 /** what linking would change on Purpose of Stay (pure): the purpose the guest gave, the nationality where still empty */
 function linkPlan(rows, guests) {
-  const byConf = new Map(); rows.forEach(r => { const c = digits(r.conf); if (c) byConf.set(c, r); });
+  const byConf=new Map(),byRoom=new Map();rows.forEach(r=>{const c=digits(r.conf);if(c)byConf.set(c,r);if(r.room){const room=roomKey(r.room);if(!byRoom.has(room))byRoom.set(room,[]);byRoom.get(room).push(r);}});
   const out = { matched: 0, purpose: [], nat: [], unmatched: 0 };
   (guests || []).forEach((g, i) => {
     let r = byConf.get(digits(g.conf));
-    if (!r) r = rows.find(x => x.room && roomKey(x.room) === roomKey(g.room) && x.name && sameGuest(g.name, x.name));
+    if (!r) r = (byRoom.get(roomKey(g.room))||[]).find(x=>x.name&&sameGuest(g.name,x.name));
     if (!r) { out.unmatched++; return; }
     out.matched++;
     if (r.purpose && r.purpose !== g.purpose) out.purpose.push({ i, room: g.room, name: g.name, from: g.purpose || '', to: r.purpose, said: r.purposeRaw });
@@ -476,8 +476,15 @@ function sendPipeline() {
   gpLoadText(t);
   toast('🧲 ' + S.rows.length + ' guests sent to Guest Pipeline', 'ok');
 }
+let previewPage=0,previewRows=null;
+function drawPreview(){
+  const box=$('preview-body');if(!box||!S)return;if(previewRows!==S.rows){previewRows=S.rows;previewPage=0;}const n=S.rows.length,last=Math.max(0,Math.ceil(n/50)-1);previewPage=Math.min(last,Math.max(0,previewPage));const start=previewPage*50;
+  const pager=n>50?'<nav class="gp-list-pager" aria-label="Registration card pages"><button type="button" class="btn sm" data-nx-page="'+(previewPage-1)+'" '+(previewPage?'':'disabled')+'>Previous</button><span>'+(start+1)+'–'+Math.min(start+50,n)+' of '+n+'</span><button type="button" class="btn sm" data-nx-page="'+(previewPage+1)+'" '+(previewPage<last?'':'disabled')+'>Next</button></nav>':'';
+  box.innerHTML=pager+'<div class="nx-tw"><table class="nx-t"><thead><tr><th>Room</th><th>Guest</th><th>Arrival</th><th>Nationality</th><th>Purpose</th><th>Member</th><th>Email</th><th>Phone</th><th>By</th></tr></thead><tbody>'+S.rows.slice(start,start+50).map(r=>'<tr><td>'+esc(r.room)+'</td><td>'+esc(r.name)+'</td><td>'+(r.arr?dLbl(r.arr):'')+'</td><td>'+esc(r.nat)+'</td><td>'+esc(r.purpose||r.purposeRaw)+'</td><td>'+(r.member?'💎':'')+'</td><td>'+esc(r.email||'')+'</td><td>'+esc(r.phone||'')+'</td><td>'+esc(r.by)+'</td></tr>').join('')+'</tbody></table></div>'+pager;
+  box.querySelectorAll('[data-nx-page]').forEach(b=>b.onclick=()=>{previewPage=Number(b.dataset.nxPage);drawPreview();$('preview')?.scrollIntoView({block:'start'});});
+}
 function draw() {
-  const out = $('out'); if (!out) return;
+  const out = $('out'); if (!out) return;const previewOpen=!!$('preview')?.open;
   const stp = $('steps'); if (stp) stp.querySelectorAll('li').forEach(li => { const k = +li.dataset.s; li.className = !S ? (k === 1 ? 'now' : '') : k === 1 ? 'done' : 'now'; });
   if (!S) { out.innerHTML = ''; return; }
   const Y = summary(S.rows), P = linkPlan(S.rows, pg()), maxP = Math.max(1, ...Y.purposes.map(x => x[1])), maxN = Math.max(1, ...Y.nats.slice(0, 8).map(x => x[1])), maxD = Math.max(1, ...Y.days.map(x => x[1]));
@@ -500,8 +507,8 @@ function draw() {
         ${Y.mtypes.length ? `<p class="nx-m">${Y.mtypes.slice(0, 5).map(([k, n]) => `${esc(k)} ${n}`).join(' · ')}</p>` : ''}</div>
       <div class="nx-box"><h4>📅 Cards by arrival day</h4><div class="nx-days">${Y.days.map(([d, n]) => `<div title="${dLbl(d)}: ${n}"><i style="height:${Math.max(6, Math.round(n / maxD * 100))}%"></i><span>${+d.slice(8)}</span></div>`).join('') || '<p class="nx-m">No arrival dates in the file</p>'}</div></div>
     </div>
-    <details class="nx-list"><summary>All ${Y.n} registration cards</summary><div class="nx-tw"><table class="nx-t"><thead><tr><th>Room</th><th>Guest</th><th>Arrival</th><th>Nationality</th><th>Purpose</th><th>Member</th><th>Email</th><th>Phone</th><th>By</th></tr></thead><tbody>
-      ${S.rows.slice(0, 600).map(r => `<tr><td>${esc(r.room)}</td><td>${esc(r.name)}</td><td>${r.arr ? dLbl(r.arr) : ''}</td><td>${esc(r.nat)}</td><td>${esc(r.purpose || r.purposeRaw)}</td><td>${r.member ? '💎' : ''}</td><td>${esc(r.email || '')}</td><td>${esc(r.phone || '')}</td><td>${esc(r.by)}</td></tr>`).join('')}</tbody></table></div></details>`;
+    <details class="nx-list" id="nx-preview"><summary>All ${Y.n} registration cards</summary><div id="nx-preview-body"></div></details>`;
+  const preview=$('preview');preview.open=previewOpen;preview.addEventListener('toggle',()=>{if(preview.open)drawPreview();});if(previewOpen)drawPreview();
   out.querySelectorAll('[data-nx]').forEach(b => { b.onclick = () => applyLink(b.dataset.nx); });
   const gpb = $('gp'); if (gpb) gpb.onclick = sendPipeline;
   const enb = $('en'); if (enb) enb.onclick = () => { if (typeof gpQuickEnroll === 'function') gpQuickEnroll(S.rows, 'neorcha'); else sendPipeline(); };

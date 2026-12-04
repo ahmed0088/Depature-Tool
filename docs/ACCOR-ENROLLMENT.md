@@ -76,3 +76,14 @@ The shared worker first selects the source country using the existing exact/alia
 A private `countryAudit` object records the original country, selected country, fallback flag and reason. It is included in submission receipts so a redirect does not lose the decision or cause another submission, per-guest worker results, cloud reports, checkpoints and the final tracker. The live guest card, result category details, tracker and run summary expose the fallback. Existing result statuses and mutually exclusive counts remain unchanged. Existing workers keep the code they started with; the new behavior applies to future cloud jobs.
 
 Verified with exact country/alias preservation, missing and unmatched fallback cases, misleading names such as Guinea/Guinea-Bissau, UAE unavailable, one simulated submit per successful selection, diagnostic no-submission, receipt recovery, tracker/report propagation, phone/desktop review and visible per-guest fallback details. Browser fixtures and simulated submissions do not contact a live enrolment endpoint.
+
+
+## Large-list phone performance (v681)
+
+The quick review and hidden workbench render 50 rows per page. Search covers every loaded guest, not just the current page. Ready totals, Tick all and the submitted cloud job still use the full eligible collection; pagination never truncates the enrolment data. Known members, previous successful/uncertain submissions, invalid addresses and Excel shared-recipient holds retain the existing exclusions.
+
+A consent tick or title change patches its own card and the counts without rebuilding the list or its edit fields. Unsaved detail fields survive page/search changes through the existing review-draft store. Editor values from a previous collection are never copied to a new collection. Recipient changes still clear consent. Rapid edits batch local draft writes with a 200 ms debounce, flushed before replacing/closing the list and on page hide; a stale timer cannot write into a different hotel or Excel context.
+
+Live result categories are paged, and Neorcha registration previews render only after opening, in pages of 50 through the entire collection. Purpose-link fallback uses a room index while preserving its original confirmation/name matching rules. Cloud submission pacing and its receipt/retry controls are unchanged.
+
+`node tests/accor-large-list.browser.test.js` uses synthetic data and mocked dispatches at a 390 px phone viewport with 4× CPU throttling. It verifies 3,000/5,000-row rendering bounds, stable row/editor nodes, batched saves, all-page selection, source immutability, full ready-only cloud payloads, and lazy Neorcha previews. One local comparison measured a 3,000-row selection at approximately 3.5 s before versus 19–23 ms after; opening was approximately 5.3 s versus 0.5–0.7 s. These are simulated browser measurements, not a guarantee for every device or the external enrolment portal.

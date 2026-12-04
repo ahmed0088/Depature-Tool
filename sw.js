@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v680-direct-opera-reports';
+const CACHE_NAME = 'ibis-ops-shell-v681-large-enrolment';
 
 const SHELL_FILES = [
   './',
