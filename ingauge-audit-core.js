@@ -202,8 +202,9 @@
   }
   // ignore = the reviewer's choice for this line, else the automatic rule (a system login added the package).
   const INCLUDED_PKG=/^BB[A-Z0-9]+$/;
-  function lineDecision(row,confirmation,events,rules){
-    const info=lineInfo(row),byCode=info.auto&&INCLUDED_PKG.test(info.pkg),booking=byCode||(info.auto&&!!info.pkg&&!!withBooking(info.note,confirmation,events)),rule=rules&&rules[info.key];
+  // opts.upsOnly: this hotel's journal has UPS packages, so only UPS* packages count; every other package starts on Remove.
+  function lineDecision(row,confirmation,events,rules,opts){
+    const info=lineInfo(row),byCode=info.auto&&(opts&&opts.upsOnly&&info.pkg?!/^UPS/i.test(info.pkg):INCLUDED_PKG.test(info.pkg)),booking=byCode||(info.auto&&!!info.pkg&&!!withBooking(info.note,confirmation,events)),rule=rules&&rules[info.key];
     return {...info,booking,rule:rule==='count'||rule==='ignore'?rule:'',ignore:rule==='ignore'||(rule!=='count'&&booking)};
   }
   function pmOwner(raw,reservations,snapshot,dateOf){

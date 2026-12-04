@@ -40,7 +40,7 @@
     if (l.rule === 'ignore') return 'You chose to ignore it';
     if (l.rule === 'count') return 'You chose to count it';
     if (l.manual) return 'Posted by hand';
-    if (l.bookingCount === l.count) return /^BB[A-Z0-9]+$/.test(l.pkg || '') ? 'Booking package code' : 'Came with the booking (activity log)';
+    if (l.bookingCount === l.count) return /^BB[A-Z0-9]+$/.test(l.pkg || '') ? 'Booking package code' : l.pkg && !/^UPS/i.test(l.pkg) ? 'Not a UPS package' : 'Came with the booking (activity log)';
     if (l.bookingCount > 0) return l.bookingCount + ' of ' + l.count + ' came with the booking';
     return 'Kept by default; check package history';
   }
@@ -138,7 +138,7 @@
     function paint() {
       var lines = (opts.getLines() || []).filter(function (l) { return l.count > 0; }), c = [], i = [], ct = 0, it = 0;
       lines.forEach(function (l) { if (boxOf(l) === 'ignore') i.push(l); else c.push(l); it += l.ignoredCents; ct += l.cents - l.ignoredCents; });
-      ov.innerHTML = '<div class="ul-sheet"><div class="ul-head"><div><h3>What counts as upsell</h3><p>Keep = counted. Remove = not counted. BB packages start on Remove. Saved for this hotel.</p></div><button type="button" class="ul-x" data-close aria-label="Close">✕</button></div>' +
+      ov.innerHTML = '<div class="ul-sheet"><div class="ul-head"><div><h3>What counts as upsell</h3><p>Keep = counted. Remove = not counted. If the hotel has UPS packages, only UPS ones start on Keep and the rest (BBWIN, BBSUM...) start on Remove. Saved for this hotel.</p></div><button type="button" class="ul-x" data-close aria-label="Close">✕</button></div>' +
         '<div class="ul-sum"><div class="ul-sc"><span>Kept</span><b>' + esc(money(ct, opts.currency)) + '</b></div><div class="ul-si"><span>Removed</span><b>' + esc(money(it, opts.currency)) + '</b></div></div>' +
         listHtml(lines) +
         '<div class="ul-foot"><p>Totals on the page update at once. If saving is blocked on this phone the choice lasts until you close the app.</p><button type="button" class="ul-btn" data-auto>Back to automatic</button><button type="button" class="ul-btn pri" data-close>Done</button></div></div>';
