@@ -30,7 +30,7 @@
     const s=state();if(!snapshot?.complete||snapshot.hotelId!==hotel()||!C.sameBinding(snapshot.binding,s.binding)||!C.withinPeriod(r.period.from,snapshot)||!C.withinPeriod(r.period.to,snapshot))throw Error('The cloud result needs a matching complete IN-Gauge read before updating these totals.');
     const fresh=WS().hydrate(snapshot);if(!fresh.complete)throw Error('The cloud result is missing verified record pages.');
     // Preserve old drafts as unselected evidence; they cannot be applied against the new record versions.
-    s.selected.clear();s.snapshot=fresh;s.analysisDone=false;s.screen='monthly';
+    s.selected.clear();s.snapshot=fresh;s.analysisDone=false;s.historyLoaded=false;s.screen='monthly';if(s.independent)s.targetIngauge=fresh.records.length?W.ManualUpsells?.parseIngauge(WS().tableRows(fresh)):{rows:[],warnings:[]};else W.ManualUpsells?.useLiveSnapshot(fresh,WS().tableRows(fresh));
     const scan=W.OperaScan?.state;
     if(scan?.active?.tag===r.sourceTag&&scan.result?.tag===r.sourceTag&&['done','partial'].includes(scan.result.state)){
       try{await W.OperaScan.useAudit({prepare:false,origin:scan.active.auditImport});}catch(error){if(current())s.error='Cloud results are saved. '+error.message;}

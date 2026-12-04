@@ -60,6 +60,7 @@ async function parseSourceBundle(a,result,{parseEvents=activityEvents}={}){
   const events=await parseEvents(files.filter(f=>['changes-new','changes-update'].includes(f.kind)));
   return {journal:j.rows,reservations:r.rows,events,sourceTag:result.tag,sourceVerified:true};
 }
+function sourceHistory(a,source,snapshot,context){return require('../ingauge-monthly-assistant').confirmed({choices:context.bookingLinks||{},rules:context.bookingRules||{},snapshot,binding:a.binding,hotelId:a.hotel,period:a.period,journal:source.journal,reservations:source.reservations,dateOf:M.date});}
 function comparison(a,source,snapshot){
   const settings=a.settings||{};
   const r=T.compare({...settings,journal:source.journal,reservations:source.reservations,events:source.events,snapshot,month:a.period.from.slice(0,7),asOf:a.period.to,scope:a.scope||settings.scope||'all',binding:a.binding,hotelId:a.hotel,dateOf:M.date,kind:C.kind});
@@ -107,7 +108,7 @@ async function runMonthly({db,id,hotel,sourceTag,key,portal,policy,parseEvents,r
     const prepare=policy||require('../ingauge-auto-policy').prepare;
     for(let batch=0;batch<Math.min(3,maxBatches);batch++){
       if(!await current())throw Object.assign(Error('The automatic audit was stopped. Verified changes remain in history.'),{cancelled:true});
-      const context=await auditContext(db,a),input={...(a.settings||{}),journal:source.journal,reservations:source.reservations,events:source.events,snapshot,period:{...a.period},scope:a.scope||a.settings?.scope||'all',coverageVerified:true,gapCents:after.gap,learnedStays:require('../ingauge-reconciliation').learnedStays(context.context.bookingLinks||{},snapshot)};
+      const context=await auditContext(db,a),input={...(a.settings||{}),journal:source.journal,reservations:source.reservations,events:source.events,snapshot,period:{...a.period},scope:a.scope||a.settings?.scope||'all',coverageVerified:true,gapCents:after.gap,historyBookings:sourceHistory(a,source,snapshot,context.context),learnedStays:require('../ingauge-reconciliation').learnedStays(context.context.bookingLinks||{},snapshot)};
       const validate=op=>skipIssue(op,a,context.pins)||Pins.issue(op,snapshot,context.pins,context.aliases)||actionIssue(op,a,snapshot);
       const prepared=prepare(input,{sourceVerified:true,approveNew:a.approveNew===true,aliases:context.aliases,validate});
       if(!prepared.ready)throw Error(prepared.reason||'The automatic audit could not verify its source evidence.');held=prepared.held||[];
@@ -130,7 +131,7 @@ async function runMonthly({db,id,hotel,sourceTag,key,portal,policy,parseEvents,r
       if(!sent)break;
     }
     // A final policy pass reports real remaining blockers after the last verified read.
-    const finalContext=await auditContext(db,a),final=prepare({...(a.settings||{}),journal:source.journal,reservations:source.reservations,events:source.events,snapshot,period:{...a.period},scope:a.scope||a.settings?.scope||'all',coverageVerified:true,gapCents:after.gap},{sourceVerified:true,approveNew:a.approveNew===true,aliases:finalContext.aliases,validate:op=>skipIssue(op,a,finalContext.pins)||Pins.issue(op,snapshot,finalContext.pins,finalContext.aliases)||actionIssue(op,a,snapshot)});
+    const finalContext=await auditContext(db,a),final=prepare({...(a.settings||{}),journal:source.journal,reservations:source.reservations,events:source.events,snapshot,period:{...a.period},scope:a.scope||a.settings?.scope||'all',coverageVerified:true,gapCents:after.gap,historyBookings:sourceHistory(a,source,snapshot,finalContext.context)},{sourceVerified:true,approveNew:a.approveNew===true,aliases:finalContext.aliases,validate:op=>skipIssue(op,a,finalContext.pins)||Pins.issue(op,snapshot,finalContext.pins,finalContext.aliases)||actionIssue(op,a,snapshot)});
     held=final.held||held;const state=after.gap===0&&!final.operations?.length&&!held.some(h=>h.gapCents)?'done':'attention';
     await progress(state,state==='done'?'The verified monetary difference is zero. Financial corrections and their final reads are saved in history.':final.operations?.length?'The verified batch limit was reached. Start another automatic audit for the remaining proven corrections.':'The remaining difference needs stronger booking, billing or seller evidence; no unsupported correction was sent.',{finishedAt:Date.now(),snapshotId:snapshot.id,verifiedSnapshotId:snapshot.id,jobs,latestJob:jobs.at(-1)||'',counts:counts(),held,remainingReady:final.operations?.length||0,after:{operaCents:after.opera,approvedCents:after.approved,pendingCents:after.pending,gapCents:after.gap,currency:after.currency}});
     return {state,before,after,results:allResults,jobs,held};
