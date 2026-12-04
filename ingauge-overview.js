@@ -28,7 +28,7 @@
       if(!Number.isSafeInteger(r[bucket]+amount))throw Error('The revenue total exceeds the supported money range.');
       r[bucket]+=amount;if(status==='REVIEWED'){r.reviewed+=amount;r.reviewedCount++;}else r[bucket==='approved'?'approvedCount':'pendingCount']++;if(status==='APPROVED')r.approvedOnly+=amount;r.records.push(row);
       const contributor=C.id(row.contributorId),pid=contributor||'unassigned';
-      if(!people.has(pid))people.set(pid,{id:pid,name:contributor?(C.text(row.seller)||'Contributor '+contributor):'Unassigned seller',active:false,listed:false,approved:0,pending:0,count:0,pendingCount:0,today:0,records:[]});
+      if(!people.has(pid))people.set(pid,{id:pid,name:contributor?((/^unknown( user)?$/i.test(C.text(row.seller))?'':C.text(row.seller))||(/^unknown( user)?$/i.test(C.text(row.seller))?'Former seller (ID '+contributor+')':'Contributor '+contributor)):'Unassigned seller',active:false,listed:false,approved:0,pending:0,count:0,pendingCount:0,today:0,records:[]});
       const person=people.get(pid);person[bucket]+=amount;person.count++;if(bucket==='pending')person.pendingCount++;person.records.push(row);if(!contributor)r.unassigned++;
       const productKey=C.id(row.productId)||'unassigned';if(!products.has(productKey))products.set(productKey,{id:productKey,name:C.text(row.product)||'Unassigned product',approved:0,pending:0});products.get(productKey)[bucket]+=amount;
       if(!days.has(date))days.set(date,{day:date,approved:0,pending:0});days.get(date)[bucket]+=amount;
