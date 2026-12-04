@@ -70,7 +70,7 @@
       {const bk0=resolveBooking(r,d),dec=C.lineDecision(r,bk0&&bk0.confirmation,events,lineRules,{upsOnly}),lk=dec.key;if(!dec.rule&&packageScope.excluded(r)){dec.ignore=true;result.excludedPackageCount++;excludedPackageUnits+=exact;result.excludedPackageCents=rounded(excludedPackageUnits);}let ln=lineMap.get(lk);if(!ln){ln={key:lk,code:dec.code,pkg:dec.pkg,label:dec.desc,family,manual:!dec.auto,count:0,cents:0,bookingCount:0,ignoredCount:0,ignoredCents:0,rule:dec.rule,rows:[]};lineMap.set(lk,ln);}ln.count++;ln.cents=add(ln.cents,value);ln.rows.push({d:String(r.BUSINESS_DATE||'').trim(),t:String(r.TRX_NO||'').trim(),f:String(r.REFERENCE||r.REMARK||r.TRX_DESC||'').replace(/\s+/g,' ').trim(),g:String(r.GUEST_FULL_NAME||'').trim(),m:String(r.ROOM||'').trim(),c:value,i:dec.ignore?1:0});if(dec.booking)ln.bookingCount++;
 
         if(dec.ignore){ln.ignoredCount++;ln.ignoredCents=add(ln.ignoredCents,value);const wb=result.withBooking;wb.cents=add(wb.cents,value);wb.count++;const nm=dec.pkg||dec.code;wb.codes[nm]=(wb.codes[nm]||0)+1;continue;}}
-      if(exact%10000000000n!==0n)throw Error('Opera code '+code+' contains sub-cent precision. Check its exact net amount before including it in upsell corrections.');
+      if(exact%10000000000n!==0n)warning('subcent','Opera code '+code+' has amounts with fractions of a cent. The totals use 2 decimals; corrections for these rows need an exact amount check');
       if(family==='BB'&&!auto&&!/upsell/i.test(Object.values(r).join(' ')))warning('breakfast','Breakfast postings without upsell notes need a scope check');
 
       const g=group(family);g.opera=add(g.opera,value);g.countOpera++;result.opera=add(result.opera,value);const t=daily(d);t.opera=add(t.opera,value);
