@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v705-sellermap';
+const CACHE_NAME = 'ibis-ops-shell-v713-matchbookings';
 
 const SHELL_FILES = [
   './',

@@ -14,7 +14,7 @@
     const issue=contextIssue(intent);if(issue)throw Error(issue);
     const normal=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
     if(normal(c.auditHotelName||c.name)!==normal(intent.binding.property))throw Error('This Opera connection is for '+(c.auditHotelName||c.name)+'. Set the Opera link, property code and IN-Gauge hotel name for '+intent.binding.property+' in Connection settings, then continue.');
-    return {...c,historyDays:0,period:{...intent.period},journalCodes:[...intent.codes]};
+    return {...c,historyDays:0,reservationDays:60,period:{...intent.period},journalCodes:[...intent.codes]};
   }
   async function collect({automationId=null}={}){
     if(state.busy)return;state.busy=true;

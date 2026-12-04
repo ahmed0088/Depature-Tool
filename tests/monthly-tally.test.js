@@ -141,3 +141,17 @@ test('difference reference never marks a financial discrepancy done without veri
   assert(/Source evidence by difference/.test(html) && /data-mt-copy/.test(html));assert(!/data-mt-step-done|Done in IN-Gauge|Remaining difference/.test(html));assert.equal(T.fixSteps(r,new Set(rows.map(x=>x.key))),html,'local check marks cannot reduce an observed financial gap');
   assert.equal(T.fixSteps({ ...r, evidence: [] }), '');
 });
+
+test('v706: manual ticks never change the difference; guided flow is shown', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'monthly-tally.js'), 'utf8');
+  assert(/Fix in IN-Gauge for me/.test(src) && /data-mt-flow/.test(src));
+  assert(!/left-=Number\(n\.dataset\.gap\)/.test(src), 'ticks must not lower the difference');
+});
+
+test('v711: tie-out explains the whole journal total', () => {
+  const j = [post(1, '100'), post(2, '50', { TRX_CODE: '9999' })];
+  const r = run(j, []);
+  assert.equal(r.tie.sheet, 15000);
+  assert.equal(r.tie.count, 2);
+  assert.equal(r.opera + r.tie.unmapped, r.tie.sheet);
+});

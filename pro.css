@@ -3768,7 +3768,7 @@ html, body { background: var(--bg); }
 .gp-cloud-set{margin-top:10px;font-size:.82rem;color:var(--text3)}.gp-cloud-set summary{cursor:pointer}
 .gp-agent-st{margin-top:10px;display:inline-block;padding:4px 10px;border-radius:99px;font-size:.78rem;border:1px solid var(--border);background:var(--card)}.gp-agent-st.on{border-color:color-mix(in srgb,#10b981 55%,var(--border));color:var(--text)}
 .gp-agent-on{display:flex;gap:8px;align-items:center;margin:10px 0 6px;font-size:.88rem;color:var(--text);cursor:pointer}
-:root { --ho-css: "v705"; }
+:root { --ho-css: "v713"; }
 .rent-bp-card:empty { display: none; }
 .rent-bp-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 10px; } .rent-bp-h span { color: var(--text3); font-size: .78rem; }
 .rent-bp { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
@@ -4288,3 +4288,16 @@ button,a,summary,select,input,label,[role="button"],[onclick]{touch-action:manip
 .iga-easy-map-row select{flex:1 1 180px;min-height:40px}
 .iga-easy-map-row button{min-height:40px}
 .iga-easy-group{margin:6px 0}.iga-easy-group>summary{cursor:pointer}
+
+/* v706: guided Fix in IN-Gauge flow */
+.mt-flow{margin:14px 0;padding:14px;border:1px solid var(--accent);border-radius:14px;background:var(--card)}
+.mt-flow h4{margin:0 0 6px;font-size:1.05rem}
+.mt-flow-steps{list-style:none;margin:8px 0;padding:0}
+.mt-flow-steps li{display:flex;flex-direction:column;gap:2px;padding:8px 0 8px 12px;border-left:3px solid var(--border2)}
+.mt-flow-steps li.is-ok{border-left-color:#1f9d55}
+.mt-flow-steps li span{color:var(--text3);font-size:.85rem}
+.mt-flow-actions{display:flex;gap:8px;flex-wrap:wrap}.mt-flow-actions .btn{min-height:44px}
+.mt-match{margin:10px 0;padding:10px;border:1px solid var(--gold,#c9a24a);border-radius:10px}
+.mt-match .mt-match-row{font-size:13px;margin:6px 0;border-top:1px solid rgba(128,128,128,.25);padding-top:6px}
+.mt-match select{width:100%;max-width:100%;margin-top:4px}
+.mt-match-ok{display:block;margin:10px 0}

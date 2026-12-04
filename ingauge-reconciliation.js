@@ -37,6 +37,18 @@
    if(!f){const u=key(text(r.confirmation),r.businessDate);if(!unknownByDay.has(u))unknownByDay.set(u,[]);unknownByDay.get(u).push(r);}
    const k2=key(text(r.confirmation),f,r.businessDate);if(!confRecords.has(k2))confRecords.set(k2,[]);confRecords.get(k2).push(r);
   }
+  // Plain-language reason a posting has no single booking (read only, from the reports already loaded).
+  const inactiveByName=new Map();for(const r of reservations){const name=norm(r.FULL_NAME),st=text(r.SHORT_RESV_STATUS);if(name&&!active.has(st)){if(!inactiveByName.has(name))inactiveByName.set(name,new Set());inactiveByName.get(name).add(st||'no status');}}
+  const stayRows=[].concat(...sourceIndex.values()),diagnose=p=>{
+   const day=p.day,rm=room(p.room),mine=sourceIndex.get(norm(p.guest))||[],cover=mine.filter(r=>r.arrival<=day&&day<=r.departure);
+   const arr=stayRows.map(r=>r.arrival).sort(),rep=arr.length?' Loaded Reservation Detail: '+stayRows.length+' stays, earliest arrival '+arr[0]+'.':' No stays loaded.';
+   if(mine.length&&!cover.length)return 'Guest found, but no stay covers '+day+' (stays: '+mine.slice(0,3).map(r=>r.arrival+' to '+r.departure).join(', ')+'). The reservation may be outside the loaded report window.'+rep;
+   if(cover.length&&!cover.some(r=>r.room===rm))return 'Guest found on '+day+' in room '+[...new Set(cover.map(r=>r.room))].join('/')+', not room '+rm+'. Check room moves or billing routing.';
+   if(cover.length>1)return cover.length+' stays of this guest cover '+day+' in this room. Pick the right confirmation.';
+   if(inactiveByName.has(norm(p.guest)))return 'Guest only appears with a reservation status that is not counted ('+[...inactiveByName.get(norm(p.guest))].join(', ')+').';
+   const sameRoom=stayRows.filter(r=>r.room===rm&&r.arrival<=day&&day<=r.departure);
+   if(sameRoom.length)return 'Room '+rm+' has a booking on '+day+' under a different name ('+sameRoom.slice(0,2).map(r=>r.name).join(', ')+'). Check the guest name on the bill.';
+   return 'Neither this guest nor room '+rm+' appears in the loaded reservation report for '+day+'. The stay is probably outside the report window or already checked out.'+rep;};
   const upsCodes=C.upsellDefaultCodes(journal,period,reportDate,s.settings.currency),packageScope=C.packageCodeScope(excludedPackageCodes),groups=new Map(),unresolved=[],seen=new Map();let excluded=0,withBooking=0;
   for(const j of journal){
    const day=reportDate(j.BUSINESS_DATE),f=map[text(j.TRX_CODE)],automatic=/\[NA\s+Pkgs\./i.test(text(j.REFERENCE)+' '+text(j.REMARK));if((input.lineRules?.[C.lineInfo(j).key]==='ignore'||!input.lineRules?.[C.lineInfo(j).key]&&packageScope.excluded(j))||!C.withinPeriod(day,period)||!labels[f]||scope!=='all'&&(scope==='automatic')!==automatic){excluded++;continue;}
@@ -137,7 +149,7 @@
    }
    const possible=s.records.filter(r=>C.withinPeriod(r.businessDate,period)&&r.businessDate===p.day&&room(r.room)===room(p.room)&&family(r)===p.family&&r.totalCents===p.cents&&(C.isRevenueStatus(r.status)||r.status==='PENDING'));
    if(possible.length===1){make('identity',[p],possible,'A charge with the same room, date and amount already exists, but the journal confirmation is not uniquely verified.','Check the reservation or routed bill. No addition or denial is proposed from this match alone.',{canReview:false,candidates:p.candidates});}
-   else make('booking',[p],[],p.candidates.length?'More than one reservation matches this posting.':'Reservation Detail does not uniquely identify this posting.','Check the bill and choose the owning confirmation before reviewing a request.',{canReview:!p.automatic&&p.candidates.length>0&&p.cents>0&&p.currency===text(s.settings.currency).toUpperCase(),candidates:p.candidates});
+   else make('booking',[p],[],p.candidates.length?'More than one reservation matches this posting.':'Reservation Detail does not uniquely identify this posting. '+diagnose(p),'Check the bill and choose the owning confirmation before reviewing a request.',{canReview:!p.automatic&&p.candidates.length>0&&p.cents>0&&p.currency===text(s.settings.currency).toUpperCase(),candidates:p.candidates});
   }
   const referenced=new Set(cases.flatMap(c=>c.records.map(r=>r.id)));
   for(const [k,rows]of confRecords){
@@ -151,11 +163,11 @@
   cases.sort((a,b)=>(b.canReview-a.canReview)||Math.abs(b.gapCents)-Math.abs(a.gapCents)||a.from.localeCompare(b.from));
   return {ready:true,cases,period:{...period},snapshotId:s.id,binding:C.binding(s.binding),scope,excluded,withBooking,stats:{amount:cases.filter(c=>['amount','date','unmapped','product'].includes(c.kind)).length,missing:cases.filter(c=>['missing','split-missing'].includes(c.kind)).length,pending:cases.filter(c=>['pending','pending-booking'].includes(c.kind)).length,review:cases.filter(c=>!c.canReview||['duplicate','booking','denied'].includes(c.kind)).length}};
  }
- function bookingDetails(input,caseKey,confirmation){
+ function bookingDetails(input,caseKey,confirmation,loose){
   const result=analyse(input),item=result.cases.find(c=>c.key===caseKey);if(!result.ready||!item?.canChooseBooking)throw Error(result.reason||'This case changed or needs a different billing review. Refresh the comparison.');
   const conf=text(confirmation);if(!/^\d{1,24}$/.test(conf))throw Error('Enter the booking confirmation number using digits only.');
   const p=item.posts[0],raw=input.journal.find(j=>text(j.TRX_NO)===p.id),explicit=text(raw.CONFIRMATION_NO||raw.CONFIRMATION_NUMBER);if(explicit&&explicit!==conf)throw Error('The journal already names confirmation '+explicit+'. Check the number against the Opera bill.');
-  const reservations=input.reservations||[],known=reservations.filter(r=>text(r.CONFIRMATION_NO)===conf),named=known.filter(r=>norm(p.guest)&&norm(r.FULL_NAME)===norm(p.guest));
+  const reservations=input.reservations||[],known=reservations.filter(r=>text(r.CONFIRMATION_NO)===conf),named=known.filter(r=>norm(p.guest)&&(norm(r.FULL_NAME)===norm(p.guest)||loose===true&&nameMatch(p.guest,r.FULL_NAME)));
   if(known.some(r=>norm(r.FULL_NAME))&&!named.length)throw Error('That confirmation belongs to a different guest in Reservation Detail. Check the number or upload the corrected reservation report.');
   const records=input.snapshot.records.filter(r=>r.confirmation===conf),stays=(named.length?named.map(r=>({arrival:reportDate(r.TRUNC_BEGIN),departure:reportDate(r.TRUNC_END),room:room(r.ROOM_NO||r.DISP_ROOM_NO),roomType:text(r.ROOM_CATEGORY_LABEL)})):records.map(r=>({arrival:C.day(r.arrival),departure:C.day(r.departure),room:room(r.room),roomType:''}))).filter(r=>r.arrival&&r.departure&&r.arrival<=r.departure);
   const dates=[...new Map(stays.map(r=>[key(r.arrival,r.departure),r])).values()],stay=dates.length===1?dates[0]:null,warnings=[];
@@ -167,7 +179,7 @@
   return {item,post:p,confirmation:conf,arrival:stay?.arrival||'',departure:stay?.departure||'',roomType:stay?.roomType||'',source:named.length?'Reservation Detail':stay?'Existing IN-Gauge stay':'Opera bill required',needsStay:!stay,warnings,relatedPostings:[...new Map(relatedPostings.map(p=>[p.id,p])).values()],records:records.map(r=>({id:r.id,product:r.product,seller:r.seller,status:r.status,day:r.businessDate,cents:C.reportingRecord(r).totalCents})),sourceSignature:C.stable(raw)};
  }
  function resolveBooking(input,caseKey,choice={}){
-  const details=bookingDetails(input,caseKey,choice.confirmation);if(choice.bookingVerified!==true)throw Error('Confirm that you checked this confirmation against the Opera bill.');
+  const details=bookingDetails(input,caseKey,choice.confirmation,choice.loose===true);if(choice.bookingVerified!==true)throw Error('Confirm that you checked this confirmation against the Opera bill.');
   if(choice.sourceSignature!==details.sourceSignature)throw Error('The Opera posting changed since the booking check. Check it again.');
   const arrival=details.arrival||C.day(choice.arrival),departure=details.departure||C.day(choice.departure);if(!arrival||!departure||arrival>departure)throw Error('Enter the actual booking arrival and departure dates in the correct order.');
   const p=details.post,proof={schema:1,verified:true,transaction:p.id,confirmation:details.confirmation,sourceSignature:details.sourceSignature,snapshotId:input.snapshot.id,binding:C.binding(input.snapshot.binding),period:{...input.period},day:p.day,arrival,departure,roomType:details.roomType,source:details.source,warnings:details.warnings};
@@ -178,6 +190,36 @@
   if(found.length!==1)throw Error('Several billing cases need checking. Review the source postings before selecting a change.');
   const item={...found[0],key:caseKey,bookingReview:proof,bookingReviews:proofs};item.reason+=' Confirmation '+proof.confirmation+' was entered and checked by the reviewer for Opera posting'+(proofs.length>1?'s ':' ')+proofs.map(b=>b.transaction).join(', ')+'; the posting date stays '+p.day+'.';
   return {item,details,proof,proofs,settled:false};
+ }
+
+ // Flexible guest-name match for the bulk booking suggestions: order, case, accents, titles and partial names.
+ function nameTokens(v){return (norm(v)||'').split(' ').filter(Boolean);}
+ function lev1(a,b){if(a===b)return true;if(Math.abs(a.length-b.length)>1||Math.min(a.length,b.length)<5)return false;let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;if(a.length===b.length)return a.slice(i+1)===b.slice(i+1);const [l,t]=a.length>b.length?[a,b]:[b,a];return l.slice(i+1)===t.slice(i);}
+ function nameMatch(a,b){const x=nameTokens(a),y=nameTokens(b);if(!x.length||!y.length)return '';if(x.join(' ')===y.join(' '))return 'exact';
+  const [small,big]=x.length<=y.length?[x,y]:[y,x];if(small.length<2&&small[0].length<4)return '';
+  const used=new Set();for(const t of small){const i=big.findIndex((u,k)=>!used.has(k)&&(u===t||lev1(u,t)));if(i<0)return '';used.add(i);}return 'partial';}
+ function suggestBookings(input){
+  const result=analyse(input);if(!result.ready)return {ready:false,reason:result.reason,auto:[],pick:[],none:[]};
+  const stays=[];for(const r of input.reservations||[]){const conf=text(r.CONFIRMATION_NO),a=reportDate(r.TRUNC_BEGIN),d=reportDate(r.TRUNC_END);if(!/^\d{1,24}$/.test(conf)||!a||!d||!norm(r.FULL_NAME)||!active.has(text(r.SHORT_RESV_STATUS)))continue;stays.push({conf,name:text(r.FULL_NAME),room:room(r.ROOM_NO||r.DISP_ROOM_NO),arrival:a,departure:d});}
+  const dayNum=d=>Date.parse(d+'T12:00:00Z')/86400000,gap=(day,r)=>day<r.arrival?dayNum(r.arrival)-dayNum(day):day>r.departure?dayNum(day)-dayNum(r.departure):0;
+  const out={ready:true,auto:[],pick:[],none:[],stays:stays.length};
+  for(const item of result.cases){if(!item.canChooseBooking)continue;const p=item.posts[0],rm=room(p.room);
+   const head={caseKey:item.key,id:p.id,guest:p.guest,room:p.room,day:p.day,cents:p.cents,product:item.product};
+   const named=stays.map(r=>({...r,how:nameMatch(p.guest,r.name),dist:gap(p.day,r),roomOk:r.room===rm})).filter(r=>r.how);
+   const byConf=rows=>[...new Map(rows.sort((a,b)=>a.dist-b.dist).map(r=>[r.conf+'|'+r.arrival+'|'+r.departure,r])).values()];
+   const opt=r=>({conf:r.conf,name:r.name,room:r.room,arrival:r.arrival,departure:r.departure,dist:r.dist,how:r.how,roomOk:r.roomOk});
+   if(!named.length){const same=byConf(stays.filter(r=>r.room===rm&&gap(p.day,r)===0).map(r=>({...r,how:'room only',dist:0,roomOk:true})));
+    if(same.length)out.pick.push({...head,reason:'No guest named like this in Reservation Detail. Room '+p.room+' is booked on '+p.day+' by:',options:same.slice(0,5).map(opt)});
+    else out.none.push({...head,reason:'No guest named like this and nothing in room '+p.room+' on '+p.day+' in the loaded Reservation Detail ('+stays.length+' stays). The booking is outside that report.'});continue;}
+   const cover=byConf(named.filter(r=>r.dist===0));
+   let best=cover;if(cover.length>1){const withRoom=cover.filter(r=>r.roomOk);if(withRoom.length===1)best=withRoom;}
+   if(best.length===1){const r=best[0];
+    if(r.how==='exact'||r.roomOk)out.auto.push({...head,...opt(r),note:(r.how==='partial'?'Partial name "'+r.name+'", room matches. ':'')+(r.roomOk?'':'Room '+r.room+' in the booking, '+p.room+' on the posting (room move?). ')});
+    else out.pick.push({...head,reason:'Partial name match and a different room. Check it.',options:[opt(r)]});continue;}
+   if(best.length>1){out.pick.push({...head,reason:best.length+' stays of this guest cover '+p.day+'. Choose one.',options:best.slice(0,5).map(opt)});continue;}
+   const near=byConf(named).slice(0,5);out.pick.push({...head,reason:'No stay of this guest covers '+p.day+'. Nearest stay'+(near.length>1?'s':'')+':',options:near.map(opt)});
+  }
+  return out;
  }
  function seller(post,s,aliases=[]){
   const note=post.note||'';for(const re of [/\*{1,2}\s*([A-Za-z][A-Za-z .'-]*?)(?=\s+-\s+\d|\*{1,2}|\||$)/gi,/(?:upsold|upsell|sold)\s*(?:by\s+)?([A-Za-z][A-Za-z .'-]+)\s*$/gi,/(?:breakfast|pax)\s+([A-Za-z][A-Za-z .'-]+)\s*$/gi]){for(const m of note.matchAll(re)){const who=C.resolveSeller(m[1].trim(),s.contributors,aliases);if(who.state==='matched')return {person:who.person,basis:'Opera note',named:m[1].trim(),reason:'The note names '+m[1].trim()+'. Posted by '+(post.cashier||post.login)+'. Confirm credit before saving.'};}}
@@ -221,5 +263,5 @@
   return op;
  }
  function approvedDelta(op,s){const before=s.records.find(r=>r.id===String(op.recordId||'')),old=C.isRevenueStatus(before?.status)?before.totalCents:0,nextStatus=op.action==='approve'?'APPROVED':['deny','delete'].includes(op.action)?'':op.statusAfter,next=C.isRevenueStatus(nextStatus)?(op.action==='approve'?before?.totalCents:op.values?.totalCents):0;return Number.isSafeInteger(next)?next-old:0;}
- return {learnedStays,analyse,proposal,seller,approvedDelta,bookingDetails,resolveBooking};
+ return {learnedStays,analyse,proposal,seller,approvedDelta,bookingDetails,resolveBooking,suggestBookings,nameMatch};
 });
