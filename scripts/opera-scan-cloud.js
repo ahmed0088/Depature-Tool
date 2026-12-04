@@ -100,6 +100,18 @@ function createResultPublisher(FB,path){
   previousEvidence=evidence;previousMeta=signature;return true;
  };
 }
+function scanPush(result){
+ const st=result.state,name=String(result.target?.name||result.target?.property||'Opera').slice(0,60);
+ const lists=(result.screens||[]).filter(s=>s.state==='complete').length,reps=(result.reports||[]).filter(s=>s.state==='collected').length;
+ const head={done:'Opera scan done',partial:'Opera scan finished with gaps',cancelled:'Opera scan stopped'}[st]||'Opera scan failed';
+ const what=lists+' daily lists, '+reps+' reports collected.';
+ const body=st==='failed'?(String(result.error||'It did not finish').slice(0,160).replace(/[.\s]+$/,'')+'. Nothing in Opera was changed.'):st==='cancelled'?'Stopped. Nothing in Opera was changed.':what+(st==='partial'?' Open HotelOps to see what is missing.':'');
+ return {title:head+' · '+name,message:body,priority:st==='done'||st==='cancelled'?3:4,tags:[st==='done'?'white_check_mark':st==='cancelled'?'stop_button':'warning']};
+}
+async function notifyPhone(FB,result){
+ try{const n=await FB.mine('ntfy');if(!n||!/^hotelops-[a-z0-9]{12,40}$/.test(String(n.topic||'')))return false;
+  const r=await fetch('https://ntfy.sh/',{method:'POST',body:JSON.stringify({topic:n.topic,...scanPush(result)})});return r.ok;}catch(_){return false;}
+}
 async function main(){
  const FB=await fbOpen(),tag=String(E.RUN_TAG||'');if(!/^osc[a-z0-9]{8,60}$/.test(tag))throw Error('Invalid scan tag.');
  if(E.MODE==='inspect'){console.log('Saved scan read-only check: '+JSON.stringify(await require('./opera-scan-inspect').inspectSaved(FB,tag,String(E.HOTELOPS_HOTEL||''))));return;}
@@ -191,7 +203,8 @@ async function main(){
   if(browser)await browser.close();
   for(const p of ['operaCloudWant','operaCloudCode','operaCloudAuthChoice']){const v=await FB.get(p).catch(()=>null);if(v?.tag===tag)await FB.del(p);}
   await FB.del(key+'/request');await FB.del('operaScanCancel/'+tag);
-  await FB.put('operaScanHistory/'+tag,{at:result.at,finishedAt:result.finishedAt||Date.now(),state:result.state,target:result.target||null,lists:result.screens.filter(s=>s.state==='complete').length,reports:(result.reports||[]).filter(s=>s.state==='collected').length});
+  const pushed=await notifyPhone(FB,result);
+  await FB.put('operaScanHistory/'+tag,{at:result.at,finishedAt:result.finishedAt||Date.now(),state:result.state,target:result.target||null,lists:result.screens.filter(s=>s.state==='complete').length,reports:(result.reports||[]).filter(s=>s.state==='collected').length,pushed});
   const history=await FB.get('operaScanHistory')||{};
   const expired=Object.entries(history).sort((a,b)=>Number(b[1]?.at||0)-Number(a[1]?.at||0)).filter((x,i)=>i>=10||Date.now()-Number(x[1]?.at||0)>7*864e5);
   for(const [old] of expired)if(/^osc[a-z0-9]{8,60}$/.test(old)&&old!==tag){await FB.del('operaScanRuns/'+old);await FB.del('operaScanHistory/'+old);}
