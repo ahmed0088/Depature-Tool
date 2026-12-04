@@ -35,7 +35,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-check-compat.js"></script>
 
 <!-- App styles -->
-<meta name="ho-version" content="v695"/>
+<meta name="ho-version" content="v696"/>
 <link rel="stylesheet" href="styles.css"/>
 <link rel="stylesheet" href="pro.css"/>
 <link rel="stylesheet" href="immig-page.css"/>
@@ -328,6 +328,23 @@
 <link rel="stylesheet" href="enrolment-excel.css"/>
 </head>
 <body>
+<div id="hoBoot" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:100002;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#14110f;color:#fff;font:600 15px system-ui,sans-serif;transition:opacity .25s"><div style="font-size:22px;font-weight:700;letter-spacing:.3px">HotelOps</div><div style="width:min(260px,70vw);height:6px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden"><div id="hoBootBar" style="height:100%;width:3%;background:#34d399;transition:width .2s"></div></div><div id="hoBootPct" style="opacity:.7;font-weight:500;font-size:13px">Loading… 0%</div></div>
+<script>
+// Startup progress: counts the app files already loaded (same-origin scripts/styles). The splash goes away when the page is ready.
+(function () {
+  var bar = document.getElementById('hoBootBar'), pct = document.getElementById('hoBootPct'), box = document.getElementById('hoBoot'), TOTAL = 170, t0 = Date.now();
+  function stop() { clearInterval(iv); if (!box) return; box.style.opacity = '0'; setTimeout(function () { if (box.parentNode) box.parentNode.removeChild(box); }, 300); }
+  var iv = setInterval(function () {
+    try {
+      var n = performance.getEntriesByType('resource').filter(function (e) { return e.name.indexOf(location.origin) === 0 && /\.(js|css)(\?|$)/.test(e.name); }).length;
+      var p = Math.max(3, Math.min(97, Math.round(n / TOTAL * 100)));
+      bar.style.width = p + '%'; pct.textContent = 'Loading… ' + p + '%';
+    } catch (_) {}
+    if (Date.now() - t0 > 25000) stop();
+  }, 120);
+  document.addEventListener('DOMContentLoaded', function () { try { bar.style.width = '100%'; pct.textContent = 'Ready'; } catch (_) {} setTimeout(stop, 120); });
+})();
+</script>
 
 <!-- ══════════════════════════════════════════════════════
      LOGIN SCREEN
