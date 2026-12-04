@@ -37,9 +37,10 @@
    if(!f){const u=key(text(r.confirmation),r.businessDate);if(!unknownByDay.has(u))unknownByDay.set(u,[]);unknownByDay.get(u).push(r);}
    const k2=key(text(r.confirmation),f,r.businessDate);if(!confRecords.has(k2))confRecords.set(k2,[]);confRecords.get(k2).push(r);
   }
-  const upsCodes=C.upsellDefaultCodes(journal,period,reportDate),packageScope=C.packageCodeScope(excludedPackageCodes),groups=new Map(),unresolved=[],seen=new Map();let excluded=0,withBooking=0;
+  const upsCodes=C.upsellDefaultCodes(journal,period,reportDate,s.settings.currency),packageScope=C.packageCodeScope(excludedPackageCodes),groups=new Map(),unresolved=[],seen=new Map();let excluded=0,withBooking=0;
   for(const j of journal){
    const day=reportDate(j.BUSINESS_DATE),f=map[text(j.TRX_CODE)],automatic=/\[NA\s+Pkgs\./i.test(text(j.REFERENCE)+' '+text(j.REMARK));if((input.lineRules?.[C.lineInfo(j).key]==='ignore'||!input.lineRules?.[C.lineInfo(j).key]&&packageScope.excluded(j))||!C.withinPeriod(day,period)||!labels[f]||scope!=='all'&&(scope==='automatic')!==automatic){excluded++;continue;}
+   if(C.lineDecision(j,'',input.events,input.lineRules,{upsOnly:upsCodes.has(text(j.TRX_CODE))}).ignore){withBooking++;continue;}
    const tx=text(j.TRX_NO),debit=amount(j.CASHIER_DEBIT),credit=amount(j.CASHIER_CREDIT);if(!/^\d+$/.test(tx)||debit===null||credit===null)throw Error('An Opera posting has no valid transaction ID or amount.');
    const signature=C.stable(j);if(seen.has(tx)){if(seen.get(tx)!==signature)throw Error('Conflicting copies of an Opera transaction.');continue;}seen.set(tx,signature);
    const note=[...new Set([text(j.REFERENCE),text(j.REMARK)].filter(Boolean))].join(' | '),rooms=new Set([room(j.ROOM)]);

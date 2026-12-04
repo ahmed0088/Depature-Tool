@@ -203,8 +203,8 @@
   // ignore = the reviewer's choice for this line, else the automatic rule (a system login added the package).
   const INCLUDED_PKG=/^BB[A-Z0-9]+$/;
   // opts.upsOnly: this hotel's journal has UPS packages, so only UPS* packages count; every other package starts on Remove.
-  function upsellDefaultCodes(rows,period,dateOf){
-    const codes=new Set();for(const row of rows||[]){const day=dateOf(row.BUSINESS_DATE);if(withinPeriod(day,period)&&/^UPS/i.test(lineInfo(row).pkg||''))codes.add(text(row.TRX_CODE));}return codes;
+  function upsellDefaultCodes(rows,period,dateOf,currency){
+    const codes=new Set();for(const row of rows||[]){const day=dateOf(row.BUSINESS_DATE);if((!currency||text(row.CURRENCY1||currency).toUpperCase()===currency.toUpperCase())&&withinPeriod(day,period)&&/^UPS/i.test(lineInfo(row).pkg||''))codes.add(text(row.TRX_CODE));}return codes;
   }
   function lineDecision(row,confirmation,events,rules,opts){
     const info=lineInfo(row),byCode=info.auto&&(opts&&opts.upsOnly&&info.pkg?!/^UPS/i.test(info.pkg):INCLUDED_PKG.test(info.pkg)),booking=byCode||(info.auto&&!!info.pkg&&!!withBooking(info.note,confirmation,events)),rule=rules&&rules[info.key];

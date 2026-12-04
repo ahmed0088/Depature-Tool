@@ -49,7 +49,7 @@
     if(!['all','manual','automatic'].includes(scope))throw Error('Choose a valid comparison scope.');
     const result={...dates,month,currency,scope,opera:0,approved:0,pending:0,approvedOnly:0,reviewed:0,approvedCount:0,reviewedCount:0,amountRounding:[],excluded:0,unmapped:[],warnings:[],products:[],daily:[],journalReady:Array.isArray(journal),snapshotReady:false,withBooking:{cents:0,count:0,codes:{}},lines:[]};
     const packageScope=C.packageCodeScope(excludedPackageCodes);result.excludedPackageCount=0;result.excludedPackageCents=0;result.packageScope={excludedPackageCodes:[...packageScope.codes]};
-    const upsCodes=C.upsellDefaultCodes(journal,dates,dateOf);
+    const upsCodes=C.upsellDefaultCodes(journal,dates,dateOf,currency);
     const resolveBooking=bookingResolver(reservations,dateOf),evidence=new Map(),journalDays=new Set(),lineMap=new Map();
     const entry=(confirmation,day,family,unknown='')=>{const key=JSON.stringify([confirmation||'@'+unknown,day,family]);if(!evidence.has(key))evidence.set(key,{key,confirmation,day,family,product:FAMILIES[family]||'Unclassified products',opera:0,approved:0,pending:0,gap:0,transactions:[],records:[],rooms:new Set(),guests:new Set(),candidates:[],unresolved:!confirmation,credits:0,approvedCount:0,pendingCount:0});return evidence.get(key);};
     const families=new Set(Object.values(map).filter(f=>FAMILIES[f])),products=new Map(),days=new Map(),codes=new Map(),codeTotals=new Map(),seen=new Map();
