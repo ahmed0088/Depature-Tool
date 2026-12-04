@@ -4232,3 +4232,5 @@ select option, select optgroup { background: var(--input-bg,var(--card)); color:
 .acr-con[data-f="issues"] .acr-term .acl:not(.lv-e):not(.lv-w):not(.lv-ok):not(:last-child){display:none}
 .acr-term::-webkit-scrollbar{width:6px}.acr-term::-webkit-scrollbar-thumb{background:#22324a;border-radius:6px}
 @media(max-width:600px){.acr-term{height:46vh;max-height:380px;font-size:.72rem}.acr-term .atg{width:48px}.acr-con-h{flex-wrap:wrap}.acr-con-h span{flex:1 1 100%;order:9;margin:4px 0 0}}
+.acr-con-h .acr-stop{background:#3b1217;border-color:#7f1d1d;color:#fecaca}.acr-con-h .acr-stop[hidden]{display:none}.osc-console .osc-con-stop{background:#3b1217;border-color:#7f1d1d;color:#fecaca}
+.osc-console .osc-con-stop[hidden]{display:none}
