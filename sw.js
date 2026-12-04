@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v695-month-review';
+const CACHE_NAME = 'ibis-ops-shell-v696-faster-update';
 
 const SHELL_FILES = [
   './',
@@ -213,16 +213,38 @@ const SHELL_FILES = [
 const SHELL_URLS = new Set(SHELL_FILES.map(u => new URL(u, self.location.href).href));
 
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    // Files that did not change keep their copy from the previous version: ask the server "same as this ETag?" (a tiny
+    // 304 answer) instead of downloading ~190 files again. Anything else is fetched fresh, as before.
+    const olds = (await caches.keys()).filter(k => k !== CACHE_NAME && k.startsWith('ibis-ops-shell-'));
+    const total = SHELL_FILES.length; let done = 0, reused = 0;
+    const tell = async force => {
+      if (!force && done % 8) return;
+      try { (await self.clients.matchAll({ includeUncontrolled: true })).forEach(c => c.postMessage({ type: 'ho-sw-progress', done, total, reused })); } catch (_) {}
+    };
+    const oldCopy = async u => { for (const k of olds) { try { const r = await (await caches.open(k)).match(u); if (r) return r; } catch (_) {} } return null; };
+    const grab = async u => {
       // fresh from the server, never an old copy: "?sw=<version>" also gets past GitHub Pages' own cache (it can hand out a
       // file from before the update for ~10 minutes — the new page with an old script then broke a button). Kept under the plain name.
-      .then(cache => Promise.all(SHELL_FILES.map(u => {
-        const bust = u + (u.includes('?') ? '&' : '?') + 'sw=' + CACHE_NAME;
-        return fetch(new Request(bust, { cache: 'reload' })).then(res => { if (!res || !res.ok) throw new Error('could not fetch ' + u); return cache.put(u, res); });
-      })))
-      // no catch: if a file can't be fetched the update waits for next time, and the old version keeps working offline
-  );
+      const bust = u + (u.includes('?') ? '&' : '?') + 'sw=' + CACHE_NAME;
+      const old = await oldCopy(u), tag = old && old.headers.get('etag');
+      if (tag) {
+        try {
+          const res = await fetch(new Request(bust, { cache: 'no-store', headers: { 'If-None-Match': tag } }));
+          if (res.status === 304) { await cache.put(u, old.clone()); reused++; return; }
+          if (res.ok) { await cache.put(u, res); return; }
+        } catch (_) { /* fall through to a normal download */ }
+      }
+      const res = await fetch(new Request(bust, { cache: 'reload' }));
+      if (!res || !res.ok) throw new Error('could not fetch ' + u);
+      await cache.put(u, res);
+    };
+    await tell(true);
+    // no catch: if a file can't be fetched the update waits for next time, and the old version keeps working offline
+    await Promise.all(SHELL_FILES.map(u => grab(u).then(() => { done++; return tell(false); })));
+    await tell(true);
+  })());
   self.skipWaiting();
 });
 
