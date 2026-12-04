@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v681-large-enrolment';
+const CACHE_NAME = 'ibis-ops-shell-v682-guides-history';
 
 const SHELL_FILES = [
   './',
@@ -58,6 +58,18 @@ const SHELL_FILES = [
   './opera-auto-core.js',
   './opera-scan-core.js',
   './opera-audit-bridge.js',
+  './automation-help.js',
+  './automation-help.css',
+  './assets/automation-guides/opera.svg',
+  './assets/automation-guides/audit.svg',
+  './assets/automation-guides/sellers.svg',
+  './assets/automation-guides/neorcha.svg',
+  './assets/automation-guides/enrolment.svg',
+  './assets/automation-guides/excel.svg',
+  './assets/automation-guides/immigration.svg',
+  './assets/automation-guides/purpose.svg',
+  './assets/automation-guides/beds.svg',
+  './assets/automation-guides/td.svg',
   './opera-scan.js',
   './opera-scan.css',
   './immig-page.css',

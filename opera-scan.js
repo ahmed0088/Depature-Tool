@@ -40,6 +40,7 @@ function listen(path,fn){const r=ref(path);if(!r)return;r.on('value',s=>{fn(s.va
 function shell(){
  const root=el('operaScanRoot');if(!root)return;
  root.innerHTML=`<header class="osc-hero"><div class="osc-mark" aria-hidden="true">◉</div><div><p class="osc-eyebrow">OPERA CLOUD · READ & CHECK</p><h1>Opera workspace</h1><p>Read Opera, review balances and use the lists you choose.</p></div><span class="osc-pill" id="oscState">Ready</span></header>
+ ${W.HoAutomationHelp?.html('opera')||''}
  <div class="osc-main"><section class="osc-card"><div class="osc-heading"><div><h2 id="oscHotel">${esc(name())}</h2><p>Runs in the cloud. You can close this screen and return.</p></div></div>
  <details id="oscSettings"><summary>Hotel connection & scan settings</summary><div class="osc-form"><label>Opera Cloud link<input id="oscUrl" type="url" placeholder="https://…oraclecloud.com/…/OperaCloud" autocomplete="off"></label><label>IN-Gauge hotel name · optional<input id="oscHotelName" maxlength="150" placeholder="Hotel name used in IN-Gauge"></label><label>Opera property code<input id="oscProperty" maxlength="8" placeholder="Code shown in Opera’s top bar" autocomplete="off"></label>
 
@@ -156,7 +157,7 @@ function follow(tag){
  pollRun(tag,tok).catch(e=>{if(tok===S.token)error(e.message);});
 }
 async function loadEvidence(level='full'){
- const current=S.result;if(!terminal(current)||current.tag!==S.active?.tag)return;
+ const current=S.result;if(!terminal(current)||current.state==='unconfirmed'||current.tag!==S.active?.tag)return;
  const key=resultKey(current),tok=S.token,hotel=S.hotel;
  if(S.evidenceKey===key&&(S.evidenceLevel==='full'||S.evidenceLevel===level))return;
  if(S.evidencePending){await S.evidencePending.promise;if(tok!==S.token)return;return loadEvidence(level);}
@@ -228,7 +229,7 @@ async function pollRun(tag,tok){const pollId=++S.pollId;for(let i=0;i<180&&tok==
     scanLog('github','Cloud computer finished ('+(run.conclusion||'unknown')+'); checking its private result.');
     for(let attempt=0;attempt<6;attempt++){if(tok!==S.token||pollId!==S.pollId||S.active?.tag!==tag)return;if(terminal(S.result)&&S.result.state!=='unconfirmed')return;try{if(await recoverResult(tag,tok))return;}catch(_){scanLog('wait','Saved evidence is reconnecting. Retrying this exact run.');}if(attempt<5)await new Promise(r=>setTimeout(r,Math.min(1000*(attempt+1),5000)));}
     if(tok!==S.token||pollId!==S.pollId||terminal(S.result))return;
-    S.result={...(S.result||{}),tag,hotel:S.hotel,target:S.active.target,state:run.conclusion==='cancelled'?'cancelled':'unconfirmed',finishedAt:Date.now(),error:run.conclusion==='cancelled'?'The cloud run was cancelled. Recover its saved result to check any reports already collected.':'GitHub finished, but its saved result has not connected yet. Recover this run’s result before collecting again. Only verified reports and lists are used.'};scanLog('verify',S.result.error);paint();return;
+    S.result={...(S.result||{}),tag,hotel:S.hotel,target:S.active.target,state:'unconfirmed',finishedAt:Date.now(),error:run.conclusion==='cancelled'?'The cloud run was cancelled. Recover its saved result to check any reports already collected.':'GitHub finished, but its saved result has not connected yet. Recover this run’s result before collecting again. Only verified reports and lists are used.'};scanLog('verify',S.result.error);paint();return;
   }}
  }catch(e){if(tok===S.token){error(e.message);return;}}
  await new Promise(r=>setTimeout(r,10000));
@@ -336,12 +337,12 @@ function paintResults(){const r=S.result,ready=terminal(r)&&S.evidenceLevel==='f
  el('oscRecords').innerHTML=(r.screens||[]).filter(s=>s.state==='complete').map(s=>`<section data-osc-record-list="${s.kind}"><h3>${C.LABELS[s.kind]} · ${s.snapshot.total}</h3><div class="osc-table-wrap"><table><thead><tr><th>Room</th><th>Confirmation</th><th>Guest</th><th>Arrival</th><th>Departure</th><th>Balance</th></tr></thead><tbody>${s.snapshot.rows.map(x=>`<tr><td>${esc(x.room)}</td><td>${esc(x.conf)}</td><td>${esc(x.name)}</td><td>${esc(x.arrival)}</td><td>${esc(x.departure)}</td><td>${esc(x.balance??'—')}</td></tr>`).join('')}</tbody></table></div></section>`).join('');paintListView();paintFindings();
 }
 function paint(){if(!el('oscState'))return;
- const r=S.result,working=busy(),state=S.starting?'Starting':({done:'Complete',partial:'Partly read',failed:'Needs attention',cancelled:'Stopped',unconfirmed:'Needs verification',running:'Running'}[r?.state]||'Ready');el('oscState').textContent=state;el('oscState').dataset.state=state.toLowerCase();if(el('oscLiveProgress'))el('oscLiveProgress').hidden=!working&&!S.error&&!r?.error;
+ const r=S.result,working=busy(),state=S.starting?'Starting':({done:'Complete',partial:'Partly read',failed:'Needs attention',cancelled:'Stopped',unconfirmed:'Needs verification',running:'Running'}[r?.state]||'Ready');el('oscState').textContent=state;el('oscState').dataset.state=state.toLowerCase();if(el('oscLiveProgress'))el('oscLiveProgress').hidden=!S.active?.tag&&!S.error&&!r;
  el('oscStart').disabled=working||!permitted();el('oscBalanceStart').disabled=working||!permitted();el('oscStart').textContent=working?'Scan running…':'Run Opera scan';el('oscStop').hidden=!working;el('oscStop').disabled=!permitted();el('oscAuthMethod').disabled=working||!permitted();el('oscScanPart').disabled=working||!permitted();D.querySelectorAll('[data-osc-scan]').forEach(b=>b.disabled=working||!permitted());
  D.querySelectorAll('#oscSettings input,#oscSettings select,#oscSettings button,[data-osc-scope]').forEach(e=>e.disabled=!permitted()||working&&e.id!=='oscKey'&&e.dataset.oscAction!=='key');
  el('oscProgress').textContent=r?.error||r?.note||(S.starting?'Checking the cloud connection…':working?'Waiting for GitHub to start this scan…':'Ready to scan the selected hotel.');
  el('oscError').hidden=!S.error;el('oscError').textContent=S.error;
- const stages=['starting','signin','departures','reports','finished'],stage=terminal(r)?4:r?.stage==='reports'?3:C.KINDS.includes(r?.stage)||['bills','packages'].includes(r?.stage)?2:r?.stage==='starting'?0:working?1:-1;
+ const stages=['starting','signin','departures','reports','finished'],failed=['failed','cancelled','unconfirmed'].includes(r?.state),actual=failed?r?.failedStage:r?.stage,stage=terminal(r)&&!failed?4:actual==='reports'?3:C.KINDS.includes(actual)||['bills','packages'].includes(actual)?2:actual==='starting'?0:failed?1:working?1:-1;
  D.querySelectorAll('[data-osc-step]').forEach(e=>{const n=stages.indexOf(e.dataset.oscStep);e.classList.toggle('is-current',n===stage);const incomplete=n===2&&terminal(r)&&C.KINDS.some(k=>r.scopes?.includes(k)&&!r.screens?.some(s=>s.kind===k&&s.state==='complete'))||n===3&&terminal(r)&&r.reports?.some(f=>f.state!=='collected');e.classList.toggle('is-done',n<stage&&!incomplete&&(r?.state!=='unconfirmed'||n<2&&C.iso(r.businessDate)));if(n===2&&!r?.scopes?.length&&r?.requestedReports?.length)e.lastChild.textContent='Verify hotel / date';else if(n===2)e.lastChild.textContent='Daily lists';e.classList.toggle('is-incomplete',!!incomplete);});
  const want=S.want,waiting=!!want&&want.tag===S.active?.tag&&want.state==='waiting'&&working&&Date.now()<Number(want.expiresAt||Number(want.at)+300000);el('oscCodeBox').hidden=!waiting;
  const approving=!!want&&want.tag===S.active?.tag&&want.state==='approval'&&working&&Date.now()<Number(want.expiresAt||Number(want.at)+300000);el('oscApprovalBox').hidden=!approving;

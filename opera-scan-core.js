@@ -55,7 +55,8 @@ function auditReadiness(result,{requiredCodes=[]}={}){
  return {ready:checks.every(c=>c.ok),checks,period:financial||null,history:files.filter(f=>f.kind.startsWith('changes')&&f.state==='collected').map(f=>({kind:f.kind,period:f.period})),note:'Readiness verifies source coverage. Booking, posting and seller checks still decide each proposed change.'};
 }
 function savedResultIssue(result,active,hotel){
- if(!result||result.tag!==active?.tag||result.hotel!==hotel||result.target?.property!==active.target?.property||A.validateOperaUrl(result.target?.url).url!==A.validateOperaUrl(active.target?.url).url)return 'The saved result does not match this exact scan, hotel and Opera connection.';
+ const savedUrl=A.validateOperaUrl(result?.target?.url),activeUrl=A.validateOperaUrl(active?.target?.url);
+ if(!result||!savedUrl.ok||!activeUrl.ok||result.tag!==active?.tag||result.hotel!==hotel||!result.target?.property||result.target.property!==active?.target?.property||savedUrl.url!==activeUrl.url)return 'The saved result does not match this exact scan, hotel and Opera connection.';
  if(!['done','partial','failed','cancelled'].includes(result.state))return 'The saved scan has not returned a final result yet.';
  if(!Number.isFinite(result.finishedAt)||result.finishedAt<Number(active.at||0)||result.finishedAt>Date.now()+60000)return 'The saved result has no valid completion time.';
  return '';

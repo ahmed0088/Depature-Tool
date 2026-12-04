@@ -854,6 +854,7 @@ function mount() {
   panel.innerHTML = `<div style="max-width:1200px">
     <div class="nx-hero"><div class="nx-hero-ic">🪪</div><div class="nx-hero-t"><h1>Neorcha Registrations</h1><p>The registration cards from Neorcha: purpose of visit, nationality and ALL members — linked to Purpose of Stay</p></div>
       <button type="button" class="btn rose" id="nx-clear">✕ Clear</button></div>
+    ${W.HoAutomationHelp?.html('neorcha')||''}
     <ol class="nx-steps" id="nx-steps"><li data-s="1"><b>1</b><span>Collect from Neorcha</span></li><li data-s="2"><b>2</b><span>See the month</span></li><li data-s="3"><b>3</b><span>Link to Purpose of Stay</span></li></ol>
     <div class="nx-col"><div class="nx-col-h"><span>🤖</span><div><b>Collect from Neorcha — automatic</b><small>Pick the dates and press Start. Neorcha opens, you log in, it reads every confirmation by itself and the cards land here.</small></div></div>
       <label class="nx-hotel-choice"><span>Hotel to collect from</span><select id="nx-hotel-select" aria-label="Hotel to collect from"></select></label>

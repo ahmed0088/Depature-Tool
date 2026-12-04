@@ -15,12 +15,14 @@ async function invalidateOverviewReads(db,plan,snapshot,results,at=Date.now()){
   for(const month of months)await db.put(overviewPath(plan.binding,month)+'/changedAt',at);
 }
 async function sellerPinGuard(db,plan,snapshot){
+  const history=plan.sellerTransfer?.history;let savedMove=null;if(history){if(!/^[a-zA-Z0-9_-]{1,150}$/.test(history.tag||''))throw Error('The saved move reference is invalid.');savedMove=await db.get('ingauge/jobs/'+history.tag);}
   const legacy=await db.get('ingauge/legacyContext'),binding=legacy?.schema===1?legacy.binding:await db.get('ingauge/binding');
   const context='ingauge/targets/t'+sha(C.stable(Pins.identity(plan.binding))).slice(0,40)+'/auditContext';
   const base=Pins.sameTarget(binding,plan.binding)?'pkgPins':context+'/pins';
   const initial=await db.get(base)||{};
   const aliases=Object.values(initial).some(pin=>pin?.seller&&!pin.contributorId)?Object.values(await db.get(base==='pkgPins'?'packageAudit/staff':context+'/staff')||{}):[];
   return async op=>{
+    if(history){const issue=require('../ingauge-seller-transfer').historyOperationIssue(plan,op,savedMove,snapshot);if(issue)throw Error(issue);}
     if(!['add','edit','approve'].includes(op.action))return;
     let pins=op.sellerTransfer?await db.get(base)||{}:initial;
     if(op.sellerTransfer&&Object.values(pins).some(p=>p?.skip&&(!p.binding||Pins.sameTarget(p.binding,plan.binding))&&String(p.confirmation)===op.confirmation&&String(p.productId)===op.productId))throw Error('This booking/package has a saved Skip decision. Review it before moving credit.');

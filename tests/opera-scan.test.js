@@ -60,3 +60,12 @@ test('large report strings are stored in bounded chunks and retain exact bytes a
  const {storedReport,createResultPublisher}=require('../scripts/opera-scan-cloud'),bytes=Buffer.alloc(9406650,65),file={kind:'tax',state:'collected',bytes:bytes.length,rows:25000,base64:bytes.toString('base64')},stored=storedReport(file);assert.equal(stored.base64,undefined);assert.equal(stored.encoding,'base64-chunks-v1');assert(stored.base64Chunks.every(s=>s.length<=512*1024));assert.deepEqual(Buffer.from(stored.base64Chunks.join(''),'base64'),bytes);assert.equal(stored.bytes,file.bytes);assert.equal(stored.rows,file.rows);const short={base64:'dGVzdA=='};assert.equal(storedReport(short),short);
  const calls=[],FB={put:async(p,v)=>{for(const f of v.reports)assert(!f.base64||f.base64.length<10*1024*1024,'Firebase single-string limit');calls.push(v);},patch:async()=>{}};await createResultPublisher(FB,'scan/result')({tag:job.tag,state:'done',reports:[file],screens:[]});assert.equal(calls.length,1);assert.equal(calls[0].reports[0].base64Chunks.join(''),file.base64);assert.equal(file.base64.length,12542200,'source bytes are not modified');
 });
+
+test('saved-result recovery requires the exact scan, hotel, valid Opera URL and completion',()=>{
+ const active={tag:job.tag,target,at:now-1000},result={tag:job.tag,hotel:'h1',target,state:'done',finishedAt:now};assert.equal(C.savedResultIssue(result,active,'h1'),'');
+ for(const patch of [{tag:'other'},{hotel:'h2'},{state:'running'},{target:{...target,property:'ZZ99'}},{target:{...target,url:'https://evil.test'}},{finishedAt:now-2000},{finishedAt:now+120000}])assert(C.savedResultIssue({...result,...patch},active,'h1'));
+ assert(C.savedResultIssue({...result,target:{...target,url:''}},{...active,target:{...target,url:''}},'h1'));
+});
+test('saved-result inspection reads only safe metadata and never downloads guest rows or report content',async()=>{
+ const {inspectSaved}=require('../scripts/opera-scan-inspect'),paths=[],base='operaScanRuns/'+job.tag+'/result',data={[base+'/tag']:job.tag,[base+'/hotel']:'h1',[base+'/state']:'done',[base+'/reports/0/kind']:'journal',[base+'/reports/0/bytes']:1000000};const summary=await inspectSaved({get:async path=>{paths.push(path);return data[path]??null;}},job.tag,'h1');assert(summary.tagMatches);assert(summary.hotelMatches);assert.equal(summary.reports[0].bytes,1000000);assert(!paths.some(p=>/base64|rows|screens|bills|\/request(?:\/|$)|Code/.test(p)));assert(!paths.includes(base));
+});

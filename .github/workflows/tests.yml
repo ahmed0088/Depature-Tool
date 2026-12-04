@@ -86,6 +86,7 @@ jobs:
           node tests/opera-activity-reports.browser.test.js
           node tests/opera-scan.browser.test.js
           node tests/opera-scan-background.browser.test.js
+          node tests/opera-scan-recovery.browser.test.js
           node tests/opera-scan-storage.browser.test.js
           node tests/opera-audit-bridge.browser.test.js
           node --test tests/opera-auth-window.test.js
@@ -138,8 +139,10 @@ jobs:
         run: |
           node --test tests/ingauge-easy-audit.test.js
           node tests/ingauge-easy-audit.browser.test.js
-          node --test tests/ingauge-seller-transfer.test.js
+          node --test tests/ingauge-seller-transfer.test.js tests/ingauge-seller-history.test.js
           node tests/ingauge-seller-transfer.browser.test.js
+          node tests/ingauge-seller-history.browser.test.js
+          node tests/automation-help.browser.test.js
           node tests/ingauge-opera-source.browser.test.js
 
       - name: Fixed sellers in package automation
