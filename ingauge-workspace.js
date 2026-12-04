@@ -336,6 +336,30 @@
     invalidate();renderControls();const label=el('igFile-'+kind);if(label)label.textContent='✓ '+file.name;
     }finally{S.uploading=false;renderConfiguration();renderScope();renderControls();}
   }
+  // Saved uploads: the uploaded Opera journal / Reservation Detail text is kept per hotel and month in Firebase,
+  // so an app update or reload does not lose it. Only an upload by the user writes it.
+  const upKey=k=>{let h=5381;for(const c of String(k||''))h=((h*33)^c.charCodeAt(0))>>>0;return 'h'+h.toString(36)+'_'+String(k||'').length;};
+  const upMonth=(kind,parsed)=>{try{if(kind==='journal'){const n={};for(const r of parsed.rows||[]){const m=W.ManualUpsells?.date(r.BUSINESS_DATE)?.slice(0,7);if(m)n[m]=(n[m]||0)+1;}const best=Object.entries(n).sort((a,b)=>b[1]-a[1])[0];if(best)return best[0];}}catch(_){}return S.from.slice(0,7);};
+  async function saveUpload(kind,text,parsed,name,ref,key){
+    try{if(!ref||!key||!text||text.length>3500000)return;const month=upMonth(kind,parsed),base='ingauge/uploadedReports/'+upKey(key);
+      await ref.child(base+'/'+kind+'/'+month).set({name:String(name||'').slice(0,160),text,at:Date.now(),by:profile()?.uid||profile()?.name||''});
+      await ref.child(base+'/latest/'+kind).set(month);}catch(_){}
+  }
+  async function restoreUploads(ref,key,hid,wantMonth){
+    try{if(!ref||!key||!S.independent)return;const base='ingauge/uploadedReports/'+upKey(key);
+      for(const kind of ['journal','reservations']){
+        if(S.reports[kind])continue;
+        let month=wantMonth;if(month){const has=(await ref.child(base+'/'+kind+'/'+month+'/at').once('value')).val();if(!has)month='';}
+        if(!month)month=(await ref.child(base+'/latest/'+kind).once('value')).val();if(!month)continue;
+        const v=(await ref.child(base+'/'+kind+'/'+month).once('value')).val();if(!v||!v.text)continue;
+        if(hotel()!==hid||db()!==ref||S.targetKey!==key||S.reports[kind])return;
+        const parsed=kind==='journal'?W.ManualUpsells.parseJournal(v.text):W.ManualUpsells.parseReservations(v.text);
+        S.reports[kind]=parsed;S.reportFiles[kind]={name:v.name,saved:true};if(kind==='reservations')S.reservationText=v.text;
+        if(el('igFile-'+kind))el('igFile-'+kind).textContent='✓ '+(v.name||'saved')+' (saved)';
+      }
+    }catch(_){}
+  }
+  W.IngaugeSavedUploads={month:async m=>{const ref=db(),key=S.targetKey,hid=hotel();if(!S.independent)return false;const before=S.reports.journal;if(S.reportFiles.journal&&!S.reportFiles.journal.saved)return false;delete S.reports.journal;await restoreUploads(ref,key,hid,m);if(!S.reports.journal&&before)S.reports.journal=before;return S.reports.journal!==before;}};
   async function uploadTarget(kind,files){
     if(S.busy||S.switching||S.uploading||restoring)throw Error('Wait for the current run or report upload to finish.');
     const ref=db(),hid=hotel(),key=S.targetKey,assertTarget=()=>{if(db()!==ref||hotel()!==hid||S.targetKey!==key)throw Error('The selected hotel changed. Upload this report again for the intended hotel.');};
@@ -349,6 +373,7 @@
         delete S.reports[kind];delete S.reportFiles[kind];if(kind==='reservations')S.reservationText='';if(el('igFile-'+kind))el('igFile-'+kind).textContent='Choose report';
         const file=files[0],text=await file.text();assertTarget();const parsed=kind==='journal'?W.ManualUpsells.parseJournal(text):W.ManualUpsells.parseReservations(text);
         S.reports[kind]=parsed;S.reportFiles[kind]={name:file.name};if(kind==='reservations')S.reservationText=text;
+        saveUpload(kind,text,parsed,file.name,ref,key);
         if(el('igFile-'+kind))el('igFile-'+kind).textContent='✓ '+file.name;
       }
     }finally{if(db()===ref&&hotel()===hid&&S.targetKey===key){S.uploading=false;renderConfiguration();renderScope();renderControls();renderProposals();}}
@@ -958,7 +983,7 @@
       const snapshot=snapshotValue?.val();let job=runValue?.val();const discovery=discoveryValue.val();
       if(hotel()!==hid)return;
       try{const mode=localStorage.getItem('ho_ingauge_scope_v1:'+hid);if(['manual','automatic','all'].includes(mode))S.scope=mode;}catch(_){}
-      S.legacyBinding=await legacyContext(ref);if(hotel()!==hid)return;S.binding=binding;if(binding){const target=await prepareTarget(binding,ref);if(hotel()!==hid)return;S.targetKey=target.key;S.independent=target.independent;S.targetContext=target.context;}restorePeriod();try{S.task=localStorage.getItem('ho_ingauge_task_v1:'+hid)==='audit'?'audit':'edit';}catch(_){}if(!S.drafts.size)S.view=S.task==='edit'?'records':'proposals';
+      S.legacyBinding=await legacyContext(ref);if(hotel()!==hid)return;S.binding=binding;if(binding){const target=await prepareTarget(binding,ref);if(hotel()!==hid)return;S.targetKey=target.key;S.independent=target.independent;S.targetContext=target.context;await restoreUploads(ref,S.targetKey,hid,S.from.slice(0,7));if(hotel()!==hid)return;}restorePeriod();try{S.task=localStorage.getItem('ho_ingauge_task_v1:'+hid)==='audit'?'audit':'edit';}catch(_){}if(!S.drafts.size)S.view=S.task==='edit'?'records':'proposals';
       if(!job){const jobs=(await ref.child('ingauge/jobs').orderByChild('reviewedAt').limitToLast(1).once('value')).val();const last=Object.entries(jobs||{})[0];if(last){latestTag=last[0];job=last[1];}}
       if(hotel()!==hid)return;
       if(discovery)S.discovery=hydrateDiscovery(discovery);
