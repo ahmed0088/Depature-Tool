@@ -16,6 +16,7 @@ let _dbError = '';
 const _dbFaults = new Map();
 let _dbRetry = null;
 let _dbLongPolling = false;
+let _dbTimeouts = 0;
 let _dbReconnectTimer = null;
 let _dbLastRetryAt = 0;
 
@@ -68,7 +69,7 @@ function _dbShowBanner(msg) {
   b.querySelector('#dbErrorText').textContent = msg + ' Changes have not all been confirmed by the database.';
   const retry = b.querySelector('.db-error-retry');
   retry.disabled = !!_dbRetry;
-  retry.onclick = () => fbRetryConnection();
+  retry.onclick = () => fbRetryConnection(_dbTimeouts > 0);
   b.querySelector('.db-error-x').onclick = () => b.remove();
 }
 
@@ -165,13 +166,13 @@ async function _dbCheckAccess() {
 }
 
 /** Reconnect and reattach cancelled reads. Never replay application writes or launch a job. */
-function fbRetryConnection() {
+function fbRetryConnection(forceFallback) {
   if (_dbRetry) return _dbRetry;
   _dbRetry = (async () => {
     if (!_db || navigator.onLine === false) return false;
     try {
       _dbLastRetryAt = Date.now();
-      const needsFallback = !_online;
+      const needsFallback = !_online || forceFallback === true;
       _db.goOffline();
       if (needsFallback) dbUseLongPolling();
       _db.goOnline();
@@ -243,13 +244,27 @@ async function fbGet(path) {
   try {
     // offline, once() waits until the connection is back: give up after 10 s and use this device's copy
     // (noted as a read error, so nothing is saved over the team's data from it)
-    const snap = await dbReadWithTimeout(_ref.child(path));
+    let snap;
+    try { snap = await dbReadWithTimeout(_ref.child(path)); }
+    catch (e) {
+      if (e && e.code === 'db/timeout') {
+        // A slow first load (new PC, busy network) is not a dead connection: wait longer once.
+        // After a few slow reads, switch this device to HTTPS long-polling (WebSockets are often blocked).
+        _dbTimeouts++;
+        if (_dbTimeouts >= 3 && !_dbLongPolling && !_dbRetry) { try { fbRetryConnection(true); } catch (_) {} }
+        snap = await dbReadWithTimeout(_ref.child(path), 40000);
+      } else throw e;
+    }
     const val  = snap.val();
     if (val === null) lsDelete(path);
     else lsSave(path, val);
     _dbClearError('reading ' + path);
     return val;
-  } catch (e) { _dbNoteError('reading ' + path, e); return lsLoad(path); }
+  } catch (e) {
+    // Old WhatsApp backup days are background history: a slow one must not show the red "not saving" banner.
+    if (e && e.code === 'db/timeout' && /^waChat(Idx)?(\/|$)/.test(path)) { console.warn('[DB] slow background read', path); return lsLoad(path); }
+    _dbNoteError('reading ' + path, e); return lsLoad(path);
+  }
 }
 
 // KEY FUNCTION: .on('value') fires immediately AND on every future change.
