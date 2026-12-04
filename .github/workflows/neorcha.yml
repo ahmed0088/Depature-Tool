@@ -81,3 +81,15 @@ jobs:
           HOTELOPS_EMAIL: ${{ inputs.account != '' && secrets[format('HOTELOPS_EMAIL_{0}', inputs.account)] || secrets.HOTELOPS_EMAIL }}
           HOTELOPS_PASS: ${{ inputs.account != '' && secrets[format('HOTELOPS_PASS_{0}', inputs.account)] || secrets.HOTELOPS_PASS }}
           HOTELOPS_HOTEL: ${{ inputs.hid || (inputs.account != '' && secrets[format('HOTELOPS_HOTEL_{0}', inputs.account)]) || secrets.HOTELOPS_HOTEL }}
+      - name: Phone notification (ntfy)
+        if: always()
+        continue-on-error: true
+        run: node scripts/phone-push.js
+        env:
+          PUSH_NAME: Neorcha
+          PUSH_KIND: ''
+          ONLY_STATUS: ''
+          JOB_STATUS: ${{ job.status }}
+          HOTELOPS_EMAIL: ${{ inputs.account != '' && secrets[format('HOTELOPS_EMAIL_{0}', inputs.account)] || secrets.HOTELOPS_EMAIL }}
+          HOTELOPS_PASS: ${{ inputs.account != '' && secrets[format('HOTELOPS_PASS_{0}', inputs.account)] || secrets.HOTELOPS_PASS }}
+          HOTELOPS_HOTEL: ${{ inputs.hid || (inputs.account != '' && secrets[format('HOTELOPS_HOTEL_{0}', inputs.account)]) || secrets.HOTELOPS_HOTEL }}
