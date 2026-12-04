@@ -150,7 +150,7 @@ async function collectReport(page,kind,target,period,{cancel=async()=>false,jour
   const fired=collector.read().seen||await (adf?(async()=>{const button=page.getByRole('button',{name:kind==='changes'?'Preview / Download':'Download',exact:true});if(await button.count()!==1)return false;if(!await verifyAdf(page,kind,prep))return false;await button.click();return true;})():page.evaluate(()=>__hoOperaReports.download()));
   if(!fired)return blocked('The report download control is not supported in this layout.');
   await progress('Opera is generating the report. Waiting for the finished file.');
-  const deadline=Date.now()+180000;
+  const deadline=Date.now()+330000;
   while(!collector.read().data&&!collector.read().tooLarge&&!collector.read().failure&&Date.now()<deadline){if(await cancel())throw Error('SCAN_CANCELLED');await sleep(300);}
   const output=collector.read();if(output.tooLarge)return blocked('The report exceeds its collection limit (4 MB journal/reservations, 16 MB tax/PDF). Choose a shorter report period.');
   if(output.failure&&!output.data)return blocked(output.failure);data=output.data;transport=output.transport;
