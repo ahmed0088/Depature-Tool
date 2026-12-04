@@ -141,3 +141,9 @@ test('fix step by step lists every difference line with the right action and the
   assert(/Fix step by step/.test(html) && /data-mt-step-done/.test(html) && /data-mt-copy/.test(html));
   assert.equal(T.fixSteps({ ...r, evidence: [] }), '');
 });
+
+test('v706: manual ticks never change the difference; guided flow is shown', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'monthly-tally.js'), 'utf8');
+  assert(/Fix in IN-Gauge for me/.test(src) && /data-mt-flow/.test(src));
+  assert(!/left-=Number\(n\.dataset\.gap\)/.test(src), 'ticks must not lower the difference');
+});
