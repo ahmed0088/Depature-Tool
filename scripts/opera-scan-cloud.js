@@ -92,7 +92,7 @@ function storedReport(report){
 function createResultPublisher(FB,path){
  let previousEvidence='',previousMeta='';
  return async result=>{
-  const meta=Object.fromEntries(['v','tag','hotel','target','at','state','scopes','requestedReports','businessDate','updatedAt','stage','note','error','finishedAt','billTotal','billLimit','packageTotal','packageLimit'].filter(k=>result[k]!==undefined).map(k=>[k,result[k]]));
+  const meta=Object.fromEntries(['v','tag','hotel','target','at','state','scopes','requestedReports','businessDate','updatedAt','stage','note','error','failedStage','finishedAt','trace','billTotal','billLimit','packageTotal','packageLimit'].filter(k=>result[k]!==undefined).map(k=>[k,result[k]]));
   const evidence=JSON.stringify([(result.screens||[]).map(s=>[s.kind,s.state,s.snapshot?.total,s.snapshot?.rows?.length]),(result.reports||[]).map(r=>[r.kind,r.state,r.bytes,r.rows]),(result.bills||[]).map(b=>[b.conf,b.state]),(result.packages||[]).map(p=>[p.conf,p.state])]),signature=JSON.stringify({...meta,updatedAt:0});
   if(evidence===previousEvidence&&signature===previousMeta)return false;
   const full=!previousMeta||evidence!==previousEvidence||['done','partial','failed','cancelled'].includes(result.state)||!FB.patch;
@@ -102,12 +102,13 @@ function createResultPublisher(FB,path){
 }
 async function main(){
  const FB=await fbOpen(),tag=String(E.RUN_TAG||'');if(!/^osc[a-z0-9]{8,60}$/.test(tag))throw Error('Invalid scan tag.');
+ if(E.MODE==='inspect'){console.log('Saved scan read-only check: '+JSON.stringify(await require('./opera-scan-inspect').inspectSaved(FB,tag,String(E.HOTELOPS_HOTEL||''))));return;}
  if(E.MODE==='cleanup'){await cleanup(FB,tag,E.RUN_OUTCOME||'cancelled');return;}
  const key='operaScanRuns/'+tag,stored=await FB.get(key+'/request'),job=stored?.reportOnly===true&&stored.scopes==null?{...stored,scopes:[]}:stored;
  let result={v:1,tag,hotel:String(E.HOTELOPS_HOTEL||''),at:Date.now(),state:'failed',screens:[]};
  let browser;
  const publish=createResultPublisher(FB,key+'/result');
- const write=async patch=>{result={...result,...patch,updatedAt:Date.now()};await publish(result);};
+ const write=async patch=>{const at=Date.now(),trace=result.trace||[],note=String(patch.error||patch.note||'').slice(0,400),stage=patch.stage||result.stage||'starting';if(note&&(trace.at(-1)?.note!==note||trace.at(-1)?.stage!==stage))trace.push({at,stage,note});result={...result,...patch,trace:trace.slice(-100),updatedAt:at};await publish(result);};
  const cancelled=async()=>!!(await FB.get('operaScanCancel/'+tag));
  try{
   const issue=Core.jobIssue(job);if(issue)throw Error(issue);
@@ -184,7 +185,7 @@ async function main(){
  }catch(e){
   const stopped=e.message==='SCAN_CANCELLED';
   // Provider messages can contain account details. Store the reason privately; never print it.
-  await write({state:stopped?'cancelled':'failed',stage:'finished',finishedAt:Date.now(),error:stopped?'Stopped. No Opera records were changed.':String(e.message||'The scan stopped.').slice(0,300)});
+  await write({state:stopped?'cancelled':'failed',failedStage:result.stage||'starting',stage:'finished',finishedAt:Date.now(),error:stopped?'Stopped. No Opera records were changed.':String(e.message||'The scan stopped.').slice(0,300)});
   if(!stopped)process.exitCode=1;
  }finally{
   if(browser)await browser.close();

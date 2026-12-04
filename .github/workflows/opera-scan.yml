@@ -9,6 +9,10 @@ on:
       tag:
         description: Private scan reference prepared in HotelOps
         required: true
+      inspect_saved:
+        description: 'Read saved result metadata only; no Opera sign-in or data changes'
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -31,6 +35,7 @@ jobs:
       - name: Read selected Opera data
         run: node scripts/opera-scan-cloud.js
         env:
+          MODE: ${{ inputs.inspect_saved && 'inspect' || '' }}
           RUN_TAG: ${{ inputs.tag }}
           HOTELOPS_HOTEL: ${{ inputs.hotel }}
           OPERA_USER: ${{ secrets.OPERA_USER }}
@@ -40,7 +45,7 @@ jobs:
           HOTELOPS_EMAIL: ${{ secrets.HOTELOPS_EMAIL }}
           HOTELOPS_PASS: ${{ secrets.HOTELOPS_PASS }}
       - name: Finish private scan state
-        if: always()
+        if: always() && !inputs.inspect_saved
         run: node scripts/opera-scan-cloud.js
         env:
           MODE: cleanup

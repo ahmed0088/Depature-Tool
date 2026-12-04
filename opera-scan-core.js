@@ -54,6 +54,12 @@ function auditReadiness(result,{requiredCodes=[]}={}){
  add('codes','Included transaction codes',!!journal&&(journal.codeScope==='all'||Array.isArray(codes)&&codes.length>0&&requiredCodes.every(c=>codes.includes(c))),'Collect all kept Package Audit transaction codes, or an explicitly verified full journal.');
  return {ready:checks.every(c=>c.ok),checks,period:financial||null,history:files.filter(f=>f.kind.startsWith('changes')&&f.state==='collected').map(f=>({kind:f.kind,period:f.period})),note:'Readiness verifies source coverage. Booking, posting and seller checks still decide each proposed change.'};
 }
+function savedResultIssue(result,active,hotel){
+ if(!result||result.tag!==active?.tag||result.hotel!==hotel||result.target?.property!==active.target?.property||A.validateOperaUrl(result.target?.url).url!==A.validateOperaUrl(active.target?.url).url)return 'The saved result does not match this exact scan, hotel and Opera connection.';
+ if(!['done','partial','failed','cancelled'].includes(result.state))return 'The saved scan has not returned a final result yet.';
+ if(!Number.isFinite(result.finishedAt)||result.finishedAt<Number(active.at||0)||result.finishedAt>Date.now()+60000)return 'The saved result has no valid completion time.';
+ return '';
+}
 function mergeKnowledge(previous,result,readerMappings={},now=Date.now()){
  const old=previous?.property===result.target?.property?previous:{};
  const merge=(prior,items,key)=>{const out={...(prior||{})};for(const item of items||[]){const id=key(item),last=out[id]||{},ok=item.state==='complete'||item.state==='collected'||item.state==='read';out[id]={...last,latestState:item.state,lastAttemptAt:now,reason:item.reason||'',...(ok?{verifiedAt:now,businessDate:item.snapshot?.businessDate||result.businessDate||'',period:item.period||null,labels:item.inventory||last.labels||[]}:{} )};}return out;};
@@ -168,5 +174,5 @@ function findings(screens,board=[]){
  if(snaps.departures)for(const b of board.filter(b=>['due','late','na','dnd'].includes(b.status)))if(b.conf&&!departures.has(String(b.conf))&&!inhouse.has(String(b.conf)))add('check',b,'Not on the complete daily Departures list. Absence alone does not confirm checkout or extension.','departures');
  return out;
 }
-return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,scanPlan,reportHeaderContext,activityPeriod,auditReadiness,mergeKnowledge,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings};
+return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,scanPlan,reportHeaderContext,activityPeriod,auditReadiness,savedResultIssue,mergeKnowledge,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings};
 });

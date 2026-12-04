@@ -30,7 +30,7 @@ const permitted=()=>profileReady()&&['owner','manager','supervisor'].includes(cu
 const name=()=>el('hotelName')?.textContent?.trim()||S.hotel;
 const stamp=t=>t?new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
 const resultKey=r=>[r?.tag||'',r?.state||'',r?.updatedAt||r?.finishedAt||0].join('|');
-const terminal=r=>!!r&&['done','partial','failed','cancelled'].includes(r.state);
+const terminal=r=>!!r&&['done','partial','failed','cancelled','unconfirmed'].includes(r.state);
 const busy=()=>S.starting||!!S.active&&!terminal(S.result)&&Date.now()-Number(S.active.at||0)<2*3600000;
 const ref=p=>db()?.ref('hotels/'+S.hotel+'/'+p);
 const context=()=>({hotel:S.hotel,url:S.settings?.url||'',property:S.settings?.property||''});
@@ -150,7 +150,7 @@ function follow(tag){
    if(scanVisible()||shouldSync(tag)||W.OperaAuditBridge?.wants(S.active))loadEvidence(scanVisible()||W.OperaAuditBridge?.wants(S.active)?'full':'daily').catch(e=>error(e.message));
   }
  });};
- for(const field of ['state','stage','note','error','finishedAt','updatedAt','requestedReports','businessDate']){
+ for(const field of ['state','stage','note','error','finishedAt','updatedAt','requestedReports','businessDate','trace','failedStage']){
   const r=ref('operaScanRuns/'+tag+'/result/'+field);r.on('value',snap=>{if(tok!==S.token||S.active?.tag!==tag)return;const v=snap.val();if(v!==null&&v!==undefined)values[field]=v;else delete values[field];changed();},()=>error('Cannot read the current scan status. Check the database connection.'));resultRefs.push(r);S.refs.push(r);
  }
  pollRun(tag,tok).catch(e=>{if(tok===S.token)error(e.message);});
@@ -168,7 +168,7 @@ async function loadEvidence(level='full'){
    const values=await Promise.all(fields.map(field=>ref(path+'/'+field).once('value').then(s=>s.val())));result=Object.fromEntries(fields.map((field,i)=>[field,values[i]]));
   }
   if(tok!==S.token||hotel!==S.hotel||S.active?.tag!==current.tag)return;
-  if(!result||result.tag!==current.tag||result.hotel!==hotel||!terminal(result))throw Error('The saved scan evidence is not ready. Refresh its status before using it.');
+  if(C.savedResultIssue(result,S.active,hotel))throw Error(C.savedResultIssue(result,S.active,hotel));
   S.result=result;S.evidenceKey=resultKey(result);S.evidenceLevel=level;S.resultSig=null;paint();
   await refreshReceipts(result);if(level==='full')await W.OperaAuditBridge?.complete(result,S.active);if(!S.active?.auditImport&&S.settings?.sync&&result.target?.property===S.settings.property)await update(true);
  })();
@@ -204,10 +204,32 @@ async function start(mode,{auditImport=null}={}){
  }catch(e){if(tok===S.token)error(e.message);if(auditImport)throw e;}
  finally{if(tok===S.token){S.starting=false;if(reserved&&!dispatched){S.result={tag,hotel,state:'failed',at:Date.now(),finishedAt:Date.now(),target:S.active.target,error:S.error||'The scan did not start.'};await ref('operaScanRuns/'+tag+'/result').set(S.result).catch(()=>{});await ref('operaScanRuns/'+tag+'/request').remove().catch(()=>{});}paint();}}
 }
+const consoleState={hidden:false,follow:true,local:[],tag:''};
+function scanLog(stage,note){if(consoleState.tag!==S.active?.tag){consoleState.tag=S.active?.tag;consoleState.local=[];}const last=consoleState.local.at(-1);if(last?.stage!==stage||last?.note!==note)consoleState.local.push({at:Date.now(),stage,note});consoleState.local=consoleState.local.slice(-30);paintConsole();}
+function paintConsole(){
+ const root=el('oscLiveProgress');if(!root)return;let box=el('oscConsole');if(!box){box=D.createElement('section');box.id='oscConsole';box.className='osc-console';box.innerHTML='<header><i></i><i></i><i></i><b>opera-scan · live console</b><button type="button" class="btn sm" data-osc-action="console-toggle">Hide</button></header><pre id="oscConsoleLines" tabindex="0" aria-label="Opera scan live activity"></pre><footer><label><input type="checkbox" id="oscConsoleFollow" checked> Follow latest</label><button type="button" class="btn sm" data-osc-action="console-copy">Copy log</button></footer>';root.append(box);el('oscConsoleFollow').onchange=e=>consoleState.follow=e.target.checked;}
+ const r=S.result,lines=[...(Array.isArray(r?.trace)?r.trace:[]),...(consoleState.tag===S.active?.tag?consoleState.local:[])];if(!lines.length&&r?.note)lines.push({at:r.updatedAt||r.at,stage:r.stage||'cloud',note:r.note});if(r?.error&&!lines.some(t=>t.note===r.error))lines.push({at:r.finishedAt||Date.now(),stage:'attention',note:r.error});
+ const content=lines.slice(-120).map(t=>{const time=Number.isFinite(t.at)?new Date(t.at).toLocaleTimeString('en-GB',{timeZone:'Asia/Dubai'}):'--:--:--',message=String(t.note||'').replace(/\b\d{6,}\b/g,v=>'••••'+v.slice(-4)).replace(/(https?:\/\/[^\s?]+)\?[^\s]+/g,'$1?[private]');return time+'  '+String(t.stage||'cloud').toUpperCase().slice(0,16).padEnd(16)+' '+message;}).join('\n')||'Waiting for cloud activity…';
+ const pre=el('oscConsoleLines');if(pre.textContent!==content){const scroll=pre.scrollTop;pre.textContent=content;pre.scrollTop=consoleState.follow?pre.scrollHeight:scroll;}pre.hidden=consoleState.hidden;box.querySelector('footer').hidden=consoleState.hidden;box.querySelector('[data-osc-action="console-toggle"]').textContent=consoleState.hidden?'Show':'Hide';
+ let recover=el('oscRecoverResult');if(r?.state==='unconfirmed'&&!recover){recover=D.createElement('button');recover.id='oscRecoverResult';recover.type='button';recover.className='btn gold';recover.dataset.oscAction='recover-result';recover.textContent='Recover saved result';root.append(recover);}if(recover)recover.hidden=r?.state!=='unconfirmed';
+}
+async function recoverResult(tag=S.active?.tag,tok=S.token){
+ if(!tag||tok!==S.token||S.active?.tag!==tag)return false;
+ const fields=['tag','hotel','target','at','state','finishedAt','updatedAt','stage','note','error','requestedReports','businessDate','scopes','trace','failedStage'],values=await Promise.all(fields.map(k=>ref('operaScanRuns/'+tag+'/result/'+k).once('value').then(s=>s.val())));
+ if(tok!==S.token||S.active?.tag!==tag)return false;
+ const saved=Object.fromEntries(fields.map((k,i)=>[k,values[i]]));if(C.savedResultIssue(saved,S.active,S.hotel))return false;
+ S.result=saved;S.evidenceKey='';S.evidenceLevel='';S.resultSig=null;S.error='';scanLog('restore','Recovered the matching saved result: '+saved.state+'.');paint();
+ if(scanVisible()||W.OperaAuditBridge?.wants(S.active))await loadEvidence('full');else if(shouldSync(tag))await loadEvidence('daily');return true;
+}
 async function pollRun(tag,tok){const pollId=++S.pollId;for(let i=0;i<180&&tok===S.token&&pollId===S.pollId&&S.active?.tag===tag;i++){
  if(terminal(S.result))return;
  try{const j=await api('workflows/opera-scan.yml/runs?event=workflow_dispatch&per_page=20');if(tok!==S.token||pollId!==S.pollId)return;
-  const run=j.workflow_runs?.find(r=>String(r.display_title||'').includes(tag));if(run){S.run=run;paint();if(run.status==='completed'&&!terminal(S.result)){await new Promise(r=>setTimeout(r,1500));if(tok!==S.token||pollId!==S.pollId||terminal(S.result))return;S.result={...(S.result||{}),tag,hotel:S.hotel,target:S.active.target,state:run.conclusion==='cancelled'?'cancelled':'failed',finishedAt:Date.now(),error:'The cloud run '+(run.conclusion||'finished')+' without a complete private result. Open the run for its startup error. No update is inferred.'};paint();return;}}
+  const run=j.workflow_runs?.find(r=>String(r.display_title||'').includes(tag));if(run){S.run=run;paint();if(run.status==='completed'&&!terminal(S.result)){
+    scanLog('github','Cloud computer finished ('+(run.conclusion||'unknown')+'); checking its private result.');
+    for(let attempt=0;attempt<6;attempt++){if(tok!==S.token||pollId!==S.pollId||S.active?.tag!==tag)return;if(terminal(S.result)&&S.result.state!=='unconfirmed')return;try{if(await recoverResult(tag,tok))return;}catch(_){scanLog('wait','Saved evidence is reconnecting. Retrying this exact run.');}if(attempt<5)await new Promise(r=>setTimeout(r,Math.min(1000*(attempt+1),5000)));}
+    if(tok!==S.token||pollId!==S.pollId||terminal(S.result))return;
+    S.result={...(S.result||{}),tag,hotel:S.hotel,target:S.active.target,state:run.conclusion==='cancelled'?'cancelled':'unconfirmed',finishedAt:Date.now(),error:run.conclusion==='cancelled'?'The cloud run was cancelled. Recover its saved result to check any reports already collected.':'GitHub finished, but its saved result has not connected yet. Recover this run’s result before collecting again. Only verified reports and lists are used.'};scanLog('verify',S.result.error);paint();return;
+  }}
  }catch(e){if(tok===S.token){error(e.message);return;}}
  await new Promise(r=>setTimeout(r,10000));
  }if(tok===S.token&&pollId===S.pollId&&!terminal(S.result))error('Live status has paused. Open the cloud run before starting another.');}
@@ -314,13 +336,13 @@ function paintResults(){const r=S.result,ready=terminal(r)&&S.evidenceLevel==='f
  el('oscRecords').innerHTML=(r.screens||[]).filter(s=>s.state==='complete').map(s=>`<section data-osc-record-list="${s.kind}"><h3>${C.LABELS[s.kind]} · ${s.snapshot.total}</h3><div class="osc-table-wrap"><table><thead><tr><th>Room</th><th>Confirmation</th><th>Guest</th><th>Arrival</th><th>Departure</th><th>Balance</th></tr></thead><tbody>${s.snapshot.rows.map(x=>`<tr><td>${esc(x.room)}</td><td>${esc(x.conf)}</td><td>${esc(x.name)}</td><td>${esc(x.arrival)}</td><td>${esc(x.departure)}</td><td>${esc(x.balance??'—')}</td></tr>`).join('')}</tbody></table></div></section>`).join('');paintListView();paintFindings();
 }
 function paint(){if(!el('oscState'))return;
- const r=S.result,working=busy(),state=S.starting?'Starting':({done:'Complete',partial:'Partly read',failed:'Needs attention',cancelled:'Stopped',running:'Running'}[r?.state]||'Ready');el('oscState').textContent=state;el('oscState').dataset.state=state.toLowerCase();if(el('oscLiveProgress'))el('oscLiveProgress').hidden=!working&&!S.error&&!r?.error;
+ const r=S.result,working=busy(),state=S.starting?'Starting':({done:'Complete',partial:'Partly read',failed:'Needs attention',cancelled:'Stopped',unconfirmed:'Needs verification',running:'Running'}[r?.state]||'Ready');el('oscState').textContent=state;el('oscState').dataset.state=state.toLowerCase();if(el('oscLiveProgress'))el('oscLiveProgress').hidden=!working&&!S.error&&!r?.error;
  el('oscStart').disabled=working||!permitted();el('oscBalanceStart').disabled=working||!permitted();el('oscStart').textContent=working?'Scan running…':'Run Opera scan';el('oscStop').hidden=!working;el('oscStop').disabled=!permitted();el('oscAuthMethod').disabled=working||!permitted();el('oscScanPart').disabled=working||!permitted();D.querySelectorAll('[data-osc-scan]').forEach(b=>b.disabled=working||!permitted());
  D.querySelectorAll('#oscSettings input,#oscSettings select,#oscSettings button,[data-osc-scope]').forEach(e=>e.disabled=!permitted()||working&&e.id!=='oscKey'&&e.dataset.oscAction!=='key');
  el('oscProgress').textContent=r?.error||r?.note||(S.starting?'Checking the cloud connection…':working?'Waiting for GitHub to start this scan…':'Ready to scan the selected hotel.');
  el('oscError').hidden=!S.error;el('oscError').textContent=S.error;
  const stages=['starting','signin','departures','reports','finished'],stage=terminal(r)?4:r?.stage==='reports'?3:C.KINDS.includes(r?.stage)||['bills','packages'].includes(r?.stage)?2:r?.stage==='starting'?0:working?1:-1;
- D.querySelectorAll('[data-osc-step]').forEach(e=>{const n=stages.indexOf(e.dataset.oscStep);e.classList.toggle('is-current',n===stage);const incomplete=n===2&&terminal(r)&&C.KINDS.some(k=>r.scopes?.includes(k)&&!r.screens?.some(s=>s.kind===k&&s.state==='complete'))||n===3&&terminal(r)&&r.reports?.some(f=>f.state!=='collected');e.classList.toggle('is-done',n<stage&&!incomplete);e.classList.toggle('is-incomplete',!!incomplete);});
+ D.querySelectorAll('[data-osc-step]').forEach(e=>{const n=stages.indexOf(e.dataset.oscStep);e.classList.toggle('is-current',n===stage);const incomplete=n===2&&terminal(r)&&C.KINDS.some(k=>r.scopes?.includes(k)&&!r.screens?.some(s=>s.kind===k&&s.state==='complete'))||n===3&&terminal(r)&&r.reports?.some(f=>f.state!=='collected');e.classList.toggle('is-done',n<stage&&!incomplete&&(r?.state!=='unconfirmed'||n<2&&C.iso(r.businessDate)));if(n===2&&!r?.scopes?.length&&r?.requestedReports?.length)e.lastChild.textContent='Verify hotel / date';else if(n===2)e.lastChild.textContent='Daily lists';e.classList.toggle('is-incomplete',!!incomplete);});
  const want=S.want,waiting=!!want&&want.tag===S.active?.tag&&want.state==='waiting'&&working&&Date.now()<Number(want.expiresAt||Number(want.at)+300000);el('oscCodeBox').hidden=!waiting;
  const approving=!!want&&want.tag===S.active?.tag&&want.state==='approval'&&working&&Date.now()<Number(want.expiresAt||Number(want.at)+300000);el('oscApprovalBox').hidden=!approving;
  if(approving){const id=want.tag+'|'+want.at;el('oscApprovalNumber').textContent=/^\d{1,3}$/.test(want.number||'')?want.number:'—';el('oscApprovalNote').textContent=S.approvalChoice===id?'Switching to a six-digit code…':want.number?'Waiting for your approval in Authenticator.':'If the matching number is not visible, choose the code option below.';el('oscUseCode').disabled=S.approvalChoice===id;if(S.focusedCode!=='approval|'+id&&el('oscApprovalBox').getClientRects().length){S.focusedCode='approval|'+id;el('oscApprovalBox').scrollIntoView({block:'nearest'});}}
@@ -331,7 +353,7 @@ function paint(){if(!el('oscState'))return;
 
  const url=S.run?.html_url;if(/^https:\/\/github\.com\/ahmed0088\/Depature-Tool\/actions\/runs\/\d+$/.test(url||'')){el('oscRunLink').href=url;el('oscRunLink').hidden=false;}else el('oscRunLink').hidden=true;
  el('oscImportNote').textContent=S.imported;
- paintScanPlan();paintResults();paintHistory();paintWorkspace();W.OperaAuditBridge?.renderScan();W.InGaugeWorkspace?.renderOperaReports?.();
+ paintScanPlan();paintResults();paintHistory();paintWorkspace();paintConsole();W.OperaAuditBridge?.renderScan();W.InGaugeWorkspace?.renderOperaReports?.();
 }
 function fileFor(kind){const f=S.result?.reports?.find(f=>f.kind===kind&&f.state==='collected');if(!f)throw Error('This report was not collected.');const chunks=f.encoding==='base64-chunks-v1'?f.base64Chunks:null;if(chunks&&(!Array.isArray(chunks)||chunks.length>44||chunks.some(s=>typeof s!=='string'||!s.length||s.length>512*1024)))throw Error('The saved report has incomplete file parts. Scan this report again.');const body=chunks?chunks.join(''):f.base64;if(typeof body!=='string'||body.length!==4*Math.ceil(f.bytes/3))throw Error('The saved report is incomplete. Scan this report again.');const bytes=Uint8Array.from(atob(body),c=>c.charCodeAt(0));if(bytes.length!==f.bytes||bytes.length>(f.type==='application/pdf'||kind==='tax'?16:4)*1024*1024)throw Error('The saved report is incomplete. Run another scan.');return new File([bytes],f.name,{type:f.type});}
 async function useAudit(options={}){if(S.auditLoading)throw Error('Package Audit preparation is already running.');S.auditLoading=true;try{return await loadAudit(options);}finally{S.auditLoading=false;}}
@@ -362,14 +384,14 @@ async function action(e){const t=e.target.closest?.('[data-osc-action],[data-osc
  if(t.dataset.oscCopy){await navigator.clipboard.writeText(t.dataset.oscCopy);t.textContent='Copied';return;}
  if(t.dataset.oscDownload){if(!canExportBalances())throw Error('Your role does not allow file exports.');const f=fileFor(t.dataset.oscDownload),url=URL.createObjectURL(f),a=D.createElement('a');a.href=url;a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}
  if(t.dataset.oscHistory){if(busy())return;const v=(await ref('operaScanRuns/'+t.dataset.oscHistory+'/result').once('value')).val();if(!v)throw Error('This scan’s private evidence has expired.');S.result=v;S.resultSig=null;S.evidenceKey=resultKey(v);S.evidenceLevel='full';S.nextResultView=null;setView('overview',{user:true,scroll:true});paint();await refreshReceipts(v);return;}
- switch(t.dataset.oscAction){case 'balance-export':exportBalances();break;case 'balance-scan':await start('balances');break;case 'balances':applyBalances();break;case 'save':await save();break;case 'start':await start();break;case 'stop':await stop();break;case 'code':await sendCode();break;case 'use-code':await useCode();break;case 'update':await update();break;case 'prepare-audit':await useAudit({prepare:true});break;case 'audit':await useAudit();break;case 'td':await useTd();break;case 'history':await history();break;case 'key':{const value=el('oscKey').value.trim();if(!value)throw Error('Paste the GitHub start key first.');if(W.HoCloudKey)await W.HoCloudKey.save(value);else smallSet(KEY,value);el('oscKey').value='';error('');if(busy()&&S.active?.tag)pollRun(S.active.tag,S.token).catch(e=>error(e.message));break;}}
+ switch(t.dataset.oscAction){case 'recover-result':if(!await recoverResult())throw Error('The matching saved result is not available yet. Check the connection and try Recover again; a new scan is not required.');break;case 'console-toggle':consoleState.hidden=!consoleState.hidden;paintConsole();break;case 'console-copy':await navigator.clipboard.writeText(el('oscConsoleLines').textContent);t.textContent='Copied';break;case 'balance-export':exportBalances();break;case 'balance-scan':await start('balances');break;case 'balances':applyBalances();break;case 'save':await save();break;case 'start':await start();break;case 'stop':await stop();break;case 'code':await sendCode();break;case 'use-code':await useCode();break;case 'update':await update();break;case 'prepare-audit':await useAudit({prepare:true});break;case 'audit':await useAudit();break;case 'td':await useTd();break;case 'history':await history();break;case 'key':{const value=el('oscKey').value.trim();if(!value)throw Error('Paste the GitHub start key first.');if(W.HoCloudKey)await W.HoCloudKey.save(value);else smallSet(KEY,value);el('oscKey').value='';error('');if(busy()&&S.active?.tag)pollRun(S.active.tag,S.token).catch(e=>error(e.message));break;}}
  }catch(e){error(e.message);}}
 D.addEventListener('click',action);
 D.addEventListener('keydown',e=>{if(!e.target.closest?.('#operaScanRoot .osc-tabs [role=tab]')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const index=VIEWS.findIndex(v=>v[0]===S.view),next=e.key==='Home'?0:e.key==='End'?VIEWS.length-1:(index+(e.key==='ArrowRight'?1:-1)+VIEWS.length)%VIEWS.length;setView(VIEWS[next][0],{user:true,focus:true});});
 D.addEventListener('change',e=>{const input=e.target.closest?.('[data-osc-use]');if(!input)return;S.useKinds=[...D.querySelectorAll('[data-osc-use]:checked')].map(x=>x.dataset.oscUse);if(S.settings)S.settings.useKinds=[...S.useKinds];paintUseChoices();});
 function shortcuts(){for(const [parent,id] of [['#panel-opera','oscOperaShortcut'],['#panel-departures','oscDeparturesShortcut']]){const p=D.querySelector(parent);if(p&&!el(id)){const b=D.createElement('button');b.id=id;b.className='btn osc-shortcut';b.type='button';b.textContent='◉ Run Opera scan';b.onclick=()=>open();p.prepend(b);}}}
 async function open(){W.showPanel?.('opera-scan');W.closeMobMore?.();await bind();if(terminal(S.result))await loadEvidence('full').catch(e=>error(e.message));paint();}
-W.OperaScan={open,start,stop,update,useAudit,useTd,exportBalances,setView,state:S,bind};
+W.OperaScan={open,start,stop,recoverResult,update,useAudit,useTd,exportBalances,setView,state:S,bind};
 function tick(){if((!hid()||!profileReady())&&S.hotel){detach();S.token++;S.hotel='';if(el('operaScanRoot'))el('operaScanRoot').innerHTML='Sign in to view Opera scans.';return;}if(hid()!==S.hotel){bind();return;}if(scanVisible()&&terminal(S.result)&&S.result.tag===S.active?.tag&&S.evidenceLevel!=='full'&&!S.evidencePending)loadEvidence('full').catch(e=>error(e.message));if(terminal(S.result)&&S.evidenceLevel==='full'&&W.OperaAuditBridge?.wants(S.active))W.OperaAuditBridge.complete(S.result,S.active);if(scanVisible()&&terminal(S.result)&&S.evidenceLevel==='full'&&Date.now()-Number(S.balancePaintAt||0)>60000)paintBalances();shortcuts();}
 if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',tick);else tick();setInterval(tick,2000);
 })(window,document);
