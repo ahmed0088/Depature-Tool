@@ -147,3 +147,11 @@ test('v706: manual ticks never change the difference; guided flow is shown', () 
   assert(/Fix in IN-Gauge for me/.test(src) && /data-mt-flow/.test(src));
   assert(!/left-=Number\(n\.dataset\.gap\)/.test(src), 'ticks must not lower the difference');
 });
+
+test('v711: tie-out explains the whole journal total', () => {
+  const j = [post(1, '100'), post(2, '50', { TRX_CODE: '9999' })];
+  const r = run(j, []);
+  assert.equal(r.tie.sheet, 15000);
+  assert.equal(r.tie.count, 2);
+  assert.equal(r.opera + r.tie.unmapped, r.tie.sheet);
+});
