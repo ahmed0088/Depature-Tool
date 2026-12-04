@@ -41,13 +41,14 @@
   const inactiveByName=new Map();for(const r of reservations){const name=norm(r.FULL_NAME),st=text(r.SHORT_RESV_STATUS);if(name&&!active.has(st)){if(!inactiveByName.has(name))inactiveByName.set(name,new Set());inactiveByName.get(name).add(st||'no status');}}
   const stayRows=[].concat(...sourceIndex.values()),diagnose=p=>{
    const day=p.day,rm=room(p.room),mine=sourceIndex.get(norm(p.guest))||[],cover=mine.filter(r=>r.arrival<=day&&day<=r.departure);
-   if(mine.length&&!cover.length)return 'Guest found, but no stay covers '+day+' (stays: '+mine.slice(0,3).map(r=>r.arrival+' to '+r.departure).join(', ')+'). The reservation may be outside the loaded report window.';
+   const arr=stayRows.map(r=>r.arrival).sort(),rep=arr.length?' Loaded Reservation Detail: '+stayRows.length+' stays, earliest arrival '+arr[0]+'.':' No stays loaded.';
+   if(mine.length&&!cover.length)return 'Guest found, but no stay covers '+day+' (stays: '+mine.slice(0,3).map(r=>r.arrival+' to '+r.departure).join(', ')+'). The reservation may be outside the loaded report window.'+rep;
    if(cover.length&&!cover.some(r=>r.room===rm))return 'Guest found on '+day+' in room '+[...new Set(cover.map(r=>r.room))].join('/')+', not room '+rm+'. Check room moves or billing routing.';
    if(cover.length>1)return cover.length+' stays of this guest cover '+day+' in this room. Pick the right confirmation.';
    if(inactiveByName.has(norm(p.guest)))return 'Guest only appears with a reservation status that is not counted ('+[...inactiveByName.get(norm(p.guest))].join(', ')+').';
    const sameRoom=stayRows.filter(r=>r.room===rm&&r.arrival<=day&&day<=r.departure);
    if(sameRoom.length)return 'Room '+rm+' has a booking on '+day+' under a different name ('+sameRoom.slice(0,2).map(r=>r.name).join(', ')+'). Check the guest name on the bill.';
-   return 'Neither this guest nor room '+rm+' appears in the loaded reservation report for '+day+'. The stay is probably outside the report window or already checked out.';};
+   return 'Neither this guest nor room '+rm+' appears in the loaded reservation report for '+day+'. The stay is probably outside the report window or already checked out.'+rep;};
   const upsCodes=C.upsellDefaultCodes(journal,period,reportDate,s.settings.currency),packageScope=C.packageCodeScope(excludedPackageCodes),groups=new Map(),unresolved=[],seen=new Map();let excluded=0,withBooking=0;
   for(const j of journal){
    const day=reportDate(j.BUSINESS_DATE),f=map[text(j.TRX_CODE)],automatic=/\[NA\s+Pkgs\./i.test(text(j.REFERENCE)+' '+text(j.REMARK));if((input.lineRules?.[C.lineInfo(j).key]==='ignore'||!input.lineRules?.[C.lineInfo(j).key]&&packageScope.excluded(j))||!C.withinPeriod(day,period)||!labels[f]||scope!=='all'&&(scope==='automatic')!==automatic){excluded++;continue;}
