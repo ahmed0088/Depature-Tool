@@ -441,7 +441,7 @@ async function main() {
         await safePageEvaluate(page, 'stop signal poll', () => {
           try { localStorage.setItem('__accor_cloud___accor_stop_signal', JSON.stringify(true)); } catch (_) {}
         }, null);
-        await markStopped('Stop requested. The current action was allowed to finish; no more guests will be submitted.');
+        await markStopped('Stopped by user. The current action was allowed to finish; no more guests will be submitted.');
         return;
       }
 

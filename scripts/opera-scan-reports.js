@@ -150,8 +150,9 @@ async function collectReport(page,kind,target,period,{cancel=async()=>false,jour
   const fired=collector.read().seen||await (adf?(async()=>{const button=page.getByRole('button',{name:kind==='changes'?'Preview / Download':'Download',exact:true});if(await button.count()!==1)return false;if(!await verifyAdf(page,kind,prep))return false;await button.click();return true;})():page.evaluate(()=>__hoOperaReports.download()));
   if(!fired)return blocked('The report download control is not supported in this layout.');
   await progress('Opera is generating the report. Waiting for the finished file.');
-  const deadline=Date.now()+330000;
-  while(!collector.read().data&&!collector.read().tooLarge&&!collector.read().failure&&Date.now()<deadline){if(await cancel())throw Error('SCAN_CANCELLED');await sleep(300);}
+  const began=Date.now(),deadline=began+1200000;let beat=began;
+  // Opera can take many minutes to build a report. Wait up to 20 minutes, say so every 30 seconds, and stop at once if the user taps Stop.
+  while(!collector.read().data&&!collector.read().tooLarge&&!collector.read().failure&&Date.now()<deadline){if(await cancel())throw Error('SCAN_CANCELLED');if(Date.now()-beat>=30000){beat=Date.now();const s=Math.round((beat-began)/1000);await progress('Opera is still generating this report ('+Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s). Waiting up to 20 minutes; tap Stop any time.');}await sleep(300);}
   const output=collector.read();if(output.tooLarge)return blocked('The report exceeds its collection limit (4 MB journal/reservations, 16 MB tax/PDF). Choose a shorter report period.');
   if(output.failure&&!output.data)return blocked(output.failure);data=output.data;transport=output.transport;
   if(!data)return blocked('Report found, but Opera did not finish returning its export file. Scan this report again; the other collected reports remain in run history.');
