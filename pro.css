@@ -3768,7 +3768,7 @@ html, body { background: var(--bg); }
 .gp-cloud-set{margin-top:10px;font-size:.82rem;color:var(--text3)}.gp-cloud-set summary{cursor:pointer}
 .gp-agent-st{margin-top:10px;display:inline-block;padding:4px 10px;border-radius:99px;font-size:.78rem;border:1px solid var(--border);background:var(--card)}.gp-agent-st.on{border-color:color-mix(in srgb,#10b981 55%,var(--border));color:var(--text)}
 .gp-agent-on{display:flex;gap:8px;align-items:center;margin:10px 0 6px;font-size:.88rem;color:var(--text);cursor:pointer}
-:root { --ho-css: "v703"; }
+:root { --ho-css: "v704"; }
 .rent-bp-card:empty { display: none; }
 .rent-bp-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 10px; } .rent-bp-h span { color: var(--text3); font-size: .78rem; }
 .rent-bp { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
@@ -4258,3 +4258,24 @@ button,a,summary,select,input,label,[role="button"],[onclick]{touch-action:manip
 
 /* v702: skip painting off-screen departure cards (long lists scroll smoother). Remove this block to revert. */
 .dep-card { content-visibility: auto; contain-intrinsic-size: auto 110px; }
+
+/* v704: Fix step by step cards (Monthly totals) */
+.mt-steps{margin:14px 0;padding:14px;border:1px solid var(--border2);border-radius:14px;background:var(--card)}
+.mt-steps h4{margin:0 0 6px;font-size:1rem}
+.mt-steps-sum{margin:0 0 6px;font-size:.95rem}.mt-steps-sum b{font-size:1.15rem}
+.mt-step{border:1px solid var(--border);border-radius:12px;margin:8px 0;background:var(--surface)}
+.mt-step>summary{display:flex;gap:10px;align-items:center;padding:10px 12px;cursor:pointer;list-style:none}
+.mt-step>summary::-webkit-details-marker{display:none}
+.mt-step-n{flex:0 0 26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;font-weight:700;font-size:.8rem}
+.mt-step-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mt-step-amt{font-weight:700;white-space:nowrap}
+.mt-step.is-done{opacity:.55}.mt-step.is-done .mt-step-n{background:#1f9d55}
+.mt-step-body{padding:0 12px 12px}
+.mt-step-do{margin:0 0 8px;font-weight:600}
+.mt-step-field{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--border)}
+.mt-step-field span{flex:0 0 96px;color:var(--text3);font-size:.78rem}
+.mt-step-field b{flex:1;min-width:0;word-break:break-word;font-weight:600}
+.mt-step-field button{flex:0 0 auto;min-height:36px;padding:0 12px;border-radius:9px;border:1px solid var(--border2);background:var(--card);color:var(--text);font-weight:600}
+.mt-step-none b{color:var(--text3);font-weight:400}
+.mt-step-check{display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:600}
+.mt-step-check input{width:22px;height:22px}
