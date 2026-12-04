@@ -15,7 +15,7 @@ function fixture() {
     document: { readyState: 'loading', addEventListener() {}, getElementById: () => null, querySelector: () => null },
     localStorage: { getItem: key => values.get(key) ?? null, setItem: (key, value) => { writes.push([key, value]); values.set(key, value); }, removeItem: key => values.delete(key) },
     addEventListener() {}, setTimeout: () => 0, clearTimeout() {},
-    _ref: { child() { throw Error('Preferences must never write financial storage'); } },
+    _ref: { child(p) { if (!/^ingauge\/journalChoices\//.test(p)) throw Error('Preferences must never write financial storage'); return { set: async v => { sb.fbWrites.push([p, v]); }, once: async () => ({ val: () => sb.fbRead || null }) }; } }, fbWrites: [],
   };
   sb.firebase = { auth: () => ({ currentUser: { uid: sb.uid } }) };
   sb.window = sb; sb.globalThis = sb;
@@ -100,8 +100,9 @@ test('invalid, conflicting and unsaved journal code changes retain the last save
  const {api,state,sb,writes,values}=fixture();api.setJournal(state,{breakfastCode:'3100'});const count=writes.length;
  for(const code of ['','0','100.50','2090,2091','1061','1062','1010','12345678901',2091,null,undefined,'<script>'])assert.throws(()=>api.setJournal(state,{breakfastCode:code}));
  assert.equal(writes.length,count);assert.equal(api.journal(state).breakfastCode,'3100');assert.throws(()=>api.setJournal({}, {breakfastCode:'2091'}));assert.equal(api.journal({}).breakfastCode,'2090');
- sb.localStorage.setItem=()=>{throw Error('blocked storage')};assert.throws(()=>api.setJournal(state,{breakfastCode:'2090'}),/saved|storage/);assert.equal(api.journal(state).breakfastCode,'3100');
- values.set(api.journalKey(state),JSON.stringify({schema:1,breakfastCode:'1010'}));assert.equal(api.journal(state).breakfastCode,'2090','invalid stored data is never applied');
+ assert.equal(sb.fbWrites.length,1,'the saved choice also went to Firebase');
+ sb.localStorage.setItem=()=>{throw Error('blocked storage')};assert.doesNotThrow(()=>api.setJournal(state,{breakfastCode:'2090'}),'blocked device storage no longer stops saving: Firebase keeps it');assert.equal(api.journal(state).breakfastCode,'2090');assert.equal(sb.fbWrites.length,2);assert.equal(JSON.parse(sb.fbWrites[1][1].json).breakfastCode,'2090');
+ {const f=fixture();f.values.set(f.api.journalKey(f.state),JSON.stringify({schema:1,breakfastCode:'1010'}));assert.equal(f.api.journal(f.state).breakfastCode,'2090','invalid stored data is never applied');}
 });
 
 
@@ -120,4 +121,10 @@ test('saved package exclusions are isolated by hotel and reject malformed replac
  assert.equal(api.journal(state).excludedPackageCodes,undefined);assert.equal(api.journal({...state,binding:binding({propertyId:'55',property:'Mercure'})}).excludedPackageCodes,undefined);
  assert.throws(()=>api.setJournal(adagio,{excludedPackageCodes:['bad value']}));assert.deepEqual(plain(api.journal(adagio).excludedPackageCodes),['BBSUM','BBWIN']);
  api.setJournal(adagio,{excludedPackageCodes:[]});assert.deepEqual(plain(api.journal(adagio).excludedPackageCodes),[]);
+});
+
+test('package choices saved in Firebase come back on a device with no local copy (home-screen app)',async()=>{
+ const a=fixture();a.api.setJournal(a.state,{breakfastCode:'3100'});const saved=a.sb.fbWrites[0][1];
+ const b=fixture();b.sb.fbRead=saved;assert.equal(b.api.journal(b.state).breakfastCode,'2090','first read is the default');await new Promise(r=>setTimeout(r,20));
+ assert.equal(b.api.journal(b.state).breakfastCode,'3100','after Firebase answers the saved choice is used');
 });
