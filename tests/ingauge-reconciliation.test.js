@@ -47,3 +47,11 @@ test('money corrections use the same package exclusions as monthly totals',()=>{
  const journal=[post({TRX_NO:'1',REFERENCE:'[NA Pkgs.BBSUM]',CASHIER_DEBIT:'10000'}),post({TRX_NO:'2',REFERENCE:'[NA Pkgs.BBWIN]',CASHIER_DEBIT:'20000'}),post({TRX_NO:'3',CASHIER_DEBIT:'32.66'})],data=input(snap(),{journal,excludedPackageCodes:['BBSUM','BBWIN']});
  const result=R.analyse(data);assert.equal(result.ready,true);assert.equal(result.excluded,2);assert(!result.cases.some(c=>c.kind==='amount'||c.kind==='missing'));assert(result.cases.every(c=>c.posts.every(p=>p.id==='3')));
 });
+
+test('a learned stay picks the earlier chosen confirmation only for the same guest and room inside that stay',()=>{const s=snap([]),res=[reservation({TRUNC_END:'05-NOV-26',SHORT_RESV_STATUS:'CKOT'}),reservation({CONFIRMATION_NO:'87654321',TRUNC_BEGIN:'05-NOV-26'})],base=input(s,{journal:[post({REFERENCE:'Breakfast upsell'})],reservations:res});
+ assert.equal(R.analyse(base).cases[0].kind,'booking');
+ const learned=(extra={})=>({...base,learnedStays:[{room:'0101',guest:'Example, Alex',confirmation:'87654321',arrival:'2026-11-05',departure:'2026-11-12',...extra}]});
+ assert.notEqual(R.analyse(learned()).cases[0]?.kind,'booking');
+ assert.equal(R.analyse(learned({room:'0202'})).cases[0].kind,'booking');
+ assert.equal(R.analyse(learned({guest:'Other, Sam'})).cases[0].kind,'booking');
+ assert.equal(R.analyse(learned({arrival:'2026-11-06'})).cases[0].kind,'booking');});
