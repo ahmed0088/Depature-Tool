@@ -160,6 +160,7 @@ function follow(tag){
   paint();
   if(terminal(meta)){
    if(historyKey!==key){historyKey=key;history().catch(e=>error(e.message));}
+   phoneBackup(tag,meta);
    if(scanVisible()||shouldSync(tag)||W.OperaAuditBridge?.wants(S.active))loadEvidence(scanVisible()||W.OperaAuditBridge?.wants(S.active)?'full':'daily').catch(e=>error(e.message));
   }
  });};
@@ -218,6 +219,14 @@ async function start(mode,{auditImport=null}={}){
  finally{if(tok===S.token){S.starting=false;if(reserved&&!dispatched){S.result={tag,hotel,state:'failed',at:Date.now(),finishedAt:Date.now(),target:S.active.target,error:S.error||'The scan did not start.'};await ref('operaScanRuns/'+tag+'/result').set(S.result).catch(()=>{});await ref('operaScanRuns/'+tag+'/request').remove().catch(()=>{});}paint();}}
 }
 const consoleState={hidden:false,follow:true,local:[],tag:''};
+const pushedTags=new Set();
+// The cloud run already sends the ntfy push. If it could not (no flag in the scan history), send it from here once.
+function phoneBackup(tag,r){
+ if(!r||r.state==='unconfirmed'||pushedTags.has(tag)||!W.hoNotify?.send)return;pushedTags.add(tag);
+ const hotel=S.hotel;setTimeout(async()=>{try{if(hotel!==S.hotel)return;const h=(await ref('operaScanHistory/'+tag+'/pushed').once('value')).val();if(h===true)return;
+  const name=r.target?.name||r.target?.property||'Opera',lists=(r.screens||[]).filter(x=>x.state==='complete').length,reps=(r.reports||[]).filter(x=>x.state==='collected').length,st=r.state;
+  W.hoNotify.send({cat:'system',key:'opscan_'+tag,prio:st==='done'||st==='cancelled'?3:4,state:true,toast:false,url:'',title:({done:'Opera scan done',partial:'Opera scan finished with gaps',cancelled:'Opera scan stopped'}[st]||'Opera scan failed')+' · '+name,body:st==='failed'?'It did not finish. Nothing in Opera was changed.':st==='cancelled'?'Stopped. Nothing in Opera was changed.':lists+' daily lists, '+reps+' reports collected.'});
+ }catch(_){}},15000);}
 function scanLog(stage,note){if(consoleState.tag!==S.active?.tag){consoleState.tag=S.active?.tag;consoleState.local=[];}const last=consoleState.local.at(-1);if(last?.stage!==stage||last?.note!==note)consoleState.local.push({at:Date.now(),stage,note});consoleState.local=consoleState.local.slice(-30);paintConsole();}
 function paintConsole(){
  const root=el('oscLiveProgress');if(!root)return;let box=el('oscConsole');if(!box){box=D.createElement('section');box.id='oscConsole';box.className='osc-console';box.innerHTML='<header><i></i><i></i><i></i><b>opera-scan · live console</b><button type="button" class="btn sm osc-con-stop" data-osc-action="stop" hidden>■ Stop</button><button type="button" class="btn sm" data-osc-action="console-toggle">Hide</button></header><pre id="oscConsoleLines" tabindex="0" aria-label="Opera scan live activity"></pre><footer><label><input type="checkbox" id="oscConsoleFollow" checked> Follow latest</label><button type="button" class="btn sm" data-osc-action="console-copy">Copy log</button></footer>';root.append(box);el('oscConsoleFollow').onchange=e=>consoleState.follow=e.target.checked;}
