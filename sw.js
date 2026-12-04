@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v693-unmatched-tools';
+const CACHE_NAME = 'ibis-ops-shell-v694-learned-rules';
 
 const SHELL_FILES = [
   './',
