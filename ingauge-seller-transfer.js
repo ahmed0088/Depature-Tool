@@ -12,25 +12,34 @@
     for(const key of ['cents','approved','pending','other']){source[key]=add(source[key],-selected[key]);destination[key]=add(destination[key],selected[key]);}
     return {operations,selected,sourceAfter:source,destinationAfter:destination};
   }
+  function sources(s){
+    const people=R.sources(s).filter(p=>/^[1-9]\d*$/.test(String(p.id))),unknown=new Map();
+    for(const r of s.records)if(r.propertyId===s.binding.propertyId&&r.departmentId===s.binding.departmentId&&['','0'].includes(r.contributorId)){
+      const id='unassigned:'+encodeURIComponent(r.contributorId)+':'+encodeURIComponent(r.seller||'');
+      if(!unknown.has(id))unknown.set(id,{id,name:r.seller||'Unknown seller (no name)',activeStatus:'UNASSIGNED',contributorId:r.contributorId,sourceName:r.seller||''});
+    }
+    return [...people,...unknown.values()];
+  }
   function build({snapshot:s,input,pins={},validate=()=>'',productIds=null}){
     const period={from:String(input.from||''),to:String(input.to||'')},fromId=String(input.fromId||''),toId=String(input.toId||''),productId=String(input.productId||''),scope=input.scope||'all';
     if(!C.day(period.from)||!C.day(period.to)||period.from>period.to||!C.withinPeriod(period.from,s)||!C.withinPeriod(period.to,s))throw Error('Choose dates covered by the loaded IN-Gauge data. Compare a different range first if needed.');
     if(!['all','manual','automatic'].includes(scope))throw Error('Choose valid sale types.');
     if(typeof input.includePending!=='boolean')throw Error('Choose whether to include pending sales.');
-    const from=R.sources(s).find(p=>String(p.id)===fromId),to=s.contributors.find(p=>String(p.id)===toId&&p.activeStatus==='NORMAL');
+    const from=sources(s).find(p=>String(p.id)===fromId),to=s.contributors.find(p=>String(p.id)===toId&&p.activeStatus==='NORMAL');
     if(!from||!to||fromId===toId)throw Error('Choose two different sellers from this hotel, with an active destination seller.');
     if(productId&&!s.products.some(p=>String(p.id)===productId))throw Error('Choose a package from this hotel.');
     const eligible=r=>r.propertyId===s.binding.propertyId&&r.departmentId===s.binding.departmentId&&C.withinPeriod(r.businessDate,period)&&!terminal.has(r.status)&&(input.includePending||r.status!=='PENDING')&&C.scopeAllows(scope,C.saleCategory(r))&&(!productId||String(r.productId)===productId);
-    const matched=s.records.filter(r=>eligible(r)&&r.contributorId===fromId),destination=s.records.filter(r=>eligible(r)&&r.contributorId===toId),operations=[],blocked=[],products=new Map();
+    const unassigned=from.activeStatus==='UNASSIGNED',transfer={fromId:unassigned?from.contributorId:fromId,toId,...(unassigned?{unassigned:true,fromName:from.sourceName}:{})};
+    const matched=s.records.filter(r=>eligible(r)&&r.contributorId===transfer.fromId&&(!unassigned||r.seller===transfer.fromName)),destination=s.records.filter(r=>eligible(r)&&r.contributorId===toId),operations=[],blocked=[],products=new Map();
     for(const r of matched){
       const product=s.products.find(p=>String(p.id)===r.productId),label=product?.name||r.product||'Unknown package',entry=products.get(r.productId)||{id:r.productId,name:label,matched:0,count:0,cents:0,blocked:0};entry.matched++;products.set(r.productId,entry);
       let issue=!['APPROVED','REVIEWED','PENDING'].includes(r.status)?'This status needs the dedicated IN-Gauge workflow.':productIds&&!productIds.includes(r.productId)?'Outside the packages included in Package Audit.':Object.values(pins).some(p=>p?.skip&&(!p.binding||C.sameBinding(p.binding,s.binding))&&String(p.confirmation)===r.confirmation&&String(p.productId)===r.productId)?'This booking/package has a saved Skip decision.':'';
-      const op={key:'r-'+r.id,action:'edit',recordId:r.id,expected:C.fingerprint(r),confirmation:r.confirmation,productId:r.productId,contributorId:toId,values:C.values(r),statusAfter:r.status==='PENDING'?'PENDING':'APPROVED',reason:'One-time seller transfer: '+from.name+' (ID '+fromId+') → '+to.name+' (ID '+toId+').',source:'Seller transfer',evidence:'Move existing credit for '+r.confirmation+' · '+r.businessDate+' · '+label+'. Amount, package, stay and Opera links are preserved.',sellerTransfer:{schema:1,fromId,toId}};
+      const op={key:'r-'+r.id,action:'edit',recordId:r.id,expected:C.fingerprint(r),confirmation:r.confirmation,productId:r.productId,contributorId:toId,values:C.values(r),statusAfter:r.status==='PENDING'?'PENDING':'APPROVED',reason:'One-time seller transfer: '+from.name+(unassigned?' (unassigned)':' (ID '+fromId+')')+' → '+to.name+' (ID '+toId+').',source:'Seller transfer',evidence:'Move existing credit for '+r.confirmation+' · '+r.businessDate+' · '+label+'. Amount, package, stay and Opera links are preserved.',sellerTransfer:{schema:1,...transfer}};
       issue=issue||validate(op);
       if(issue){blocked.push({id:r.id,confirmation:r.confirmation,product:label,status:r.status,cents:r.totalCents,reason:issue});entry.blocked++;}
       else{operations.push(op);entry.count++;entry.cents=add(entry.cents,r.totalCents);}
     }
-    return {input:{fromId,toId,productId,scope,includePending:input.includePending,...period},from:{id:fromId,name:from.name},to:{id:toId,name:to.name},binding:C.binding(s.binding),period,scope,currency:s.settings.currency,source:totals(matched),destination:totals(destination),operations,blocked,products:[...products.values()],limit:LIMIT,reviewedCount:operations.filter(o=>s.records.find(r=>r.id===o.recordId).status==='REVIEWED').length};
+    return {input:{fromId,toId,productId,scope,includePending:input.includePending,...period},transfer,from:{id:fromId,name:from.name,unassigned},to:{id:toId,name:to.name},binding:C.binding(s.binding),period,scope,currency:s.settings.currency,source:totals(matched),destination:totals(destination),operations,blocked,products:[...products.values()],limit:LIMIT,reviewedCount:operations.filter(o=>s.records.find(r=>r.id===o.recordId).status==='REVIEWED').length};
   }
   function progress(plan,results){
     if(plan?.sellerTransfer?.schema!==1||!Array.isArray(plan.operations))return null;
@@ -42,5 +51,5 @@
     }
     out.remaining-=done.size;return out;
   }
-  return {LIMIT,totals,selection,build,progress};
+  return {LIMIT,totals,selection,sources,build,progress};
 });

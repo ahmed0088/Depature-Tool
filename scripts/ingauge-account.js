@@ -200,6 +200,7 @@ class InGaugeAccount {
   }
   async testOperation(op,snapshot){
     let current=null;if(op.action!=='add'){current=await this.readRecord(op.recordId);if(C.fingerprint(current)!==op.expected&&!approvalAlreadyMatches(op,current,snapshot))throw new PortalError('This record changed since review. Refresh before editing or changing its status.');}
+    const sourceIssue=C.sellerTransferSourceIssue(op,current);if(sourceIssue)throw new PortalError(sourceIssue);
     const scope=await this.scope(snapshot.binding),[products,contributors]=await Promise.all([this.verifyReviewedProduct(op,snapshot),this.contributors(scope.binding,{refresh:true})]),fresh={...snapshot,...scope,products,contributors};
     const error=C.operationError(op,fresh);if(error)throw new PortalError(error);
     const v=op.action==='add'||op.action==='edit'?op.values:C.values(current);
@@ -217,7 +218,7 @@ class InGaugeAccount {
   async apply(op,snapshot){
     this.sent=false;await this.checkCancelled(true);const cached=this.preflight;this.preflight=null;const checked=cached&&cached.key===C.stable(op)&&cached.binding===C.stable(snapshot.binding)&&Date.now()-cached.at<5000?cached.checked:await this.testOperation(op,snapshot);this.preflight=null;
     let current=checked.current;
-    if(current){current=await this.readRecord(op.recordId);if(approvalAlreadyMatches(op,current,snapshot))return {recordId:current.id,after:current,unchanged:true,systemNote:'Already Approved. The existing sale matches all reviewed values; no request was sent.'};if(C.fingerprint(current)!==C.fingerprint(checked.current))throw new PortalError('The record changed immediately before submission. Refresh and review again.');}
+    if(current){current=await this.readRecord(op.recordId);if(approvalAlreadyMatches(op,current,snapshot))return {recordId:current.id,after:current,unchanged:true,systemNote:'Already Approved. The existing sale matches all reviewed values; no request was sent.'};const sourceIssue=C.sellerTransferSourceIssue(op,current);if(sourceIssue)throw new PortalError(sourceIssue);if(C.fingerprint(current)!==C.fingerprint(checked.current))throw new PortalError('The record changed immediately before submission. Refresh and review again.');}
     let path,method,data;
     if(['add','edit'].includes(op.action)){path=API+'productMetric/secure';method=op.action==='add'?'post':'put';data=checked.payload;}
     else if(op.action==='approve'){path=API+'productMetric/secure';method='put';data=C.approvalPayload(op,checked.snapshot||snapshot,current);await this.progress('apply','Saving the existing sale as Approved through the edit workflow');}

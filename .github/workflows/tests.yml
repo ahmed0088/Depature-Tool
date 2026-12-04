@@ -87,6 +87,7 @@ jobs:
           node tests/opera-scan.browser.test.js
           node tests/opera-scan-background.browser.test.js
           node tests/opera-scan-storage.browser.test.js
+          node tests/opera-audit-bridge.browser.test.js
           node --test tests/opera-auth-window.test.js
           node tests/opera-auth-code.browser.test.js
           node tests/opera-signin-flow.test.js
@@ -139,6 +140,7 @@ jobs:
           node tests/ingauge-easy-audit.browser.test.js
           node --test tests/ingauge-seller-transfer.test.js
           node tests/ingauge-seller-transfer.browser.test.js
+          node tests/ingauge-opera-source.browser.test.js
 
       - name: Fixed sellers in package automation
         if: matrix.group == 'Audit rules'

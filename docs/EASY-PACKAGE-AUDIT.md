@@ -26,3 +26,16 @@ The one-time transfer edits only seller credit. It preserves product, confirmati
 Each exact record is checked again before sending and reread after saving. Credit-only transfers skip unnecessary downloads of sibling booking history while retaining live record, permissions, product, contributor and accounting-lock checks. The live run and saved history show selected total, verified moved count/value, held, uncertain and remaining entries. Uncertain outcomes stop the run and require a fresh read; there is no blind retry. Close keeps the cloud run going; Cancel stops at the next safe point. Transfer plans alone allow 1,000 exact credit edits; other audit plans keep the 100-operation limit. The cloud timeout is 90 minutes to accommodate larger approved transfers.
 
 Validation uses synthetic records and mocked financial requests. It does not move live guest revenue during tests.
+
+
+## Get Opera reports directly (v680)
+
+Package Audit → **Get reports from Opera** uses the selected audit hotel, financial date range and kept transaction codes. The first use needs the matching Opera URL/property code and IN-Gauge hotel name in Opera Scan settings. Continue from that connection screen after saving or filling the connection. Existing GitHub cloud credentials and Opera/Microsoft authentication are reused. This report-only request skips daily guest lists, bill reads and package inspections.
+
+The cloud browser exports Journal by Transaction Code (`finjrnlbytrans`), Reservation Detail (`res_detail`) and both New/Update Reservation activity logs. Earlier activity history uses the existing history-days setting. The files remain private scan evidence; no manual download and upload is required. Microsoft can still require a new code or phone approval.
+
+After a complete source check, HotelOps passes the files through the existing report parsers and starts a fresh IN-Gauge comparison. Review & apply remains the step that changes financial data. A request records its HotelOps account, exact IN-Gauge binding, dates and code selection; a changed context blocks automatic import. A private import receipt and lease prevent another tab or an app reopening from importing a completed request twice. If the app is closed, collection continues in GitHub and the handoff resumes when HotelOps is opened with the matching account and audit context. Unfinished exports, missing files and parser errors are shown as held. Existing manual report uploads and the original Opera Scan report controls remain available.
+
+## Unlisted and unassigned seller sources (v680)
+
+Move upsells includes numeric source seller IDs found on actual IN-Gauge records even when they are absent from the contributor catalogue. It also includes exact names on records with a missing/zero contributor ID. Each unassigned option matches both that original missing ID and exact original name; different unknown names never merge into a guessed person. Each selected record retains its own fingerprint, confirmation and monetary fields. The destination must be an active contributor in the same hotel. A name seen only in an Opera report is not an existing IN-Gauge sale to transfer; use the original audit assignment/review flow for those proposals.

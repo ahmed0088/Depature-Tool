@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v679-seller-transfer';
+const CACHE_NAME = 'ibis-ops-shell-v680-direct-opera-reports';
 
 const SHELL_FILES = [
   './',
@@ -57,6 +57,7 @@ const SHELL_FILES = [
   './checklist.js',
   './opera-auto-core.js',
   './opera-scan-core.js',
+  './opera-audit-bridge.js',
   './opera-scan.js',
   './opera-scan.css',
   './immig-page.css',
