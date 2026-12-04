@@ -16,7 +16,7 @@ on:
         description: Verified property queue key
         required: true
       test:
-        description: '1 checks readiness without changing financial records; 0 applies reviewed selections'
+        description: '1 checks readiness; 0 applies reviewed selections; inspect reads saved aggregate evidence only'
         required: true
         default: '1'
 permissions:
@@ -38,8 +38,8 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund playwright-core@1.49.1 graphql@16.11.0
           echo "CHROME_PATH=/usr/bin/google-chrome" >> "$GITHUB_ENV"
-      - name: Read or apply the reviewed plan
-        run: node scripts/ingauge-audit-cloud.js
+      - name: Read or apply the reviewed plan (inspect is saved-data read only)
+        run: ${{ inputs.test == 'inspect' && 'node scripts/audit-inspect.js' || 'node scripts/ingauge-audit-cloud.js' }}
         env:
           TAG: ${{ inputs.tag }}
           HOTELOPS_HOTEL: ${{ inputs.hid }}
@@ -51,7 +51,7 @@ jobs:
           INGAUGE_EMAIL: ${{ secrets.INGAUGE_EMAIL }}
           INGAUGE_PASS: ${{ secrets.INGAUGE_PASS }}
       - name: Phone notification (ntfy)
-        if: always()
+        if: always() && inputs.test != 'inspect'
         continue-on-error: true
         run: node scripts/phone-push.js
         env:
