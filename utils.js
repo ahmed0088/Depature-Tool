@@ -668,7 +668,7 @@ document.addEventListener('DOMContentLoaded', () => {
 //  a one-tap way to drop the cache and reload.
 //
 //  Keep in step with CACHE_NAME in sw.js.
-const APP_VERSION = 'v696';
+const APP_VERSION = 'v697';
 
 async function appForceUpdate() {
   if (!confirm('Reload the app and fetch the newest version?')) return;
@@ -689,43 +689,55 @@ async function appForceUpdate() {
   location.replace(location.pathname + '?v=' + Date.now());
 }
 
-/** "Check for update": downloads only what changed (the service worker keeps unchanged files), with a progress bar. */
+/** "Check for update": downloads only what changed (the service worker keeps unchanged files), and shows each step. */
 async function appCheckUpdate() {
   if (!('serviceWorker' in navigator)) return appForceUpdate();
   if (document.getElementById('hoUpdBox')) return;
   const box = document.createElement('div');
   box.id = 'hoUpdBox'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite');
-  box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:100001;min-width:240px;max-width:86vw;padding:16px 18px;border-radius:14px;background:#1b1b22;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.45);text-align:center';
-  box.innerHTML = '<div data-t>Checking for updates…</div><div style="height:6px;border-radius:99px;background:rgba(255,255,255,.15);margin-top:12px;overflow:hidden"><div data-b style="height:100%;width:4%;background:#34d399;transition:width .25s"></div></div><div data-p style="margin-top:8px;font-weight:500;opacity:.75;font-size:12.5px"></div>';
+  box.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:100001;width:min(320px,86vw);padding:16px 18px;border-radius:14px;background:#1b1b22;color:#fff;font:600 14px system-ui,sans-serif;box-shadow:0 10px 40px rgba(0,0,0,.45)';
   document.body.appendChild(box);
-  const t = box.querySelector('[data-t]'), b = box.querySelector('[data-b]'), p = box.querySelector('[data-p]');
+  if (!document.getElementById('hoUpdCss')) {
+    const st = document.createElement('style'); st.id = 'hoUpdCss';
+    st.textContent = '@keyframes hoUpd{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}#hoUpdBox ul{list-style:none;margin:10px 0 0;padding:0;font-weight:500;font-size:13.5px}#hoUpdBox li{display:flex;gap:10px;align-items:center;padding:4px 0;opacity:.4}#hoUpdBox li i{flex:none;width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.35);box-sizing:border-box;display:inline-block;text-align:center;font-style:normal;font-size:11px;line-height:12px}#hoUpdBox li.on{opacity:1;font-weight:700}#hoUpdBox li.on i{border-color:#34d399;background:#34d399;animation:hoUpd 1s infinite}#hoUpdBox li.ok{opacity:.8}#hoUpdBox li.ok i{border-color:#34d399;color:#34d399}';
+    document.head.appendChild(st);
+  }
+  let cur = 0, pc = 4, info = '', title = 'Updating HotelOps';
+  const STEPS = ['Checking for a new version', 'Comparing and downloading files', 'Applying the update', 'Restarting'];
+  const paint = (final) => {
+    box.innerHTML = '<div>' + (final || title) + '</div><div style="height:6px;border-radius:99px;background:rgba(255,255,255,.15);margin-top:10px;overflow:hidden"><div style="height:100%;width:' + pc + '%;background:#34d399;transition:width .25s"></div></div><div style="margin-top:6px;font-weight:500;opacity:.75;font-size:12.5px">' + pc + '%</div>'
+      + (final ? '' : '<ul>' + STEPS.map((n, i) => '<li class="' + (i < cur ? 'ok' : i === cur ? 'on' : '') + '"><i>' + (i < cur ? '\u2713' : '') + '</i><span>' + n + (i === cur && info ? ' \u00b7 ' + info : '') + '</span></li>').join('') + '</ul>');
+  };
   const onMsg = e => {
     const d = e.data;
     if (d && d.type === 'ho-sw-progress' && d.total) {
-      const pc = Math.min(99, Math.round(d.done / d.total * 100));
-      b.style.width = pc + '%'; t.textContent = 'Downloading the update… ' + pc + '%';
-      p.textContent = d.done + ' of ' + d.total + ' files' + (d.reused ? ' · ' + d.reused + ' unchanged' : '');
+      cur = d.done >= d.total ? 2 : 1;
+      pc = 10 + Math.min(70, Math.round(d.done / d.total * 70));
+      info = d.done + ' of ' + d.total + ' files' + (d.reused ? ' \u00b7 ' + d.reused + ' unchanged, ' + (d.done - d.reused) + ' downloaded' : '');
+      paint();
     }
   };
   navigator.serviceWorker.addEventListener('message', onMsg);
   const end = ms => { navigator.serviceWorker.removeEventListener('message', onMsg); setTimeout(() => box.remove(), ms); };
+  paint();
   try {
     const reg = await navigator.serviceWorker.getRegistration();
     if (!reg) { navigator.serviceWorker.removeEventListener('message', onMsg); box.remove(); return appForceUpdate(); }
     await reg.update();
     const w = reg.installing || reg.waiting;
-    if (!w) { t.textContent = 'You have the newest version (' + APP_VERSION + ')'; b.style.width = '100%'; p.textContent = ''; return end(1800); }
+    if (!w) { pc = 100; paint('You have the newest version (' + APP_VERSION + ')'); return end(1800); }
+    cur = 1; pc = Math.max(pc, 10); paint();
     await new Promise((res, rej) => {
       const to = setTimeout(() => rej(new Error('timeout')), 120000);
-      const chk = () => { if (w.state === 'activated') { clearTimeout(to); res(); } else if (w.state === 'redundant') { clearTimeout(to); rej(new Error('failed')); } };
+      const chk = () => { if (w.state === 'installed' || w.state === 'activating') { cur = 2; pc = Math.max(pc, 85); info = ''; paint(); } if (w.state === 'activated') { clearTimeout(to); res(); } else if (w.state === 'redundant') { clearTimeout(to); rej(new Error('failed')); } };
       w.addEventListener('statechange', chk); chk();
     });
-    b.style.width = '100%'; t.textContent = 'Updated · restarting…'; p.textContent = '';
+    cur = 3; pc = 100; info = ''; paint();
     navigator.serviceWorker.removeEventListener('message', onMsg);
     location.replace(location.pathname + '?v=' + Date.now());
   } catch (err) {
     console.warn('[update] check failed:', err);
-    t.textContent = 'Could not finish the update. Try "Reload the app fresh" in Settings.'; p.textContent = ''; b.style.width = '0';
+    pc = 0; paint('Could not finish the update. Try "Reload the app fresh" in Settings.');
     end(5000);
   }
 }
