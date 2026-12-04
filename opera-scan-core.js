@@ -12,6 +12,7 @@ function jobIssue(j,now=Date.now()){
  if(j.reportOnly!==undefined&&typeof j.reportOnly!=='boolean')return 'Choose a supported scan section.';
  if(!Array.isArray(scopes)||scopes.some(k=>!KINDS.includes(k))||new Set(scopes).size!==scopes.length||j.reportOnly===true&&scopes.length)return 'Choose supported daily lists.';
  if(j.authMethod!==undefined&&!['code','push'].includes(j.authMethod))return 'Choose an authenticator code or phone approval.';
+ if(j.reservationDays!==undefined&&(!Number.isInteger(j.reservationDays)||j.reservationDays<0||j.reservationDays>90))return 'Choose between 0 and 90 days of earlier reservations.';
  if(j.packages!==undefined&&typeof j.packages!=='boolean')return 'Choose whether to read reservation packages.';
  if(j.packageLimit!==undefined&&(!Number.isInteger(j.packageLimit)||j.packageLimit<1||j.packageLimit>20))return 'Choose between 1 and 20 package bookings per scan.';
  if(j.historyDays!==undefined&&(!Number.isInteger(j.historyDays)||j.historyDays<0||j.historyDays>365))return 'Choose between 0 and 365 days of earlier package history.';
