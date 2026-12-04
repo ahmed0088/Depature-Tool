@@ -1,6 +1,7 @@
 'use strict';
 // Opera is read only. Guest rows go only to the private hotel database, never Actions logs/artifacts.
 const fs=require('node:fs'),path=require('node:path'),Core=require('../opera-scan-core');
+const RUN_STARTED=Date.now();
 const E=process.env,ROOT=path.join(__dirname,'..'),{fbOpen,NO_PASSKEY,msSignIn,freshTotp,codeFromHotelOps,phoneApprovalFromHotelOps}=require('./opera-cloud');
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function install(page){
@@ -165,9 +166,10 @@ async function main(){
     result.bills.push(await require('./opera-scan-bills').readBill(page,record,job.target,{pin:E.OPERA_CASHIER_PIN||'',cashier,cancel:cancelled,list:list.snapshot}));await write({});if(result.bills.at(-1)?.stopBilling)break;
    }
   }
-  const reportTasks=Core.reportTasks(job.reports||[]),reportDeadline=Date.now()+45*60000;
+  const reportTasks=Core.reportTasks(job.reports||[]),reportDeadline=Math.min(Date.now()+45*60000,RUN_STARTED+50*60000);
   for(const [reportIndex,task] of reportTasks.entries()){
    const {kind,group,activity}=task;
+   if(Date.now()>=reportDeadline){result.reports.push({kind,state:'unavailable',reason:'The cloud report time budget was reached. Collected reports are kept; collect this report separately.'});await write({});continue;}
    if(await cancelled())throw Error('SCAN_CANCELLED');
    await write({stage:'reports',note:'Collecting '+({journal:'Journal by Transaction Code',reservations:'Reservation Detail',changes:'User Activity Log',tax:'Financial Transactions by Tax Type'}[group])+(activity?' — '+(activity==='new'?'New Reservation':'Update Reservation'):'')+'.'});
    if(!businessDate)result.reports.push({kind,state:'unavailable',reason:header?.reason||'A verified Opera property and business date are required before collecting reports.'});
