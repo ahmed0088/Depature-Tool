@@ -4398,7 +4398,7 @@ const haAsync = (async () => {
   check('Accor Loop test run: the robot is told "test only" (it picks the title and stops before typing or submitting)',
     [/__accor_diagnostic_only: !!test/.test(run), /cget\(\[[^\]]*DIAGNOSTIC_KEY\]\)/.test(worker)], [true, true]);
   check('Accor Loop: the robot survives the portal reloading (started again on every page load, not one <script> tag)',
-    [/page\.on\('load'/.test(run), /script\.textContent = src/.test(run), /bypassCSP: true/.test(run), /runtime = \{[\s\S]*?freshTab/.test(run)], [true, false, true, true]);
+    [/(?:page|p)\.on\('load'/.test(run), /script\.textContent = src/.test(run), /bypassCSP: true/.test(run), /runtime = \{[\s\S]*?freshTab/.test(run)], [true, false, true, true]);
   check('Accor Loop: the job is seeded once — a reload never undoes a Stop', /read\('__seeded'\) !== seed\.__accor_records/.test(run), true);
   const gpS = fs.readFileSync(path.join(ROOT, 'guest-pipeline.js'), 'utf8'), nxS = fs.readFileSync(path.join(ROOT, 'neorcha.js'), 'utf8');
   check('Enroll in one place: Neorcha\'s ✍️ button opens the enroll sheet; ALL members can\'t be ticked; the cloud list carries the phone; nothing is pre-ticked',
