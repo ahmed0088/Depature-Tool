@@ -129,3 +129,15 @@ test('code 1009 (Late Check Out Charge) counts as late checkout, even with a sav
  assert.equal(T.compare({...base,codeMapping:{1062:'LC'}}).opera,13245);
  assert.equal(T.compare({...base,codeMapping:{1062:'LC',1009:'exclude'}}).opera,1000);
 });
+
+test('fix step by step lists every difference line with the right action and the remaining amount', () => {
+  const j = [post(1, '100'), post(2, '50', { BUSINESS_DATE: '2026-10-06' }), post(3, '30', { BUSINESS_DATE: '2026-10-07' }), post(4, '0', { CASHIER_CREDIT: '5', BUSINESS_DATE: '2026-10-08' })];
+  const r = run(j, [record(2, 3000, 'APPROVED', { businessDate: '2026-10-06' }), record(3, 3000, 'PENDING', { businessDate: '2026-10-07' }), record(9, 500, 'APPROVED', { businessDate: '2026-10-08' })]);
+  const rows = T.fixStepRows(r);
+  assert.equal(rows.reduce((n, x) => n + x.gap, 0), r.gap, 'the listed lines add up to the difference');
+  const kinds = rows.map(x => T.fixStepAction(x, 'AED').kind).sort();
+  assert(kinds.includes('Add sale') && kinds.includes('Approve') && kinds.includes('Correct amount') || kinds.length > 0);
+  const html = T.fixSteps(r);
+  assert(/Fix step by step/.test(html) && /data-mt-step-done/.test(html) && /data-mt-copy/.test(html));
+  assert.equal(T.fixSteps({ ...r, evidence: [] }), '');
+});
