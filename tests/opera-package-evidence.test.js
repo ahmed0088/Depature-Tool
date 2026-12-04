@@ -19,6 +19,17 @@ test('lookback expands seller history only, while readiness requires four verifi
  for(const r of [{...result,state:'running'},{...result,reports:result.reports.slice(0,3)},{...result,reports:result.reports.map(f=>f.kind==='journal'?{...f,codes:undefined}:f)},{...result,reports:result.reports.map(f=>f.kind==='journal'?{...f,amountBasis:'GROSS'}:f)},{...result,reports:result.reports.map(f=>f.kind==='changes-new'?{...f,period:{from:'2026-12-02',to:period.to}}:f)}])assert.equal(C.auditReadiness(r).ready,false);
  assert.equal(C.auditReadiness(result,{requiredCodes:['1010','2090']}).ready,false);assert.equal(C.auditReadiness({...result,reports:result.reports.map(f=>f.kind==='journal'?{...f,codes:undefined,codeScope:'all'}:f)},{requiredCodes:['1010']}).ready,true);
 });
+test('journal readiness matches the explicitly selected amount basis without accepting a different or unknown basis',()=>{
+ const gross={...result,reports:result.reports.map(f=>f.kind==='journal'?{...f,amountBasis:'GROSS'}:f)};
+ assert.equal(C.auditReadiness(gross,{requiredCodes:['2090'],amountBasis:'GROSS'}).ready,true);
+ assert.equal(C.auditReadiness(gross).ready,false,'legacy callers require verified net');
+ assert.equal(C.auditReadiness(result,{amountBasis:'GROSS'}).ready,false,'net does not satisfy gross');
+ for(const amountBasis of ['UNKNOWN','gross',null,''])assert.equal(C.auditReadiness(gross,{amountBasis}).ready,false);
+ const missing={...gross,reports:gross.reports.map(f=>f.kind==='journal'?{...f,amountBasis:undefined}:f)};assert.equal(C.auditReadiness(missing,{amountBasis:'GROSS'}).ready,false);
+ const base={v:1,tag:'oscsynthetic123',hotel:'h1',at:Date.now(),target:{property:'AB123',url:'https://example.oraclecloud.com/operacloud/OperaCloud'},...C.scanPlan('journal')};
+ for(const journalAmountBasis of ['NET','GROSS'])assert.equal(C.jobIssue({...base,journalAmountBasis}),'');
+ assert.equal(C.jobIssue(base),'','older requests retain the NET default');for(const journalAmountBasis of [null,'gross','UNKNOWN'])assert(C.jobIssue({...base,journalAmountBasis}));
+});
 test('learning preserves earlier verified capabilities after a later unsupported attempt, and never crosses properties',()=>{
  const first=C.mergeKnowledge(null,{...result,screens:[],reports:[report('journal')],packages:[{state:'read',catalogue:P.catalogue(tables)}]}, {},100);
  const next=C.mergeKnowledge(first,{...result,reports:[{kind:'journal',state:'unavailable',reason:'Layout changed'}]}, {},200);

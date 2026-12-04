@@ -10,7 +10,7 @@ async function toggle(page,field,checked){
  if(await label.count()!==1)throw Error('The report option '+field.label+' has no unique visible label.');
  await label.click();if(await byId(page,field.id).isVisible())await byId(page,field.id).press('Tab').catch(()=>{});else await page.keyboard.press('Tab');await settle(page);
 }
-async function prepareAdf(page,kind,target,period,journalCodes,activity){
+async function prepareAdf(page,kind,target,period,journalCodes,activity,journalAmountBasis='NET'){
  let state=await page.evaluate(k=>__hoOperaReports.adf(k),kind);
  if(!state?.matched)return {issue:'The selected report parameters do not match the requested report.'};
  if(kind==='reservations'){
@@ -34,9 +34,9 @@ async function prepareAdf(page,kind,target,period,journalCodes,activity){
  const code=input.filter(f=>/^Transaction Code$/i.test(f.label));
  for(const f of input){if(first.includes(f)||last.includes(f)||kind==='journal'&&code.includes(f))continue;if(/^Property$/i.test(f.label)&&f.value===target.property)continue;if(kind==='changes'&&(/^Activity Group$/i.test(f.label)&&f.value==='REP_RESERVATION'||/^Activity Type$/i.test(f.label)&&f.value==={new:'NEW',update:'UPDATE RESERVATION'}[activity]||/^From Time$/i.test(f.label)&&f.value==='00:00'||/^To Time$/i.test(f.label)&&f.value==='23:59'||/^Description$/i.test(f.label)&&f.value==='product'))continue;if(kind==='reservations'&&(/^Arrival Time - From$/i.test(f.label)&&f.value==='00:00'||/^Arrival Time - To$/i.test(f.label)&&f.value==='23:59'))continue;if(f.value&&!/^(all( codes)?|any|select|choose|[-–—*]+)$/i.test(f.value.trim()))return {issue:'The report is restricted by '+(f.label||'an unidentified parameter')+'. Its settings need review.'};}
  if(kind==='journal'){
-  const net=state.fields.filter(f=>f.type==='radio'&&/^Net Revenue$/i.test(f.label)),negative=state.fields.filter(f=>f.type==='checkbox'&&/^Negative Postings Only$/i.test(f.label)),notes=state.fields.filter(f=>f.type==='checkbox'&&/^Supplement\/Reference\/Credit Card Number$/i.test(f.label));
-  if(net.length!==1||negative.length!==1||notes.length!==1)return {issue:'The journal net-revenue, reversal and reference options could not be verified.'};
-  await toggle(page,net[0],true);await toggle(page,negative[0],false);await toggle(page,notes[0],true);
+  const revenue=state.fields.filter(f=>f.type==='radio'&&new RegExp('^'+(journalAmountBasis==='GROSS'?'Gross':'Net')+' Revenue$','i').test(f.label)),other=state.fields.filter(f=>f.type==='radio'&&new RegExp('^'+(journalAmountBasis==='GROSS'?'Net':'Gross')+' Revenue$','i').test(f.label)),negative=state.fields.filter(f=>f.type==='checkbox'&&/^Negative Postings Only$/i.test(f.label)),notes=state.fields.filter(f=>f.type==='checkbox'&&/^Supplement\/Reference\/Credit Card Number$/i.test(f.label));
+  if(revenue.length!==1||other.length!==1||negative.length!==1||notes.length!==1)return {issue:'The journal '+journalAmountBasis.toLowerCase()+'-revenue, reversal and reference options could not be verified.'};
+  await toggle(page,revenue[0],true);await toggle(page,negative[0],false);await toggle(page,notes[0],true);
   if(code.length!==1)return {issue:'The journal transaction-code control could not be verified.'};await byId(page,code[0].id).fill(journalCodes.join(','));await byId(page,code[0].id).press('Tab');await settle(page);
  }
  for(const [f,value] of [[first[0],period.from],[last[0],period.to]]){
@@ -50,10 +50,11 @@ async function prepareAdf(page,kind,target,period,journalCodes,activity){
  if(state?.matched&&normal(a?.value)===period.from&&normal(b?.value)!==period.to){const dmy=last[0].placeholder.match(/dd([/. -])mm\1yyyy/i),ymd=last[0].placeholder.match(/yyyy([/. -])mm\1dd/i),value=last[0].type==='date'?period.to:dmy?[period.to.slice(8),period.to.slice(5,7),period.to.slice(0,4)].join(dmy[1]):ymd?period.to.split('-').join(ymd[1]):'';if(!value)return {issue:'The report end-date format is not verified.'};await byId(page,last[0].id).fill(value);await byId(page,last[0].id).press('Tab');await settle(page);state=await page.evaluate(k=>__hoOperaReports.adf(k),kind);a=state?.fields.find(f=>f.id===first[0].id);b=state?.fields.find(f=>f.id===last[0].id);}
  if(!state?.matched||normal(a?.value)!==period.from||normal(b?.value)!==period.to)return {issue:'Opera changed the report dates while they were being entered. No report was requested.'};
  if(kind==='journal'){
-  if(!state.fields.find(f=>f.type==='radio'&&/^Net Revenue$/i.test(f.label))?.checked||state.fields.some(f=>f.type==='checkbox'&&/^Negative Postings Only$/i.test(f.label)&&f.checked))return {issue:'Opera did not retain the complete net-revenue journal options.'};
+  const basisLabel=journalAmountBasis==='GROSS'?'Gross':'Net',otherLabel=journalAmountBasis==='GROSS'?'Net':'Gross';
+  if(state.fields.filter(f=>f.type==='radio'&&new RegExp('^'+basisLabel+' Revenue$','i').test(f.label)&&f.checked).length!==1||state.fields.some(f=>f.type==='radio'&&new RegExp('^'+otherLabel+' Revenue$','i').test(f.label)&&f.checked)||state.fields.some(f=>f.type==='checkbox'&&/^Negative Postings Only$/i.test(f.label)&&f.checked))return {issue:'Opera did not retain the complete '+journalAmountBasis.toLowerCase()+'-revenue journal options.'};
   const rawCodes=state.fields.find(f=>f.id===code[0].id)?.value;if(typeof rawCodes!=='string')return {issue:'The accepted journal transaction codes could not be read.'};const actual=rawCodes.split(/[,;\s]+/).filter(Boolean).sort();if(journalCodes.length?JSON.stringify(actual)!==JSON.stringify([...journalCodes].sort()):rawCodes.trim()&&!/^all(?: codes)?$/i.test(rawCodes.trim()))return {issue:'Opera did not accept the requested journal transaction codes. No filtered export was treated as a full journal.'};
  }
- return {ok:true,adf:true,format:kind==='changes'?'pdf':'txt',codes:kind==='journal'?journalCodes:undefined,guard:state.fields.map(f=>({id:f.id,value:f.value,checked:!!f.checked}))};
+ return {ok:true,adf:true,format:kind==='changes'?'pdf':'txt',codes:kind==='journal'?journalCodes:undefined,...(kind==='journal'?{amountBasis:journalAmountBasis}:{}),guard:state.fields.map(f=>({id:f.id,value:f.value,checked:!!f.checked}))};
 }
 async function verifyAdf(page,kind,prep){const state=await page.evaluate(k=>__hoOperaReports.adf(k),kind);return !!state?.matched&&prep.guard.every(f=>{const now=state.fields.find(x=>x.id===f.id);return now&&now.value===f.value&&!!now.checked===f.checked;});}
 // Only this action's main page and fresh report popups may supply a file.
@@ -103,7 +104,8 @@ function parseJournalExport(text){
   return Parsers.parseJournal(lines.join('\n'));
  }
 }
-async function collectReport(page,kind,target,period,{timeoutMs=1200000,cancel=async()=>false,journalCodes=[],activity='',progress=async()=>{},onValidationFailure=async()=>{}}={}){
+async function collectReport(page,kind,target,period,{timeoutMs=1200000,cancel=async()=>false,journalCodes=[],journalAmountBasis='NET',activity='',progress=async()=>{},onValidationFailure=async()=>{}}={}){
+ if(kind==='journal'&&!['NET','GROSS'].includes(journalAmountBasis))return {kind,state:'unavailable',reason:'Choose a supported journal amount basis: Net Revenue or Gross Revenue.',inventory:[]};
  const adapter=fs.readFileSync(path.join(ROOT,'tools/hotelops-opera-reports.console.js'),'utf8');
  await page.addScriptTag({content:adapter});let opened=false,adf=false,searched=false;
  for(let i=0;i<18;i++){
@@ -131,7 +133,7 @@ async function collectReport(page,kind,target,period,{timeoutMs=1200000,cancel=a
  if(prop!==target.property)return blocked('The report property differs from the selected hotel.');
  if(kind==='changes'&&activity&&!adf)return blocked('This report layout does not verify the separate New Reservation and Update Reservation filters.');
  await progress('Checking '+(kind==='changes'?(activity==='new'?'New Reservation':'Update Reservation')+' activity log':kind==='journal'?'journal':kind==='reservations'?'Reservation Detail':'tax journal')+' filters · '+period.from+' → '+period.to+'.');
- const prep=adf?await prepareAdf(page,kind,target,period,journalCodes,activity):await page.evaluate(args=>__hoOperaReports.prepare(...args),[kind,period.from,period.to]);
+ const prep=adf?await prepareAdf(page,kind,target,period,journalCodes,activity,journalAmountBasis):await page.evaluate(args=>__hoOperaReports.prepare(...args),[kind,period.from,period.to]);
  if(!prep.ok)return blocked(prep.issue);
  await page.waitForTimeout(250);
  if(!(adf?await verifyAdf(page,kind,prep):await page.evaluate(p=>__hoOperaReports.verify(p),prep)))return blocked('Opera changed the report parameters before downloading. The report was not requested.');
@@ -149,10 +151,11 @@ async function collectReport(page,kind,target,period,{timeoutMs=1200000,cancel=a
   if(await cancel())throw Error('SCAN_CANCELLED');
   const fired=collector.read().seen||await (adf?(async()=>{const button=page.getByRole('button',{name:kind==='changes'?'Preview / Download':'Download',exact:true});if(await button.count()!==1)return false;if(!await verifyAdf(page,kind,prep))return false;await button.click();return true;})():page.evaluate(()=>__hoOperaReports.download()));
   if(!fired)return blocked('The report download control is not supported in this layout.');
-  await progress('Opera is generating the report. Waiting for the finished file.');
+  const waitingName=kind==='reservations'?'Reservation Detail':kind==='journal'?'Journal':kind==='changes'?(activity==='new'?'New Reservation log':'Update Reservation log'):'Tax journal';
+  await progress('Waiting for Opera’s finished '+waitingName+' · '+period.from+' → '+period.to+'.');
   const began=Date.now(),deadline=began+Math.max(300,Math.min(1200000,Number(timeoutMs)||1200000));let beat=began;
   // Opera can take many minutes to build a report. Wait up to 20 minutes, say so every 30 seconds, and stop at once if the user taps Stop.
-  while(!collector.read().data&&!collector.read().tooLarge&&!collector.read().failure&&Date.now()<deadline){if(await cancel())throw Error('SCAN_CANCELLED');if(Date.now()-beat>=30000){beat=Date.now();const s=Math.round((beat-began)/1000);await progress('Opera is still generating this report ('+Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s). Tap Stop any time.');}await sleep(300);}
+  while(!collector.read().data&&!collector.read().tooLarge&&!collector.read().failure&&Date.now()<deadline){if(await cancel())throw Error('SCAN_CANCELLED');if(Date.now()-beat>=30000){beat=Date.now();const s=Math.round((beat-began)/1000);await progress('Waiting for Opera’s finished '+waitingName+' · '+period.from+' → '+period.to+' ('+Math.floor(s/60)+'m '+String(s%60).padStart(2,'0')+'s). Tap Stop any time.');}await sleep(300);}
   const output=collector.read();if(output.tooLarge)return blocked('The report exceeds its collection limit (4 MB journal/reservations, 16 MB tax/PDF). Choose a shorter report period.');
   if(output.failure&&!output.data)return blocked(output.failure);data=output.data;transport=output.transport;
   if(!data)return blocked('Report found, but Opera did not finish returning its export file. Scan this report again; the other collected reports remain in run history.');
@@ -173,6 +176,6 @@ async function collectReport(page,kind,target,period,{timeoutMs=1200000,cancel=a
   return {...blocked('The report downloaded, but '+detail+'. It was not loaded into the audit.'),validation:{issue,bytes:data.length,columns,...(issue==='truncated'?{structure:(()=>{const lines=data.toString('utf8').replace(/\r\n?/g,'\n').split('\n'),n=Number(message.match(/line (\d+)/)?.[1]||0)-1;return {line:n+1,fieldCounts:lines.slice(Math.max(0,n-1),n+4).map(l=>l.split('\t').length),startTypes:lines.slice(Math.max(0,n-1),n+4).map(l=>/^[YN]\t/.test(l)?'journal-prefix':/^\t/.test(l)?'blank-prefix':'other')};})()}:{} )}};
  }
  const still=await page.evaluate(()=>__hoOperaScanDom.property());if(still!==target.property)return blocked('Opera changed hotel during the download.');
- return {kind,state:'collected',found:true,transport,name:({journal:'finjrnlbytrans',reservations:'res_detail',changes:'User Activity Log'+(activity?' - '+(activity==='new'?'New Reservation':'Update Reservation'):''),tax:'finjrnlbytax'}[kind])+'-'+period.from+'-'+period.to+'.'+prep.format,type:prep.format==='pdf'?'application/pdf':'text/plain',base64:data.toString('base64'),bytes:data.length,rows,period,inventory,...(kind==='journal'&&Array.isArray(prep.codes)?{codes:prep.codes,codeScope:prep.codes.length?'selected':'all'}:{}),...(adf&&kind==='journal'?{amountBasis:'NET'}:{}),...(kind==='changes'&&activity?{activity,searchText:'product'}:{} )};
+ return {kind,state:'collected',found:true,transport,name:({journal:'finjrnlbytrans',reservations:'res_detail',changes:'User Activity Log'+(activity?' - '+(activity==='new'?'New Reservation':'Update Reservation'):''),tax:'finjrnlbytax'}[kind])+'-'+period.from+'-'+period.to+'.'+prep.format,type:prep.format==='pdf'?'application/pdf':'text/plain',base64:data.toString('base64'),bytes:data.length,rows,period,inventory,...(kind==='journal'&&Array.isArray(prep.codes)?{codes:prep.codes,codeScope:prep.codes.length?'selected':'all'}:{}),...(adf&&kind==='journal'?{amountBasis:prep.amountBasis}:{}),...(kind==='changes'&&activity?{activity,searchText:'product'}:{} )};
 }
 module.exports={collectReport,reportCollector,MAX_BYTES,MAX_PDF_BYTES,MAX_TAX_BYTES};

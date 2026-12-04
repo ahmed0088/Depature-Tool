@@ -131,3 +131,23 @@ test('package choices saved in Firebase come back on a device with no local copy
 
 test('cloud save failure with blocked browser storage is reported and does not pretend to persist choices',async()=>{const f=fixture();f.sb.localStorage.setItem=()=>{throw Error('blocked')};f.sb._ref.child=()=>({once:async()=>({val:()=>null}),set:async()=>{throw Error('offline')}});f.api.setJournal(f.state,{breakfastCode:'3100'});const status=await f.api.saveJournalStatus(f.state);assert.equal(status.stored,'none');assert.match(status.error,/not saved/);assert.equal(f.api.journal(f.state).breakfastCode,'2090');});
 test('shared package choices use the same hotel and binding key across staff accounts',()=>{const f=fixture();f.api.setJournal(f.state,{breakfastCode:'3100'});const path=f.sb.fbWrites[0][0];f.sb.uid='another-owner';f.api.setJournal(f.state,{breakfastCode:'3101'});assert.equal(f.sb.fbWrites[1][0],path);});
+
+
+test('journal amount basis defaults to Net for legacy choices and saves Gross in shared schema 2',()=>{
+ const {api,state,sb,values}=fixture();assert.equal(api.journal(state).journalAmountBasis,'NET');values.set(api.journalKey(state),JSON.stringify({schema:1,breakfastCode:'3100'}));assert.equal(api.journal(state).journalAmountBasis,'NET');
+ api.setJournal(state,{journalAmountBasis:'GROSS'});const rec=JSON.parse(sb.fbWrites.at(-1)[1].json);assert.equal(rec.schema,2);assert.equal(rec.journalAmountBasis,'GROSS');assert.equal(rec.breakfastCode,'3100');
+ for(const patch of [{breakfastCode:'3101'},{codeMapping:{2090:'BB',1061:'EC'}},{productIds:['42']},{excludedPackageCodes:['BBSUM']}]){api.setJournal(state,patch);assert.equal(api.journal(state).journalAmountBasis,'GROSS');assert.equal(JSON.parse(sb.fbWrites.at(-1)[1].json).journalAmountBasis,'GROSS');}
+ api.reset(state);assert.equal(api.journal(state).journalAmountBasis,'GROSS','display reset cannot change a financial report amount basis');
+ for(const change of [{propertyId:'22'},{tenantId:'11'},{departmentId:'33'},{portalUrl:'https://other.fpg-ingauge.com/'}])assert.equal(api.journal({binding:binding(change)}).journalAmountBasis,'NET');
+});
+test('invalid journal amount choices never replace the saved basis or write settings',()=>{
+ const f=fixture();f.api.setJournal(f.state,{journalAmountBasis:'GROSS'});const n=f.writes.length,shared=f.sb.fbWrites.length;
+ for(const journalAmountBasis of [null,undefined,'','gross','Gross Revenue','GROSS,NET',false,1,{},[]])assert.throws(()=>f.api.setJournal(f.state,{journalAmountBasis}));
+ assert.equal(f.api.journal(f.state).journalAmountBasis,'GROSS');assert.equal(f.writes.length,n);assert.equal(f.sb.fbWrites.length,shared);
+ f.api.setJournal(f.state,{journalAmountBasis:'NET'});assert.equal(f.api.journal(f.state).journalAmountBasis,'NET');
+});
+test('shared amount basis survives cross-device pull, account changes and a later package update',async()=>{
+ const a=fixture();a.api.setJournal(a.state,{journalAmountBasis:'GROSS',excludedPackageCodes:['BBSUM']});const saved=a.sb.fbWrites.at(-1)[1];
+ const b=fixture();b.sb.uid='another-owner';b.sb.fbRead=saved;assert.equal(b.api.journal(b.state).journalAmountBasis,'NET');await new Promise(r=>setTimeout(r,20));assert.equal(b.api.journal(b.state).journalAmountBasis,'GROSS');
+ b.api.setJournal(b.state,{productIds:['42']});const rec=JSON.parse(b.sb.fbWrites.at(-1)[1].json);assert.equal(rec.journalAmountBasis,'GROSS');assert.deepEqual(rec.excludedPackageCodes,['BBSUM']);assert.deepEqual(rec.productIds,['42']);
+});

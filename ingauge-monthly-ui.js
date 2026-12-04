@@ -67,7 +67,7 @@
     const s=state(),root=db(),captured=key(),intent=scan?.auditImport;
     if(!/^[a-z][a-z0-9-]{5,79}$/.test(id||'')||intent?.automationId!==id)throw Error('The automatic audit request does not match this scan.');
     const node=root.child('ingauge/monthlyAutomation/'+id),r=(await node.once('value')).val();
-    if(key()!==captured||!r||r.uid!==uid()||r.hotel!==hotel()||r.stopRequested||!C.sameBinding(r.binding,s.binding)||C.stable(r.period)!==C.stable(intent.period)||C.stable(r.codes)!==C.stable(intent.codes)||r.policy!=='verified-monthly-v1')throw Error('The automatic audit authorization changed. Start again for this hotel and month.');
+    if(key()!==captured||!r||r.uid!==uid()||r.hotel!==hotel()||r.stopRequested||!C.sameBinding(r.binding,s.binding)||C.stable(r.period)!==C.stable(intent.period)||(r.settings?.journalAmountBasis||'NET')!==(intent.journalAmountBasis||'NET')||(r.settings?.journalAmountBasis||'NET')!==(scan.journalAmountBasis||'NET')||C.stable(r.codes)!==C.stable(intent.codes)||r.policy!=='verified-monthly-v1')throw Error('The automatic audit authorization changed. Start again for this hotel and month.');
     await node.update({sourceTag:scan.tag,sourceTarget:{url:scan.target.url,property:scan.target.property},note:'Opening Opera and collecting the selected month’s evidence.'});
   }
   async function stop(){watch();const r=state()?.monthlyAutomation;if(!active(r)||!db())return;if(!['owner','manager'].includes(typeof currentProfile!=='undefined'?currentProfile?.role:''))throw Error('Your role cannot stop this audit.');

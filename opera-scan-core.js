@@ -23,6 +23,7 @@ function jobIssue(j,now=Date.now()){
  if(!scopes.length&&!j.reports?.length)return 'Choose at least one daily list or report.';
  if(j.bills&&!scopes.includes('departures'))return 'Include Departures when reading departure bills.';
  if(j.journalCodes!==undefined&&(!Array.isArray(j.journalCodes)||j.journalCodes.length>50||j.journalCodes.some(c=>typeof c!=='string'||(!/^\d{1,10}$/.test(c)||Number(c)===0))||new Set(j.journalCodes).size!==j.journalCodes.length))return 'Use unique journal transaction codes, separated by commas (up to 50 codes).';
+ if(j.journalAmountBasis!==undefined&&!['NET','GROSS'].includes(j.journalAmountBasis))return 'Choose Net Revenue or Gross Revenue for the journal.';
  if(j.period&&(j.period.from||j.period.to)&&(!iso(j.period.from)||!iso(j.period.to)||j.period.from>j.period.to))return 'Choose a valid report date range.';
  if(!Number.isFinite(j.at)||now-j.at>30*60000||j.at>now+60000)return 'This scan request has expired. Start a new scan.';
  return '';
@@ -40,16 +41,17 @@ function activityPeriod(period,days=0){
  if(!iso(period?.from)||!iso(period?.to)||period.from>period.to||!Number.isInteger(days)||days<0||days>365)throw Error('The package history period is invalid.');
  const start=new Date(period.from+'T12:00:00Z');start.setUTCDate(start.getUTCDate()-days);return {from:start.toISOString().slice(0,10),to:period.to};
 }
-function auditReadiness(result,{requiredCodes=[]}={}){
+function auditReadiness(result,{requiredCodes=[],amountBasis='NET'}={}){
+ const validBasis=['NET','GROSS'].includes(amountBasis),journalLabel=amountBasis==='GROSS'?'Gross journal':amountBasis==='NET'?'Net journal':'Journal';
  const checks=[],files=result?.reports||[],financial=files.find(f=>f.kind==='journal'&&f.state==='collected')?.period;
  const add=(key,label,ok,why)=>checks.push({key,label,ok:!!ok,why});
  add('hotel','Verified Opera hotel',property(result?.target?.property)&&iso(result?.businessDate),'A verified hotel and business date are required.');
  add('finished','Finished scan',['done','partial'].includes(result?.state),'Wait for this scan to finish.');
  add('period','Financial period',iso(financial?.from)&&iso(financial?.to)&&financial.from<=financial.to&&financial.to<=result?.businessDate,'Collect the journal for the selected period, ending by the Opera business date.');
- for(const [kind,label]of [['journal','Net journal'],['reservations','Reservation Detail'],['changes-new','New Reservation log'],['changes-update','Update Reservation log']]){
+ for(const [kind,label]of [['journal',journalLabel],['reservations','Reservation Detail'],['changes-new','New Reservation log'],['changes-update','Update Reservation log']]){
   const candidates=files.filter(f=>f.kind===kind&&f.state==='collected'),f=candidates[0];
-  const valid=candidates.length===1&&Number.isSafeInteger(f.bytes)&&f.bytes>0&&iso(f.period?.from)&&iso(f.period?.to)&&financial&&f.period.from<=financial.from&&f.period.to>=financial.to&&(kind!=='journal'||f.amountBasis==='NET')&&(!kind.startsWith('changes')||f.activity===kind.slice(8));
-  add(kind,label,valid,'Collect one completed '+label+' covering the financial period.');
+  const valid=candidates.length===1&&Number.isSafeInteger(f.bytes)&&f.bytes>0&&iso(f.period?.from)&&iso(f.period?.to)&&financial&&f.period.from<=financial.from&&f.period.to>=financial.to&&(kind!=='journal'||validBasis&&f.amountBasis===amountBasis)&&(!kind.startsWith('changes')||f.activity===kind.slice(8));
+  add(kind,label,valid,'Collect one completed '+label+' covering the financial period.'+(kind==='journal'?' Its verified amount basis must match the selected journal basis.':''));
  }
  const journal=files.find(f=>f.kind==='journal'&&f.state==='collected'),codes=journal?.codes;
  add('codes','Included transaction codes',!!journal&&(journal.codeScope==='all'||Array.isArray(codes)&&codes.length>0&&requiredCodes.every(c=>codes.includes(c))),'Collect all kept Package Audit transaction codes, or an explicitly verified full journal.');

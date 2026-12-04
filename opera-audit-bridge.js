@@ -14,7 +14,7 @@
     const issue=contextIssue(intent);if(issue)throw Error(issue);
     const normal=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
     if(normal(c.auditHotelName||c.name)!==normal(intent.binding.property))throw Error('This Opera connection is for '+(c.auditHotelName||c.name)+'. Set the Opera link, property code and IN-Gauge hotel name for '+intent.binding.property+' in Connection settings, then continue.');
-    return {...c,historyDays:0,reservationDays:60,period:{...intent.period},journalCodes:[...intent.codes]};
+    return {...c,historyDays:0,reservationDays:0,period:{...intent.period},journalCodes:[...intent.codes],journalAmountBasis:intent.journalAmountBasis||'NET'};
   }
   async function collect({automationId=null}={}){
     if(state.busy)return;state.busy=true;
@@ -44,7 +44,7 @@
       if(Date.now()-active.at>24*3600000)throw Error('This report request is more than a day old. Collect fresh Opera reports.');
       if(result.hotel!==intent.hotel||result.target?.property!==active.target.property||result.target?.url!==active.target.url)throw Error('The collected reports belong to a different Opera connection.');
       if(['failed','cancelled'].includes(result.state))throw Error(result.error||'Opera report collection stopped. Open its progress to check the reason, then collect again.');
-      const ready=W.OperaScanCore.auditReadiness(result,{requiredCodes:intent.codes});
+      const ready=W.OperaScanCore.auditReadiness(result,{requiredCodes:intent.codes,amountBasis:intent.journalAmountBasis||'NET'});
       if(!ready.ready)throw Error(ready.checks.filter(c=>!c.ok).map(c=>c.why).join(' '));
       if(W.InGaugeAuditCore.stable(ready.period)!==W.InGaugeAuditCore.stable(intent.period))throw Error('The collected journal covers different dates. Collect the selected audit period again.');
       const lease=await ref.transaction(value=>value&&(['loaded','held'].includes(value.state)||value.state==='loading'&&Date.now()-value.at<300000)?undefined:{state:'loading',at:Date.now(),uid:intent.uid});

@@ -21,6 +21,7 @@ function authorizationIssue(a,{id,hotel,sourceTag,key,now=Date.now()}={}){
   const mapped=Object.keys(C.journalMapping(a.settings||{})).filter(c=>C.journalMapping(a.settings||{})[c]!=='exclude');
   if(C.stable(mapped.slice().sort())!==C.stable((a.codes||[]).slice().sort()))return 'The authorisation’s package mapping and included Opera codes disagree.';
   if(!Array.isArray(a.codes)||!a.codes.length||a.codes.length>50||a.codes.some(c=>typeof c!=='string'||!/^\d{1,10}$/.test(c)||Number(c)===0)||new Set(a.codes).size!==a.codes.length)return 'The included Opera codes were not verified.';
+  if(a.settings?.journalAmountBasis!==undefined&&!['NET','GROSS'].includes(a.settings.journalAmountBasis))return 'The authorised report amount basis is invalid.';
   if(!['all','manual','automatic'].includes(a.scope||a.settings?.scope||'all'))return 'The selected sale types are invalid.';
   return '';
 }
@@ -29,7 +30,7 @@ function sourceIssue(a,r,now=Date.now()){
   if(!target?.property||!target.url||!r||r.tag!==a.sourceTag||r.hotel!==a.hotel)return 'The collected report result belongs to another automatic audit.';
   if(Scan.savedResultIssue(r,{tag:a.sourceTag,target,at:a.authorizedAt},a.hotel))return 'The collected result does not match this authorised Opera connection and completion time.';
   if(now-r.finishedAt>2*3600000)return 'The collected reports are too old for this automatic audit.';
-  const ready=Scan.auditReadiness({...r,reports:list(r.reports)},{requiredCodes:a.codes});
+  const ready=Scan.auditReadiness({...r,reports:list(r.reports)},{requiredCodes:a.codes,amountBasis:a.settings?.journalAmountBasis||'NET'});
   if(!ready.ready)return ready.checks.filter(c=>!c.ok).map(c=>c.why).join(' ');
   if(C.stable(ready.period)!==C.stable(a.period))return 'The collected journal has different posting dates.';
   return '';
@@ -83,6 +84,8 @@ function skipIssue(op,a,pins){return Object.values(pins||{}).some(p=>p?.skip&&Pi
 async function runMonthly({db,id,hotel,sourceTag,key,portal,policy,parseEvents,runId='',runUrl='',maxBatches=3}){
   const path='ingauge/monthlyAutomation/'+id,a=await db.get(path),issue=authorizationIssue(a,{id,hotel,sourceTag,key});
   if(issue)throw Error(issue);
+  const shared=Object.values(await db.get('ingauge/journalChoices')||{}).filter(v=>v?.binding&&C.sameBinding(v.binding,a.binding)&&typeof v.json==='string').sort((x,y)=>Number(y.at||0)-Number(x.at||0));
+  if(shared.length){let saved;try{saved=JSON.parse(shared[0].json);}catch(_){}if(saved?.journalAmountBasis&&(saved.journalAmountBasis!==(a.settings?.journalAmountBasis||'NET')))throw Error('The hotel’s report amount setting changed. Refresh HotelOps and start a new automatic audit using the saved amount basis.');}
   const user=await db.get('users/'+a.uid);if(!user?.active||!['owner','manager'].includes(user.role))throw Error('The requesting account is no longer an active owner or manager.');
   if(db.hotelId&&db.hotelId!==hotel)throw Error('The worker account is connected to another HotelOps hotel.');
   const original=C.stable({uid:a.uid,hotel:a.hotel,binding:a.binding,period:a.period,codes:a.codes,settings:a.settings,scope:a.scope,target:a.target||a.sourceTarget,authorizedAt:a.authorizedAt,approveNew:a.approveNew});
@@ -144,7 +147,7 @@ async function handoffMonthly(FB,job,result,{token=process.env.GITHUB_TOKEN,repo
   const id=job?.auditImport?.automationId;if(!id)return false;
   if(!validId(id))throw Error('The automatic audit reference is invalid.');
   const path='ingauge/monthlyAutomation/'+id,a=await FB.get(path),hotel=String(job.hotel||'');
-  if(!a||a.id!==id||a.uid!==job.auditImport.uid||a.hotel!==hotel||!C.sameBinding(a.binding,job.auditImport.binding)||C.stable(a.period)!==C.stable(job.auditImport.period)||!Array.isArray(a.codes)||!Array.isArray(job.auditImport.codes)||C.stable(a.codes.slice().sort())!==C.stable(job.auditImport.codes.slice().sort()))throw Error('The scan does not match its automatic audit authorisation.');
+  if(!a||a.id!==id||a.uid!==job.auditImport.uid||a.hotel!==hotel||!C.sameBinding(a.binding,job.auditImport.binding)||C.stable(a.period)!==C.stable(job.auditImport.period)||(a.settings?.journalAmountBasis||'NET')!==(job.auditImport.journalAmountBasis||'NET')||(a.settings?.journalAmountBasis||'NET')!==(job.journalAmountBasis||'NET')||!Array.isArray(a.codes)||!Array.isArray(job.auditImport.codes)||C.stable(a.codes.slice().sort())!==C.stable(job.auditImport.codes.slice().sort()))throw Error('The scan does not match its automatic audit authorisation.');
   const key=targetKey(a.binding,hotel),issue=authorizationIssue(a,{id,hotel,sourceTag:job.tag,key})||sourceIssue(a,result);
   if(issue){await FB.patch(path,{stage:a.stopRequested?'cancelled':'attention',note:issue,updatedAt:Date.now()});return false;}
   if(!token||repository!=='ahmed0088/Depature-Tool'){await FB.patch(path,{stage:'attention',note:'The cloud follow-up could not start. Check the workflow’s Actions permission.',updatedAt:Date.now()});return false;}
