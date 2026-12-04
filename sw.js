@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v692-fast-fix';
+const CACHE_NAME = 'ibis-ops-shell-v693-unmatched-tools';
 
 const SHELL_FILES = [
   './',
