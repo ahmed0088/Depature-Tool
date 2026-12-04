@@ -105,7 +105,7 @@ function scanPush(result){
  const lists=(result.screens||[]).filter(s=>s.state==='complete').length,reps=(result.reports||[]).filter(s=>s.state==='collected').length;
  const head={done:'Opera scan done',partial:'Opera scan finished with gaps',cancelled:'Opera scan stopped'}[st]||'Opera scan failed';
  const what=lists+' daily lists, '+reps+' reports collected.';
- const body=st==='failed'?(String(result.error||'It did not finish').slice(0,160).replace(/[.\s]+$/,'')+'. Nothing in Opera was changed.'):st==='cancelled'?'Stopped. Nothing in Opera was changed.':what+(st==='partial'?' Open HotelOps to see what is missing.':'');
+ const body=st==='failed'?'Open HotelOps for the exact reason. Nothing in Opera was changed.':st==='cancelled'?'Stopped. Nothing in Opera was changed.':what+(st==='partial'?' Open HotelOps to see what is missing.':'');
  return {title:head+' · '+name,message:body,priority:st==='done'||st==='cancelled'?3:4,tags:[st==='done'?'white_check_mark':st==='cancelled'?'stop_button':'warning']};
 }
 async function notifyPhone(FB,result){
@@ -165,7 +165,8 @@ async function main(){
     result.bills.push(await require('./opera-scan-bills').readBill(page,record,job.target,{pin:E.OPERA_CASHIER_PIN||'',cashier,cancel:cancelled,list:list.snapshot}));await write({});if(result.bills.at(-1)?.stopBilling)break;
    }
   }
-  for(const task of Core.reportTasks(job.reports||[])){
+  const reportTasks=Core.reportTasks(job.reports||[]),reportDeadline=Date.now()+45*60000;
+  for(const [reportIndex,task] of reportTasks.entries()){
    const {kind,group,activity}=task;
    if(await cancelled())throw Error('SCAN_CANCELLED');
    await write({stage:'reports',note:'Collecting '+({journal:'Journal by Transaction Code',reservations:'Reservation Detail',changes:'User Activity Log',tax:'Financial Transactions by Tax Type'}[group])+(activity?' — '+(activity==='new'?'New Reservation':'Update Reservation'):'')+'.'});
@@ -173,7 +174,7 @@ async function main(){
    else{
     const period=job.period?.from?job.period:{from:businessDate.slice(0,7)+'-01',to:businessDate};
     if(period.to>businessDate)result.reports.push({kind,state:'unavailable',reason:'The report end date is later than the Opera business date.'});
-    else {try{const reportPeriod=group==='changes'?Core.activityPeriod(period,job.historyDays||0):period;const runReport=()=>require('./opera-scan-reports').collectReport(page,group,job.target,reportPeriod,{cancel:cancelled,journalCodes:job.journalCodes||[],activity,progress:note=>write({stage:'reports',note})});let report=await runReport();if(report.state==='unavailable'&&/did not finish returning its export file/.test(report.reason||'')){await write({stage:'reports',note:'Opera was slow to return a report. Asking for it once more.'});try{const again=await runReport();if(again.state==='collected')report=again;}catch(e){if(e.message==='SCAN_CANCELLED')throw e;}}result.reports.push({...report,kind,group,...(activity?{activity}:{})});}catch(e){if(e.message==='SCAN_CANCELLED')throw e;result.reports.push({kind,state:'unavailable',reason:'The report screen did not complete its verified collection. Existing daily-list evidence was kept.',detail:String(e.message||e).split('Call log:')[0].slice(0,350)});}}
+    else {try{const reportPeriod=group==='changes'?Core.activityPeriod(period,job.historyDays||0):period;const taskDeadline=Date.now()+Math.max(300,Math.floor((reportDeadline-Date.now())/(reportTasks.length-reportIndex))),runReport=()=>require('./opera-scan-reports').collectReport(page,group,job.target,reportPeriod,{timeoutMs:Math.max(300,Math.min(1200000,taskDeadline-Date.now())),cancel:cancelled,journalCodes:job.journalCodes||[],activity,progress:note=>write({stage:'reports',note})});let report=await runReport();if(Date.now()+30000<taskDeadline&&report.state==='unavailable'&&/did not finish returning its export file/.test(report.reason||'')){await write({stage:'reports',note:'Opera was slow to return a report. Asking for it once more.'});try{const again=await runReport();if(again.state==='collected')report=again;}catch(e){if(e.message==='SCAN_CANCELLED')throw e;}}result.reports.push({...report,kind,group,...(activity?{activity}:{})});}catch(e){if(e.message==='SCAN_CANCELLED')throw e;result.reports.push({kind,state:'unavailable',reason:'The report screen did not complete its verified collection. Existing daily-list evidence was kept.',detail:String(e.message||e).split('Call log:')[0].slice(0,350)});}}
    }
    await write({});
   }

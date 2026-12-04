@@ -128,3 +128,6 @@ test('package choices saved in Firebase come back on a device with no local copy
  const b=fixture();b.sb.fbRead=saved;assert.equal(b.api.journal(b.state).breakfastCode,'2090','first read is the default');await new Promise(r=>setTimeout(r,20));
  assert.equal(b.api.journal(b.state).breakfastCode,'3100','after Firebase answers the saved choice is used');
 });
+
+test('cloud save failure with blocked browser storage is reported and does not pretend to persist choices',async()=>{const f=fixture();f.sb.localStorage.setItem=()=>{throw Error('blocked')};f.sb._ref.child=()=>({once:async()=>({val:()=>null}),set:async()=>{throw Error('offline')}});f.api.setJournal(f.state,{breakfastCode:'3100'});const status=await f.api.saveJournalStatus(f.state);assert.equal(status.stored,'none');assert.match(status.error,/not saved/);assert.equal(f.api.journal(f.state).breakfastCode,'2090');});
+test('shared package choices use the same hotel and binding key across staff accounts',()=>{const f=fixture();f.api.setJournal(f.state,{breakfastCode:'3100'});const path=f.sb.fbWrites[0][0];f.sb.uid='another-owner';f.api.setJournal(f.state,{breakfastCode:'3101'});assert.equal(f.sb.fbWrites[1][0],path);});

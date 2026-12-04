@@ -28,9 +28,11 @@
   }
   // Package choices live in Firebase per hotel (so a phone that blocks storage still keeps them);
   // this device's storage is only a cache. mem is the copy used right now.
-  const mem = {}, pulled = {};
+  const mem = {}, pulled = {}, saves = {};
   const hotelRef = () => { try { return typeof _ref !== 'undefined' && _ref && typeof _ref.child === 'function' ? _ref : null; } catch (_) { return null; } };
   const fbPath = path => 'ingauge/journalChoices/' + (String(path).split('').reduce((h, c) => ((h * 33) ^ c.charCodeAt(0)) >>> 0, 5381).toString(36)) + '_' + String(path).length;
+  function sharedPath(S){const b=W.InGaugeAuditCore.binding(S.binding);return 'ingauge/journalChoices/t'+encodeURIComponent(JSON.stringify([b.portalUrl,b.tenantId,b.propertyId,b.departmentId])).replace(/\./g,'%2E');}
+  function saveJournalStatus(S){return saves[journalKey(S)]||Promise.resolve({stored:'device'});}
   function storedChoices(S) {
     const path = journalKey(S);
     if (mem[path]) return mem[path];
@@ -41,8 +43,11 @@
   function pull(S, path, local) {
     pulled[path] = true;
     const ref = hotelRef(); if (!ref) return;
-    Promise.resolve(ref.child(fbPath(path)).once('value')).then(snap => {
-      const v = snap && snap.val(); if (!v || typeof v.json !== 'string') return;
+    const owner=journalKey(S),shared=sharedPath(S);
+    Promise.resolve(ref.child(shared).once('value')).then(async snap => {
+      if(!snap?.val())snap=await ref.child(fbPath(path)).once('value');
+      if(hotelRef()!==ref||journalKey(S)!==owner)return;
+      const v = snap && snap.val(); if (!v || typeof v.json !== 'string'||v.binding&&!W.InGaugeAuditCore.sameBinding(v.binding,S.binding)) return;
       let rec; try { rec = JSON.parse(v.json); } catch (_) { return; }
       if (!rec || (rec.schema !== 1 && rec.schema !== 2)) return;
       const have = mem[path] || local; if (have && Number(have.at || 0) >= Number(v.at || 0)) return;
@@ -67,13 +72,18 @@
     const extended=next.codeMapping!==undefined||next.productIds!==undefined||next.excludedPackageCodes!==undefined;if(extended){next.codeMapping=W.InGaugeAuditCore.journalMapping(next);next.productIds=validateProductIds(next.productIds);}
     const path=journalKey(S);
     const rec = { schema: extended ? 2 : 1, ...next, at: Date.now() };
-    mem[path] = rec;                                   // used right away, whatever the storage does
-    let cached = false; try { W.localStorage.setItem(path, JSON.stringify(rec)); cached = true; } catch (_) {}
-    const ref = hotelRef();
-    if (ref) {
-      try { Promise.resolve(ref.child(fbPath(path)).set({ json: JSON.stringify(rec), at: rec.at, by: (() => { try { return String(W.firebase?.auth?.().currentUser?.uid || ''); } catch (_) { return ''; } })() }))
-        .catch(() => {}); } catch (_) { if (!cached) throw Error('The package choices could not be saved. Check your connection and try again.'); }
-    } else if (!cached) throw Error('The package choices could not be saved. Check your connection and try again.');
+    const prior=mem[path];let cached=false;
+    try{W.localStorage.setItem(path,JSON.stringify(rec));cached=true;}catch(_){}
+    const ref=hotelRef();if(!ref&&!cached)throw Error('The package choices could not be saved. Check your connection and try again.');
+    mem[path]=rec;
+    if(ref){
+      let write;try{write=ref.child(sharedPath(S)).set({json:JSON.stringify(rec),at:rec.at,binding:W.InGaugeAuditCore.binding(S.binding),by:String(W.firebase?.auth?.().currentUser?.uid||'')});}catch(e){write=Promise.reject(e);}
+      saves[path]=Promise.resolve(write).then(()=>({stored:'cloud'}),()=>{
+        if(cached)return {stored:'device',warning:'Saved on this device. Cloud sync failed; other devices may still show the previous choices.'};
+        if(mem[path]===rec){if(prior)mem[path]=prior;else delete mem[path];}
+        return {stored:'none',error:'Package choices were not saved. Reconnect and try again; this device cannot keep a local copy.'};
+      });
+    }else saves[path]=Promise.resolve({stored:'device'});
     return next;
   }
   const FAMILIES={ROOM:'Room upselling',EC:'Early check-in',LC:'Late checkout',BB:'Breakfast',DIN:'Dinner',LUNCH:'Lunch',HB:'Half board',FB:'Full board',exclude:'Exclude'};
@@ -266,5 +276,5 @@
     trigger?.setAttribute?.('aria-expanded', 'false'); if (trigger?.isConnected) trigger.focus({ preventScroll: true }); trigger = null;
   }
   function sync(S) { state = S; paint(); }
-  W.InGaugeSettings = {lineRules, SCHEMA, DEFAULTS, KEYS, get, key, set, reset, journalKey, journal, setJournal, open, openPackages:(S,source)=>open(S,source,true), close, sync };
+  W.InGaugeSettings = {lineRules, SCHEMA, DEFAULTS, KEYS, get, key, set, reset, journalKey, journal, setJournal, saveJournalStatus, open, openPackages:(S,source)=>open(S,source,true), close, sync };
 })(typeof window !== 'undefined' ? window : globalThis);

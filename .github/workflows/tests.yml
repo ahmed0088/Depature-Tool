@@ -144,6 +144,7 @@ jobs:
           node tests/ingauge-seller-history.browser.test.js
           node tests/automation-help.browser.test.js
           node tests/ingauge-opera-source.browser.test.js
+          node tests/ingauge-month-pull.browser.test.js
 
       - name: Fixed sellers in package automation
         if: matrix.group == 'Audit rules'

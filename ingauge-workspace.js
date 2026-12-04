@@ -59,7 +59,7 @@
     if(S.selected.size)throw Error('Apply or unselect your saved changes before changing journal codes.');
     const before=W.InGaugeSettings.journal(S),after=W.InGaugeSettings.setJournal(S,patch);
     if(JSON.stringify(before)!==JSON.stringify(after)){clearReview();S.manualResult=null;if(!S.independent)W.ManualUpsells?.invalidateJournal?.();}
-    S.error='';render();W.InGaugeSettings.sync(S);notify('Package choices saved for this hotel · comparison updated','ok');return after;
+    S.error='';render();W.InGaugeSettings.sync(S);const key=W.InGaugeSettings.journalKey(S);return W.InGaugeSettings.saveJournalStatus(S).then(status=>{if(status.error)throw Error(status.error);if(W.InGaugeSettings.journalKey(S)===key)notify(status.warning||'Package choices saved for this hotel · comparison updated',status.warning?'err':'ok');return after;});
   }
   function openSettings(button){if(!W.InGaugeSettings)throw Error('Refresh the app to load settings.');W.InGaugeSettings.open(S,button||el('igSettingsButton'));}
   function openPackageChoices(button){if(!W.InGaugeSettings?.openPackages)throw Error('Refresh the app to load package choices.');W.InGaugeSettings.openPackages(S,button);}
@@ -342,24 +342,31 @@
   const upMonth=(kind,parsed)=>{try{if(kind==='journal'){const n={};for(const r of parsed.rows||[]){const m=W.ManualUpsells?.date(r.BUSINESS_DATE)?.slice(0,7);if(m)n[m]=(n[m]||0)+1;}const best=Object.entries(n).sort((a,b)=>b[1]-a[1])[0];if(best)return best[0];}}catch(_){}return S.from.slice(0,7);};
   async function saveUpload(kind,text,parsed,name,ref,key){
     try{if(!ref||!key||!text||text.length>3500000)return;const month=upMonth(kind,parsed),base='ingauge/uploadedReports/'+upKey(key);
-      await ref.child(base+'/'+kind+'/'+month).set({name:String(name||'').slice(0,160),text,at:Date.now(),by:profile()?.uid||profile()?.name||''});
+      await ref.child(base+'/'+kind+'/'+month).set({name:String(name||'').slice(0,160),targetKey:key,month,text,at:Date.now(),by:profile()?.uid||profile()?.name||''});
       await ref.child(base+'/latest/'+kind).set(month);}catch(_){}
   }
-  async function restoreUploads(ref,key,hid,wantMonth){
-    try{if(!ref||!key||!S.independent)return;const base='ingauge/uploadedReports/'+upKey(key);
-      for(const kind of ['journal','reservations']){
-        if(S.reports[kind])continue;
-        let month=wantMonth;if(month){const has=(await ref.child(base+'/'+kind+'/'+month+'/at').once('value')).val();if(!has)month='';}
-        if(!month)month=(await ref.child(base+'/latest/'+kind).once('value')).val();if(!month)continue;
-        const v=(await ref.child(base+'/'+kind+'/'+month).once('value')).val();if(!v||!v.text)continue;
-        if(hotel()!==hid||db()!==ref||S.targetKey!==key||S.reports[kind])return;
-        const parsed=kind==='journal'?W.ManualUpsells.parseJournal(v.text):W.ManualUpsells.parseReservations(v.text);
-        S.reports[kind]=parsed;S.reportFiles[kind]={name:v.name,saved:true};if(kind==='reservations')S.reservationText=v.text;
-        if(el('igFile-'+kind))el('igFile-'+kind).textContent='✓ '+(v.name||'saved')+' (saved)';
-      }
-    }catch(_){}
+  let uploadRestoreSerial=0;
+  async function restoreUploads(ref,key,hid,month){
+    if(!ref||!key||!S.independent||!/^\d{4}-\d{2}$/.test(month||''))return false;
+    const serial=++uploadRestoreSerial,uid=W.firebase.auth().currentUser?.uid,binding=C.binding(S.binding),base='ingauge/uploadedReports/'+upKey(key);
+    const current=()=>serial===uploadRestoreSerial&&hotel()===hid&&db()===ref&&S.targetKey===key&&S.from.slice(0,7)===month&&uid===W.firebase.auth().currentUser?.uid&&C.sameBinding(binding,S.binding);
+    let changed=false;
+    for(const kind of ['journal','reservations']){
+      const existing=S.reports[kind];if(existing)continue;
+      const v=await ref.child(base+'/'+kind+'/'+month).once('value').then(snap=>snap.val()).catch(()=>null);if(!current())return false;
+      if(!v?.text||v.targetKey&&v.targetKey!==key||v.month&&v.month!==month)continue;const parsed=kind==='journal'?W.ManualUpsells.parseJournal(v.text):W.ManualUpsells.parseReservations(v.text);
+      if(!current()||S.reports[kind])continue;
+      S.reports[kind]=parsed;S.reportFiles[kind]={name:v.name,saved:true,month};if(kind==='reservations')S.reservationText=v.text;changed=true;
+      if(el('igFile-'+kind))el('igFile-'+kind).textContent='✓ '+(v.name||'saved')+' (saved '+month+')';
+    }
+    return changed;
   }
-  W.IngaugeSavedUploads={month:async m=>{const ref=db(),key=S.targetKey,hid=hotel();if(!S.independent)return false;const before=S.reports.journal;if(S.reportFiles.journal&&!S.reportFiles.journal.saved)return false;delete S.reports.journal;await restoreUploads(ref,key,hid,m);if(!S.reports.journal&&before)S.reports.journal=before;return S.reports.journal!==before;}};
+  W.IngaugeSavedUploads={month:async month=>{
+    if(!S.independent)return false;if(S.busy||S.switching||S.uploading||restoring)throw Error('Finish the current run or upload before loading another month.');
+    if(S.from.slice(0,7)!==month)throw Error('Select that audit month first.');
+    const ref=db(),key=S.targetKey,hid=hotel();for(const kind of ['journal','reservations']){delete S.reports[kind];delete S.reportFiles[kind];if(el('igFile-'+kind))el('igFile-'+kind).textContent='Choose report';}S.reservationText='';invalidate();renderControls();
+    await restoreUploads(ref,key,hid,month);return true;
+  }};
   async function uploadTarget(kind,files){
     if(S.busy||S.switching||S.uploading||restoring)throw Error('Wait for the current run or report upload to finish.');
     const ref=db(),hid=hotel(),key=S.targetKey,assertTarget=()=>{if(db()!==ref||hotel()!==hid||S.targetKey!==key)throw Error('The selected hotel changed. Upload this report again for the intended hotel.');};
@@ -508,11 +515,16 @@
     S.targetContext={...S.targetContext,bookingLinks:{...S.targetContext.bookingLinks,...links}};
   }
   async function deleteBookingLink(tx){
-    if(!allowed()||!db())throw Error('Connect as an owner or manager to delete a learned rule.');
+    if(!allowed()||!db()||S.busy||S.switching||S.uploading||restoring)throw Error('Connect as an owner or manager and finish the current run before deleting a learned rule.');
     if(!/^\d+$/.test(String(tx)))throw Error('This learned rule has no valid ID.');
-    const ref=db(),binding=S.binding,key=S.targetKey||await targetKey(binding);
-    await ref.child('ingauge/targets/'+key+'/auditContext/bookingLinks/'+tx).remove();
-    const next={...(S.targetContext?.bookingLinks||{})};delete next[tx];S.targetContext={...S.targetContext,bookingLinks:next};notify('Learned rule deleted. It will not be used again.','ok');
+    const ref=db(),hid=hotel(),binding=C.binding(S.binding),uid=W.firebase.auth().currentUser?.uid,original=S.targetContext?.bookingLinks?.[tx],key=S.targetKey||await targetKey(binding);
+    const current=()=>allowed()&&db()===ref&&hotel()===hid&&uid===W.firebase.auth().currentUser?.uid&&C.sameBinding(binding,S.binding)&&(!S.targetKey||S.targetKey===key)&&!S.busy&&!S.switching&&!S.uploading&&!restoring;
+    if(!current())throw Error('The hotel or account changed. Reopen the learned choices.');
+    const node=ref.child('ingauge/targets/'+key+'/auditContext/bookingLinks/'+tx);if(!node.transaction)throw Error('Reconnect before deleting this shared choice.');
+    const result=await node.transaction(value=>current()&&C.stable(value)===C.stable(original)?null:undefined);
+    if(!result.committed)throw Error('This choice changed on another device. Refresh before deleting it.');
+    if(!current())throw Error('The choice was deleted for the previous hotel. Reopen that hotel to see the result.');
+    const next={...(S.targetContext?.bookingLinks||{})};delete next[tx];S.targetContext={...S.targetContext,bookingLinks:next};invalidate();notify('Learned choice deleted. Refreshing the booking check.','ok');
   }
   function reviewMonthlyRecord(id,action,context,source){
     if(!allowed()||!['edit','deny'].includes(action))throw Error('An owner or manager must review this existing entry.');
@@ -990,7 +1002,7 @@
       const snapshot=snapshotValue?.val();let job=runValue?.val();const discovery=discoveryValue.val();
       if(hotel()!==hid)return;
       try{const mode=localStorage.getItem('ho_ingauge_scope_v1:'+hid);if(['manual','automatic','all'].includes(mode))S.scope=mode;}catch(_){}
-      S.legacyBinding=await legacyContext(ref);if(hotel()!==hid)return;S.binding=binding;if(binding){const target=await prepareTarget(binding,ref);if(hotel()!==hid)return;S.targetKey=target.key;S.independent=target.independent;S.targetContext=target.context;await restoreUploads(ref,S.targetKey,hid,S.from.slice(0,7));if(hotel()!==hid)return;}restorePeriod();try{S.task=localStorage.getItem('ho_ingauge_task_v1:'+hid)==='audit'?'audit':'edit';}catch(_){}if(!S.drafts.size)S.view=S.task==='edit'?'records':'proposals';
+      S.legacyBinding=await legacyContext(ref);if(hotel()!==hid)return;S.binding=binding;if(binding){const target=await prepareTarget(binding,ref);if(hotel()!==hid)return;S.targetKey=target.key;S.independent=target.independent;S.targetContext=target.context;}restorePeriod();await restoreUploads(ref,S.targetKey,hid,S.from.slice(0,7));if(hotel()!==hid)return;try{S.task=localStorage.getItem('ho_ingauge_task_v1:'+hid)==='audit'?'audit':'edit';}catch(_){}if(!S.drafts.size)S.view=S.task==='edit'?'records':'proposals';
       if(!job){const jobs=(await ref.child('ingauge/jobs').orderByChild('reviewedAt').limitToLast(1).once('value')).val();const last=Object.entries(jobs||{})[0];if(last){latestTag=last[0];job=last[1];}}
       if(hotel()!==hid)return;
       if(discovery)S.discovery=hydrateDiscovery(discovery);

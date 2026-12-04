@@ -203,6 +203,9 @@
   // ignore = the reviewer's choice for this line, else the automatic rule (a system login added the package).
   const INCLUDED_PKG=/^BB[A-Z0-9]+$/;
   // opts.upsOnly: this hotel's journal has UPS packages, so only UPS* packages count; every other package starts on Remove.
+  function upsellDefaultCodes(rows,period,dateOf){
+    const codes=new Set();for(const row of rows||[]){const day=dateOf(row.BUSINESS_DATE);if(withinPeriod(day,period)&&/^UPS/i.test(lineInfo(row).pkg||''))codes.add(text(row.TRX_CODE));}return codes;
+  }
   function lineDecision(row,confirmation,events,rules,opts){
     const info=lineInfo(row),byCode=info.auto&&(opts&&opts.upsOnly&&info.pkg?!/^UPS/i.test(info.pkg):INCLUDED_PKG.test(info.pkg)),booking=byCode||(info.auto&&!!info.pkg&&!!withBooking(info.note,confirmation,events)),rule=rules&&rules[info.key];
     return {...info,booking,rule:rule==='count'||rule==='ignore'?rule:'',ignore:rule==='ignore'||(rule!=='count'&&booking)};
@@ -416,6 +419,6 @@
     const excluded=new Set(codes),codeOf=row=>{const source=[row?.REFERENCE,row?.REMARK,row?.SUPPLEMENT].filter(Boolean).join(' '),found=[...new Set([...source.matchAll(/\[NA\s+Pkgs\.\s*([A-Z0-9_.-]+)\s*\]/gi)].map(m=>m[1].toUpperCase()))];return found.length===1?found[0]:'';};
     return {codes,codeOf,excluded:row=>excluded.has(codeOf(row))};
   }
-  const api={packageCodeScope,isPmRoom,pmOwner,withBooking,systemLogin,lineInfo,lineDecision,text,id,key,day,cents,stable,portalUrl,binding,sameBinding,humanLoginMatch,resolveSeller,resolveProduct,journalMapping,kind,familyLabel,journalIds,flatten,record,fingerprint,amountTotal,withinPeriod,operationPeriodError,operationError,validatePlan,values,sellerTransferSourceIssue,sellerTransferEdit,creditOnlyEdit,payload,approvalPayload,auditParams,duplicates,reviewedDuplicate,recordReview,recordReviewError,matches,differences,systemMemoChange,systemMemoNote,terminal,saleCategory,operationCategory,scopeAllows,isRevenueStatus,reportingMessage,reportingCents,reportingRecord,recordAmountIssue};
+  const api={packageCodeScope,isPmRoom,pmOwner,withBooking,systemLogin,lineInfo,lineDecision,upsellDefaultCodes,text,id,key,day,cents,stable,portalUrl,binding,sameBinding,humanLoginMatch,resolveSeller,resolveProduct,journalMapping,kind,familyLabel,journalIds,flatten,record,fingerprint,amountTotal,withinPeriod,operationPeriodError,operationError,validatePlan,values,sellerTransferSourceIssue,sellerTransferEdit,creditOnlyEdit,payload,approvalPayload,auditParams,duplicates,reviewedDuplicate,recordReview,recordReviewError,matches,differences,systemMemoChange,systemMemoNote,terminal,saleCategory,operationCategory,scopeAllows,isRevenueStatus,reportingMessage,reportingCents,reportingRecord,recordAmountIssue};
   root.InGaugeAuditCore=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

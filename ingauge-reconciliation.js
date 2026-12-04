@@ -11,6 +11,14 @@
  }
  const amount=v=>C.cents(text(v)||'0'),key=(...v)=>JSON.stringify(v),unique=rows=>[...new Map(rows.map(r=>[r.conf,r])).values()];
  const sum=(rows,field)=>rows.reduce((n,r)=>{const next=n+r[field];if(!Number.isSafeInteger(next))throw Error('The reconciliation total is outside the supported range.');return next;},0);
+ function learnedStays(links,s){
+  if(!s?.binding)return [];const out=[];
+  for(const [tx,p] of Object.entries(links||{}))try{
+   if(p?.schema!==1||p.verified!==true||p.transaction!==tx||!/^\d{1,24}$/.test(String(p.confirmation))||!C.sameBinding(p.binding,s.binding)||p.hotelId&&p.hotelId!==s.hotelId||!C.day(p.arrival)||!C.day(p.departure)||p.arrival>p.departure)continue;
+   const raw=JSON.parse(p.sourceSignature);if(text(raw.TRX_NO)!==tx||!room(raw.ROOM)||!norm(raw.GUEST_FULL_NAME)||reportDate(raw.BUSINESS_DATE)!==p.day||p.day<p.arrival||p.day>p.departure)continue;
+   out.push({...p,tx,room:raw.ROOM,guest:raw.GUEST_FULL_NAME,confirmation:String(p.confirmation)});
+  }catch(_){}return out;
+ }
  function analyse(input){
   const {journal=[],reservations=[],snapshot:s,period,scope='all',breakfastCode='2090',codeMapping,productIds=null,excludedPackageCodes=[],mapping={}}=input||{};
   if(!s?.complete||s.invalidatedAt||!Number.isFinite(s.fetchedAt)||Date.now()-s.fetchedAt>21600000||!s.pagination?.verified||s.pagination.total!==s.records?.length||s.pagination.read!==s.records?.length)return {ready:false,reason:'Refresh the complete IN-Gauge snapshot before reviewing corrections.',cases:[]};
@@ -29,7 +37,7 @@
    if(!f){const u=key(text(r.confirmation),r.businessDate);if(!unknownByDay.has(u))unknownByDay.set(u,[]);unknownByDay.get(u).push(r);}
    const k2=key(text(r.confirmation),f,r.businessDate);if(!confRecords.has(k2))confRecords.set(k2,[]);confRecords.get(k2).push(r);
   }
-  const packageScope=C.packageCodeScope(excludedPackageCodes),groups=new Map(),unresolved=[],seen=new Map();let excluded=0,withBooking=0;
+  const upsCodes=C.upsellDefaultCodes(journal,period,reportDate),packageScope=C.packageCodeScope(excludedPackageCodes),groups=new Map(),unresolved=[],seen=new Map();let excluded=0,withBooking=0;
   for(const j of journal){
    const day=reportDate(j.BUSINESS_DATE),f=map[text(j.TRX_CODE)],automatic=/\[NA\s+Pkgs\./i.test(text(j.REFERENCE)+' '+text(j.REMARK));if((input.lineRules?.[C.lineInfo(j).key]==='ignore'||!input.lineRules?.[C.lineInfo(j).key]&&packageScope.excluded(j))||!C.withinPeriod(day,period)||!labels[f]||scope!=='all'&&(scope==='automatic')!==automatic){excluded++;continue;}
    const tx=text(j.TRX_NO),debit=amount(j.CASHIER_DEBIT),credit=amount(j.CASHIER_CREDIT);if(!/^\d+$/.test(tx)||debit===null||credit===null)throw Error('An Opera posting has no valid transaction ID or amount.');
@@ -40,7 +48,7 @@
    let candidates=unique(rows),basis=rooms.size>1?'Exact guest, routed billing room and stay':'Exact guest, room and stay';
    if(explicit)candidates=candidates.filter(r=>r.conf===explicit);
    if(candidates.length>1&&automatic&&['BB','ROOM','DIN','HB','FB'].includes(f)){const nights=unique(rows.filter(r=>day<r.departure));if(nights.length===1){candidates=nights;basis='Automatic night posting: exact guest/room and arrival ≤ posting date < departure';}}
-   if(candidates.length>1&&!explicit&&Array.isArray(input.learnedStays)){const hit=[...new Set(input.learnedStays.filter(x=>x&&room(x.room)===room(j.ROOM)&&norm(x.guest)===norm(j.GUEST_FULL_NAME)&&x.arrival<=day&&day<=x.departure&&candidates.some(c=>c.conf===String(x.confirmation))).map(x=>String(x.confirmation)))];if(hit.length===1){candidates=candidates.filter(c=>c.conf===hit[0]);basis='Learned from your earlier choice: same guest and room inside the stay of confirmation '+hit[0];}}
+   if(candidates.length>1&&!explicit&&Array.isArray(input.learnedStays)){const hints=learnedStays(Object.fromEntries(input.learnedStays.map(x=>[x?.transaction,x])),s),hit=[...new Set(hints.filter(x=>x&&x.verified===true&&C.sameBinding(x.binding,s.binding)&&x.sourceSignature&&room(x.room)===room(j.ROOM)&&norm(x.guest)===norm(j.GUEST_FULL_NAME)&&x.arrival<=day&&day<=x.departure&&candidates.some(c=>c.conf===String(x.confirmation)&&c.arrival===x.arrival&&c.departure===x.departure)).map(x=>String(x.confirmation)))];if(hit.length===1){candidates=candidates.filter(c=>c.conf===hit[0]);basis='Learned from your earlier choice: same guest and room inside the stay of confirmation '+hit[0];}}
    const pm=C.pmOwner(j,reservations,s,reportDate);if(pm){candidates=pm.confirmation?[{conf:pm.confirmation,arrival:pm.arrival,departure:pm.departure,room:pm.room,roomType:pm.roomType}]:[];basis=pm.reason;}
    const historical=!pm&&A?.booking(input.historyBookings,j,s,reportDate);
    if(historical&&(!explicit||explicit===historical.confirmation)){if(historical.kind==='reviewer-confirmed'){candidates=[{conf:historical.confirmation,arrival:historical.arrival,departure:historical.departure,room:room(j.ROOM),roomType:''}];basis='Confirmation supplied and verified by the reviewer for this exact Opera posting';}else{const live=s.records.find(r=>r.id===historical.recordId),product=s.products.find(p=>p.id===live.productId);if((C.kind(live.product)||C.kind(product?.name)||C.kind(product?.code))===f){candidates=[{conf:historical.confirmation,arrival:historical.arrival,departure:historical.departure,room:room(j.ROOM),roomType:''}];basis='Previously verified bill link; current IN-Gauge record still matches the saved review';}}}
@@ -52,7 +60,7 @@
    const post={id:tx,code:text(j.TRX_CODE),day,family:f,cents:debit-credit,currency:text(j.CURRENCY1).toUpperCase(),automatic,note,room:pm?.room||text(j.ROOM),...(pm?{pmHolding:true,pmRoom:pm.pmRoom}:{}),guest:text(j.GUEST_FULL_NAME),cashier:text(j.CASHIER_NAME),login:text(j.USER_NAME||j.INSERT_USER),sourceLine:j.line||'',candidates:candidates.map(r=>r.conf),basis};
    if(candidates.length!==1){unresolved.push(post);continue;}
    post.conf=candidates[0].conf;post.arrival=candidates[0].arrival;post.departure=candidates[0].departure;post.sourceSignature=signature;const roomTypes=[...new Set((verified?.transaction===tx?candidates:rows.filter(r=>r.conf===post.conf)).map(r=>r.roomType).filter(Boolean))];if(roomTypes.length===1)post.roomType=roomTypes[0];const packageCode=note.match(/\[NA\s+Pkgs\.([^\]]+)/i)?.[1]||'';
-   post.logEvidence=(input.events?.[post.conf]||[]).filter(e=>e.code===packageCode&&(!e.from||reportDate(e.from)&&reportDate(e.from)<=day)&&(!e.to||day<=reportDate(e.to))).slice().sort((a,b)=>Number(b.ts)-Number(a.ts)).slice(0,3).map(e=>({action:e.action,code:e.code,price:e.price,user:e.user,from:e.from,to:e.to}));if(C.lineDecision(j,post.conf,input.events,input.lineRules).ignore){withBooking++;continue;}const k=key(post.conf,f,day);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(post);
+   post.logEvidence=(input.events?.[post.conf]||[]).filter(e=>e.code===packageCode&&(!e.from||reportDate(e.from)&&reportDate(e.from)<=day)&&(!e.to||day<=reportDate(e.to))).slice().sort((a,b)=>Number(b.ts)-Number(a.ts)).slice(0,3).map(e=>({action:e.action,code:e.code,price:e.price,user:e.user,from:e.from,to:e.to}));if(C.lineDecision(j,post.conf,input.events,input.lineRules,{upsOnly:upsCodes.has(text(j.TRX_CODE))}).ignore){withBooking++;continue;}const k=key(post.conf,f,day);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(post);
   }
   const cases=[],consumed=new Set(),onceGroups=new Map();
   const make=(kind,posts,records,reason,how,extras={})=>{const conf=extras.confirmation??posts[0]?.conf??'',approved=records.filter(r=>C.isRevenueStatus(r.status)).map(C.reportingRecord),pending=records.filter(r=>r.status==='PENDING').map(C.reportingRecord),source=sum(posts,'cents'),item={key:'money-'+kind+'-'+(posts.length?posts.map(p=>p.id):records.map(r=>'r'+r.id)).sort().join('-'),kind,confirmation:conf,family:posts[0]?.family||'',product:labels[posts[0]?.family]||'Sale',from:posts.map(p=>p.day).sort()[0],to:posts.map(p=>p.day).sort().at(-1),journalCents:source,approvedCents:sum(approved,'totalCents'),pendingCents:sum(pending,'totalCents'),gapCents:source-sum(approved,'totalCents'),posts,records:records.map(sourceRecord=>{const r=C.reportingRecord(sourceRecord);return {id:r.id,confirmation:r.confirmation,day:r.businessDate,product:r.product,seller:r.seller,status:r.status,cents:r.totalCents,contributorId:r.contributorId};}),reason,how,...extras};if(records.some(r=>!Number.isSafeInteger(r.unitCents)||!Number.isSafeInteger(r.totalCents))){item.canReview=false;item.reason+=' The original API amount has precision that requires an exact amount review.';item.how='Reports display currency precision. Verify the original charge in IN-Gauge before changing this entry; no automatic amount rounding is submitted.';}cases.push(item);return item;};
@@ -212,5 +220,5 @@
   return op;
  }
  function approvedDelta(op,s){const before=s.records.find(r=>r.id===String(op.recordId||'')),old=C.isRevenueStatus(before?.status)?before.totalCents:0,nextStatus=op.action==='approve'?'APPROVED':['deny','delete'].includes(op.action)?'':op.statusAfter,next=C.isRevenueStatus(nextStatus)?(op.action==='approve'?before?.totalCents:op.values?.totalCents):0;return Number.isSafeInteger(next)?next-old:0;}
- return {analyse,proposal,seller,approvedDelta,bookingDetails,resolveBooking};
+ return {learnedStays,analyse,proposal,seller,approvedDelta,bookingDetails,resolveBooking};
 });

@@ -111,9 +111,11 @@ test('one-to-one card lists unpaired rows with the reason, seller, a fix button 
  const mk=(kind,extra)=>({key:'k-'+kind,kind,confirmation:'123456',product:'Breakfast',journalCents:4000,approvedCents:0,gapCents:4000,posts:[],records:[],canReview:true,reason:'Opera and IN-Gauge differ.',...extra});
  const cases=[mk('missing',{posts:[{room:'204',login:'TARS',logEvidence:[{user:'Sara'}]}]}),mk('ingauge-only',{journalCents:0,approvedCents:3000,gapCents:-3000,confirmation:'777',records:[{seller:'Omar',confirmation:'777'}]}),mk('amount',{journalCents:5000,approvedCents:4000,gapCents:1000})];
  const html=T.oneToOne({result:{ready:true,cases}},S,{journalReady:true,currency:'AED',gap:2000});
- assert.match(html,/3 rows not paired/);assert.match(html,/Room 204/);assert.match(html,/Seller in the Opera package log: Sara/);assert.match(html,/seller Omar/);assert.match(html,/data-mt-fix="k-missing"/);assert.match(html,/Fast fix/);assert.match(html,/data-mt-fast/);assert.match(html,/Check and review/);assert.match(html,/Open in Opera/);assert.match(html,/data-mt-copy="123456"/);
+ assert.match(html,/3 rows not paired/);assert.match(html,/Room 204/);assert.match(html,/Package log evidence: Sara/);assert.match(html,/seller Omar/);assert.match(html,/data-mt-fix="k-missing"/);assert.match(html,/Fast fix/);assert.match(html,/data-mt-fast/);assert.match(html,/Check and review/);assert.match(html,/Open in Opera/);assert.match(html,/data-mt-copy="123456"/);
  assert.doesNotMatch(html,/data-mt-fix="k-ingauge-only"/,'IN-Gauge only rows are checked, not auto-fixed');
- assert.match(T.oneToOne({result:{ready:true,cases:[]}},S,{journalReady:true,currency:'AED',gap:0}),/Every Opera row is paired/);
+ assert.match(T.oneToOne({result:{ready:true,cases:[]}},S,{journalReady:true,currency:'AED',gap:0}),/No further financial correction/);
  assert.match(T.oneToOne({result:{ready:false,reason:'Refresh IN-Gauge'}},S,{journalReady:true,currency:'AED',gap:1}),/Refresh IN-Gauge/);
- S.selected.add('x');assert.match(T.oneToOne({result:{ready:true,cases}},S,{journalReady:true,currency:'AED',gap:2000}),/data-mt-review-selected/);
+ S.selected.add('x');assert.match(T.oneToOne({result:{ready:true,cases}},S,{journalReady:true,currency:'AED',gap:2000}),/data-mt-summary-selected/);
 });
+
+test('UPS defaults stay inside the same transaction code and selected month',()=>{const rows=[post(1,'30',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.UPS30BB]'}),post(2,'70',{TRX_CODE:'1010',REFERENCE:'[NA Pkgs.USS70]'}),post(3,'90',{TRX_CODE:'1062',REFERENCE:'[NA Pkgs.USS100LC]'})];assert.equal(run(rows,[]).opera,19000);const crossMonth=[post(1,'30',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.UPS30BB]',BUSINESS_DATE:'2026-11-01'}),post(2,'50',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.DIN50]'})];assert.equal(run(crossMonth,[]).opera,5000);});

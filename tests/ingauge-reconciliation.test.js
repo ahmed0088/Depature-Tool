@@ -50,8 +50,11 @@ test('money corrections use the same package exclusions as monthly totals',()=>{
 
 test('a learned stay picks the earlier chosen confirmation only for the same guest and room inside that stay',()=>{const s=snap([]),res=[reservation({TRUNC_END:'05-NOV-26',SHORT_RESV_STATUS:'CKOT'}),reservation({CONFIRMATION_NO:'87654321',TRUNC_BEGIN:'05-NOV-26'})],base=input(s,{journal:[post({REFERENCE:'Breakfast upsell'})],reservations:res});
  assert.equal(R.analyse(base).cases[0].kind,'booking');
- const learned=(extra={})=>({...base,learnedStays:[{room:'0101',guest:'Example, Alex',confirmation:'87654321',arrival:'2026-11-05',departure:'2026-11-12',...extra}]});
+ const learned=(extra={})=>({...base,learnedStays:[{schema:1,verified:true,transaction:'901',sourceSignature:C.stable(base.journal[0]),binding:s.binding,day:'2026-11-05',room:'0101',guest:'Example, Alex',confirmation:'87654321',arrival:'2026-11-05',departure:'2026-11-19',...extra}]});
  assert.notEqual(R.analyse(learned()).cases[0]?.kind,'booking');
- assert.equal(R.analyse(learned({room:'0202'})).cases[0].kind,'booking');
- assert.equal(R.analyse(learned({guest:'Other, Sam'})).cases[0].kind,'booking');
+ assert.equal(R.analyse(learned({sourceSignature:C.stable(post({ROOM:'0202'}))})).cases[0].kind,'booking');
+ assert.equal(R.analyse(learned({sourceSignature:C.stable(post({GUEST_FULL_NAME:'Other, Sam'}))})).cases[0].kind,'booking');
  assert.equal(R.analyse(learned({arrival:'2026-11-06'})).cases[0].kind,'booking');});
+
+test('learned choices reject another hotel, unverified source, changed stay and conflicting confirmations',()=>{const s=snap([]),res=[reservation({TRUNC_END:'05-NOV-26',SHORT_RESV_STATUS:'CKOT'}),reservation({CONFIRMATION_NO:'87654321',TRUNC_BEGIN:'05-NOV-26'})],base=input(s,{journal:[post({REFERENCE:'Breakfast upsell'})],reservations:res}),proof={schema:1,verified:true,transaction:'901',sourceSignature:C.stable(base.journal[0]),binding:s.binding,day:'2026-11-05',confirmation:'87654321',arrival:'2026-11-05',departure:'2026-11-19'};for(const patch of [{verified:false},{binding:{...s.binding,propertyId:'99'}},{departure:'2026-11-12'},{sourceSignature:'{}'}])assert.equal(R.analyse({...base,learnedStays:[{...proof,...patch}]}).cases[0].kind,'booking');assert.equal(R.learnedStays({901:proof},s).length,1);});
+test('totals and corrections exclude the same default non-UPS packages without excluding other transaction codes',()=>{const s=snap([]),journal=[post(),post({TRX_NO:'902',REFERENCE:'[NA Pkgs.DIN50]'}),post({TRX_NO:'903',TRX_CODE:'1010',REFERENCE:'[NA Pkgs.USS50]'})],base=input(s,{journal});const r=R.analyse(base);assert(!r.cases.some(c=>c.posts.some(p=>p.id==='902')));assert(r.cases.some(c=>c.posts.some(p=>p.id==='903')));const kept=R.analyse({...base,lineRules:{'2090|DIN50':'count'}});assert(kept.cases.some(c=>c.posts.some(p=>p.id==='902')));});
