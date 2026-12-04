@@ -15,6 +15,7 @@ on:
         default: false
 permissions:
   contents: read
+  actions: write
 concurrency:
   group: opera-cloud
   cancel-in-progress: false
@@ -36,6 +37,7 @@ jobs:
         run: node scripts/opera-scan-cloud.js
         env:
           MODE: ${{ inputs.inspect_saved && 'inspect' || '' }}
+          GITHUB_TOKEN: ${{ github.token }}
           RUN_TAG: ${{ inputs.tag }}
           HOTELOPS_HOTEL: ${{ inputs.hotel }}
           OPERA_USER: ${{ secrets.OPERA_USER }}

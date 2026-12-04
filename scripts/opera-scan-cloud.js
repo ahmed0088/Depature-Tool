@@ -204,6 +204,7 @@ async function main(){
   if(!stopped)process.exitCode=1;
  }finally{
   if(browser)await browser.close();
+  if(job?.auditImport?.automationId){try{await require('./ingauge-monthly-cloud').handoffMonthly(FB,job,result);}catch(_){const id=job.auditImport.automationId;if(/^[a-z][a-z0-9-]{5,79}$/.test(id))await FB.patch('ingauge/monthlyAutomation/'+id,{stage:'attention',note:'The automatic audit follow-up could not verify its authorisation or report result. No IN-Gauge change was sent.',updatedAt:Date.now()}).catch(()=>{});}}
   for(const p of ['operaCloudWant','operaCloudCode','operaCloudAuthChoice']){const v=await FB.get(p).catch(()=>null);if(v?.tag===tag)await FB.del(p);}
   await FB.del(key+'/request');await FB.del('operaScanCancel/'+tag);
   const pushed=await notifyPhone(FB,result);

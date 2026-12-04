@@ -93,13 +93,13 @@
     }
     const breakfast=options.breakfastCode===undefined?'2090':options.breakfastCode;
     if(typeof breakfast!=='string'||!/^\d{1,10}$/.test(breakfast.trim())||Number(breakfast)===0)fail('Enter a numeric Opera breakfast transaction code.');
-    const code=breakfast.trim();if(['1010','1061','1062'].includes(code))fail('The breakfast code conflicts with room upselling, early check-in or late checkout. Choose a different code.');
-    return {'1010':'ROOM','1061':'EC','1062':'LC',[code]:'BB'};
+    const code=breakfast.trim();if(['1009','1010','1061','1062'].includes(code))fail('The breakfast code conflicts with room upselling, early check-in or late checkout. Choose a different code.');
+    return {'1009':'LC','1010':'ROOM','1061':'EC','1062':'LC',[code]:'BB'};
   }
   function kind(v){
     const s=key(v),compact=s.replace(/ /g,'');
     if(/(?:EC$|^1061$)/.test(compact)||['EARLYCHECKIN','EARLYARRIVAL'].includes(compact))return 'EC';
-    if(/(?:LC$|^1062$)/.test(compact)||['LATECHECKOUT','LATEDEPARTURE'].includes(compact))return 'LC';
+    if(/(?:LC$|^1009$|^1062$)/.test(compact)||['LATECHECKOUT','LATEDEPARTURE'].includes(compact))return 'LC';
     if(/BB$|^BB|BREAKFAST/.test(compact)||compact==='2090')return 'BB';
     if(/LUN$|^LUNCH/.test(compact))return 'LUNCH';
     if(/DIN$|^DINNER$/.test(compact))return 'DIN';if(/^HB|HALFBOARD/.test(compact))return 'HB';if(/^FB|FULLBOARD/.test(compact))return 'FB';

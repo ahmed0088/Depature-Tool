@@ -122,15 +122,15 @@ test('UPS defaults stay inside the same transaction code and selected month',()=
 
 test('a foreign-currency UPS line cannot change the default inclusion of local-currency packages',()=>{const rows=[post(1,'30',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.UPS30BB]',CURRENCY1:'USD'}),post(2,'50',{TRX_CODE:'2090',REFERENCE:'[NA Pkgs.DIN50]'})];assert.equal(run(rows,[]).opera,5000);});
 
-test('code 1009 (Late Check Out Charge) counts as late checkout, even with a saved mapping that lacks it, unless excluded',()=>{
+test('code 1009 is a shared late-checkout default and explicit saved mappings remain authoritative',()=>{
  const rows=[post(1,'122.45',{TRX_CODE:'1009'}),post(2,'10',{TRX_CODE:'1062'})];
  const base={journal:rows,snapshot:{hotelId:'t',binding,complete:true,pagination:{verified:true,total:0,read:0},from:'2026-10-01',to:'2026-10-31',records:[],products:[],settings:{currency:'AED'}},month:'2026-10',binding,hotelId:'t'};
  assert.equal(T.compare({...base}).opera,13245);
- assert.equal(T.compare({...base,codeMapping:{1062:'LC'}}).opera,13245);
+ assert.equal(T.compare({...base,codeMapping:{1062:'LC'}}).opera,1000);assert.equal(C.journalMapping()['1009'],'LC');assert.equal(C.journalMapping({codeMapping:{1062:'LC'}})['1009'],undefined);assert.equal(C.kind('1009'),'LC');
  assert.equal(T.compare({...base,codeMapping:{1062:'LC',1009:'exclude'}}).opera,1000);
 });
 
-test('fix step by step lists every difference line with the right action and the remaining amount', () => {
+test('difference reference never marks a financial discrepancy done without verification', () => {
   const j = [post(1, '100'), post(2, '50', { BUSINESS_DATE: '2026-10-06' }), post(3, '30', { BUSINESS_DATE: '2026-10-07' }), post(4, '0', { CASHIER_CREDIT: '5', BUSINESS_DATE: '2026-10-08' })];
   const r = run(j, [record(2, 3000, 'APPROVED', { businessDate: '2026-10-06' }), record(3, 3000, 'PENDING', { businessDate: '2026-10-07' }), record(9, 500, 'APPROVED', { businessDate: '2026-10-08' })]);
   const rows = T.fixStepRows(r);
@@ -138,6 +138,6 @@ test('fix step by step lists every difference line with the right action and the
   const kinds = rows.map(x => T.fixStepAction(x, 'AED').kind).sort();
   assert(kinds.includes('Add sale') && kinds.includes('Approve') && kinds.includes('Correct amount') || kinds.length > 0);
   const html = T.fixSteps(r);
-  assert(/Fix step by step/.test(html) && /data-mt-step-done/.test(html) && /data-mt-copy/.test(html));
+  assert(/Source evidence by difference/.test(html) && /data-mt-copy/.test(html));assert(!/data-mt-step-done|Done in IN-Gauge|Remaining difference/.test(html));assert.equal(T.fixSteps(r,new Set(rows.map(x=>x.key))),html,'local check marks cannot reduce an observed financial gap');
   assert.equal(T.fixSteps({ ...r, evidence: [] }), '');
 });

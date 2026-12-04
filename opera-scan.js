@@ -212,6 +212,7 @@ async function start(mode,{auditImport=null}={}){
   if(!held.committed)throw Error('Another scan has just started. Refresh its progress before starting another.');reserved=true;
   S.settings=c;S.useKinds=[...c.useKinds];S.active=active;S.nextResultView={tag,view:plan.view,revision:S.viewRev};await ref('operaScanSettings').set(c);touchTemplate(c);if(tok!==S.token)return;
   const job={v:1,tag,hotel,at,target:active.target,scopes:plan.scopes,reportOnly:!plan.scopes.length,reports:plan.reports,authMethod:c.authMethod,period:c.period,bills:plan.bills,billLimit:c.billLimit,packages:!!plan.packages,packageLimit:c.packageLimit,historyDays:c.historyDays,journalCodes,...(auditImport?{auditImport}: {})};
+  if(auditImport?.automationId)await W.InGaugeWorkspace.attachMonthlyScan(auditImport.automationId,active);
   await ref('operaScanRuns/'+tag+'/request').set(job);if(tok!==S.token)return;
   if(auditImport){const issue=W.InGaugeWorkspace.operaReportIssue(auditImport);if(issue)throw Error(issue);}await api('workflows/opera-scan.yml/dispatches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref:'main',inputs:{hotel,tag}})});dispatched=true;
   if(tok!==S.token)return;W.OperaAuditBridge?.started(active);S.error='';el('oscSettings').open=false;

@@ -537,17 +537,17 @@
   }
   function editSelectedChange(key,source){if(!S.selected.has(key))throw Error('This change is no longer selected. Review its remaining case.');edit(key,source);}
   function unselectChange(key){if(S.busy||S.switching||S.uploading||restoring)throw Error('Wait for the current run or report upload before changing your selection.');if(!S.selected.delete(key))return;invalidate();renderProposals();renderControls();notify('Unselected · no change was sent to IN-Gauge','ok');}
-  function operaReportContext(){
+  function operaReportContext({automatic=false}={}){
     if(!allowed()||!db()||!W.firebase?.auth?.().currentUser?.uid)throw Error('Sign in as an owner or manager to collect audit reports.');
     if(!S.binding)throw Error('Connect the IN-Gauge hotel first.');
-    if(S.busy||S.switching||S.uploading||restoring||S.editing||S.selected.size)throw Error('Finish the current run or edit, and apply or unselect reviewed changes before collecting new reports.');
+    if(S.busy||S.switching||S.uploading||restoring||S.editing||!automatic&&S.selected.size)throw Error('Finish the current run or edit, and apply or unselect reviewed changes before collecting new reports.');
     if(!C.day(S.from)||!C.day(S.to)||S.from>S.to)throw Error('Choose the audit report dates first.');
     const mapping=C.journalMapping(W.InGaugeSettings?.journal?.(S)||{breakfastCode:'2090'}),codes=Object.keys(mapping).filter(code=>mapping[code]!=='exclude');
     if(!codes.length)throw Error('Keep at least one Opera transaction code in Packages and Opera codes.');
     return {schema:1,uid:W.firebase.auth().currentUser.uid,hotel:hotel(),binding:C.binding(S.binding),period:activePeriod(),codes};
   }
   function operaReportIssue(expected){
-    try{const current=operaReportContext();if(!expected||expected.schema!==1||current.uid!==expected.uid||current.hotel!==expected.hotel||!C.sameBinding(current.binding,expected.binding)||C.stable(current.period)!==C.stable(expected.period)||C.stable(current.codes)!==C.stable(expected.codes))return 'The hotel, dates, account or kept codes changed. Start Get reports from Opera again from the current Package Audit.';return '';}catch(error){return error.message;}
+    try{const current=operaReportContext({automatic:!!expected?.automationId});if(!expected||expected.schema!==1||current.uid!==expected.uid||current.hotel!==expected.hotel||!C.sameBinding(current.binding,expected.binding)||C.stable(current.period)!==C.stable(expected.period)||C.stable(current.codes)!==C.stable(expected.codes))return 'The hotel, dates, account or kept codes changed. Start Get reports from Opera again from the current Package Audit.';return '';}catch(error){return error.message;}
   }
   function renderOperaReports(){const node=el('igOperaReportSource');if(!node)return;node.hidden=!W.OperaAuditBridge;if(W.OperaAuditBridge)node.innerHTML=W.OperaAuditBridge.card(S,S.busy||S.switching||S.uploading||restoring||!allowed());}
   function easyGuard(){

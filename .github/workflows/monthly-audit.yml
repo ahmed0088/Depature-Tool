@@ -1,0 +1,57 @@
+name: Automatic monthly package audit
+run-name: Monthly audit · ${{ inputs.automation_id }}
+on:
+  workflow_dispatch:
+    inputs:
+      hotel:
+        description: Private HotelOps workspace
+        required: true
+      automation_id:
+        description: Explicitly authorised automatic monthly audit
+        required: true
+      source_tag:
+        description: Matching verified Opera report result
+        required: true
+      target_key:
+        description: Verified property queue
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: ingauge-${{ inputs.target_key }}
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'ahmed0088/Depature-Tool'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Prepare existing browser and parsers
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1.49.1 graphql@16.11.0 pdfjs-dist@3.11.174
+          echo "CHROME_PATH=/usr/bin/google-chrome" >> "$GITHUB_ENV"
+      - name: Apply only verified monthly corrections
+        run: node scripts/ingauge-monthly-cloud.js
+        env:
+          AUTOMATION_ID: ${{ inputs.automation_id }}
+          HOTELOPS_HOTEL: ${{ inputs.hotel }}
+          SOURCE_TAG: ${{ inputs.source_tag }}
+          TARGET_KEY: ${{ inputs.target_key }}
+          HOTELOPS_EMAIL: ${{ secrets.HOTELOPS_EMAIL }}
+          HOTELOPS_PASS: ${{ secrets.HOTELOPS_PASS }}
+          INGAUGE_EMAIL: ${{ secrets.INGAUGE_EMAIL }}
+          INGAUGE_PASS: ${{ secrets.INGAUGE_PASS }}
+      - name: Preserve interrupted verification status
+        if: always()
+        run: node scripts/ingauge-monthly-cloud.js
+        env:
+          MODE: cleanup
+          RUN_OUTCOME: ${{ job.status }}
+          AUTOMATION_ID: ${{ inputs.automation_id }}
+          HOTELOPS_HOTEL: ${{ inputs.hotel }}
+          HOTELOPS_EMAIL: ${{ secrets.HOTELOPS_EMAIL }}
+          HOTELOPS_PASS: ${{ secrets.HOTELOPS_PASS }}

@@ -16,10 +16,10 @@
     if(normal(c.auditHotelName||c.name)!==normal(intent.binding.property))throw Error('This Opera connection is for '+(c.auditHotelName||c.name)+'. Set the Opera link, property code and IN-Gauge hotel name for '+intent.binding.property+' in Connection settings, then continue.');
     return {...c,historyDays:0,period:{...intent.period},journalCodes:[...intent.codes]};
   }
-  async function collect(){
+  async function collect({automationId=null}={}){
     if(state.busy)return;state.busy=true;
     try{
-      const intent=W.InGaugeWorkspace.operaReportContext();state.pending=intent;state.pendingError='';
+      const intent={...W.InGaugeWorkspace.operaReportContext({automatic:!!automationId}),...(automationId?{automationId}:{})};state.pending=intent;state.pendingError='';
       await W.OperaScan.open();refresh();await proceed();
     }catch(e){state.pendingError=e.message;throw e;}finally{state.busy=false;refresh();}
   }
@@ -51,8 +51,8 @@
       if(!lease.committed)return;claimed=true;
       const changed=contextIssue(intent);if(changed)throw Error(changed);
       state.status.set(tag,{state:'loading',note:'Loading verified Opera reports into Package Audit…'});refresh();
-      await W.OperaScan.useAudit({prepare:true,origin:intent});
-      const done={state:'loaded',at:Date.now(),uid:intent.uid,note:'Opera reports loaded. The fresh IN-Gauge comparison is starting in Package Audit.'};
+      if(!intent.automationId)await W.OperaScan.useAudit({prepare:true,origin:intent});
+      const done={state:'loaded',at:Date.now(),uid:intent.uid,note:intent.automationId?'Opera evidence collected. The cloud will read IN-Gauge, apply verified corrections and check the result.':'Opera reports loaded. The fresh IN-Gauge comparison is starting in Package Audit.'};
       await ref.set(done);state.status.set(tag,done);
     }catch(e){
       const held={state:'held',at:Date.now(),uid:intent.uid,note:e.message};state.status.set(tag,held);
