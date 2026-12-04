@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v689-compare-fix';
+const CACHE_NAME = 'ibis-ops-shell-v690-package-choices';
 
 const SHELL_FILES = [
   './',
