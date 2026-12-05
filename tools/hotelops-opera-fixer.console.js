@@ -479,7 +479,26 @@
     if (miss.length) return { ok: false, sent:true, why: 'saved but could not confirm: ' + miss.join(', ') };
     return { ok: true, sent:true, why: '' };
   }
-  const CODE_V = 'v672';
+
+  /** READ-ONLY diagnostics at a failing step: what Opera is showing (dialogs, error text) and which form fields are empty / required / invalid.
+      Never types or clicks. No values are logged, only labels and empty/filled. Long digit runs are masked. */
+  function diagnose(item, why) {
+    try {
+      const mask = t => String(t || '').replace(/\d{5,}/g, '••••').replace(/\s+/g, ' ').trim();
+      const msgs = [...document.querySelectorAll('[role=dialog],[role=alertdialog],oj-dialog,.oj-dialog,[role=alert],[class*=messages],[class*=error-message],[class*=oj-message],[class*=validation]')].filter(vis).map(e => mask(own(e)).slice(0, 160)).filter(Boolean);
+      const uniq = [...new Set(msgs)].slice(0, 3);
+      const prefix = identificationPrefix();
+      const fields = [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]),select,textarea')].filter(e => vis(e) && (!prefix || String(e.id || '').startsWith(prefix + ':')));
+      const labelOf = e => { const l = (e.labels && e.labels[0]) || (e.id && document.querySelector('label[for="' + e.id.replace(/"/g, '') + '"]')); return fold(l ? own(l) : (e.getAttribute('aria-label') || e.placeholder || '')).replace(/\brequired\b/g, '').trim().slice(0, 24); };
+      const state = fields.map(e => {
+        const empty = !String(e.value || '').trim(), req = e.required || e.getAttribute('aria-required') === 'true', bad = e.getAttribute('aria-invalid') === 'true';
+        const l = labelOf(e); if (!l) return '';
+        return l + (empty ? ' empty' : ' filled') + (req && empty ? ' REQUIRED' : '') + (bad ? ' INVALID' : '');
+      }).filter(Boolean).slice(0, 14);
+      logIt(item, 'opera', '', 'Why: ' + String(why || '').slice(0, 60) + ' | Opera shows: ' + (uniq.join(' / ') || 'no message') + ' | Fields: ' + (state.join(', ') || 'none visible'));
+    } catch (_) { try { logIt(item, 'opera', '', 'Could not read Opera message'); } catch (__) {} }
+  }
+  const CODE_V = 'v741';
   async function autoRun(from) {
     if (st.auto || !st.plan) return; st.auto = true; st.stop = false; setBtns();
     logIt({}, 'version', '', 'fixer code ' + CODE_V + ', helper ' + (window.__hoFxVer || 'unknown'));
@@ -494,10 +513,12 @@
         let why = await goToGuest(it); for (let rt = 0; rt < 2 && why && /In House list did not open/.test(why); rt++) { logIt(it, "nav", "", "In House list slow, retrying " + (rt + 1) + " of 2"); await sleep(4000); why = await goToGuest(it); }
         if (why) { logIt(it, 'guest', '', (/not found in the In House/.test(why) ? 'SKIPPED not in list' : 'FAILED ' + why.slice(0, 70)) + ' (' + (Date.now() - TG) + ' ms)'); summ.push([it.room, /not found in the In House/.test(why) ? 'skipped' : 'failed', why.slice(0, 60)]); say(why, true); continue; }
         const res = await fill(it);
+        if (res.bad.length) diagnose(it, res.bad.join('; '));
         logIt(it, 'guest', '', (res.bad.length ? (res.done ? 'PARTIAL ' : 'FAILED ') + res.bad.join('; ').slice(0, 90) + ' ' : 'DONE ' + (st.dry ? '(dry run) ' : '')) + (Date.now() - TG) + ' ms');
         if (!st.dry && res.done) {
-          if(res.blockSave){logIt(it,'guest','','SAVE NOT SENT Primary document could not be verified');st.paused=true;return;}
+          if(res.blockSave){diagnose(it,'Save held: '+res.bad.join('; '));logIt(it,'guest','','SAVE NOT SENT '+(res.bad.length?res.bad.join('; ').slice(0,100):'Primary document could not be verified'));st.paused=true;return;}
           const sv = await saveProfile({...it,fields:res.changed,verifyPrimary:res.verifyPrimary});
+          if (!sv.ok) diagnose(it, sv.why);
           logIt(it, 'guest', '', sv.ok ? 'SAVED ' + res.done + ' field(s) ' + (Date.now() - TG) + ' ms' : (sv.sent===false?'SAVE NOT SENT ':'SAVE FAILED ') + sv.why.slice(0,120));
           summ.push([it.room, sv.ok ? 'saved' : 'failed', sv.ok ? '' : sv.why.slice(0, 60)]);
           if (!sv.ok) { st.paused = true; say('Room ' + it.room + ': Save needs checking: ' + sv.why.slice(0,150) + '. Verify the profile in Opera before retrying.', true); return; }
