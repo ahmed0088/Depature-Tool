@@ -152,6 +152,8 @@ async function main() {
       const processed = await page.evaluate(() => {const s=window.__hoFixer._test.st;return s.paused?Math.min(s.idx+1,s.plan.items.length):s.idx;});
       const outcome = require('../immig-fixer-core').cloudOutcome(lines, n, wantSave, processed);
       say('finished: ' + counts.total + ' steps (room details are only in the HotelOps card)');
+      say('result: ' + outcome.state + ' | ' + outcome.note + (outcome.error ? ' | ' + outcome.error : '') + ' | save attempts ' + outcome.saveAttempts + ', confirmed saved ' + outcome.summary.saved.length + ', unverified ' + outcome.unverifiedSaves + ', not sent ' + outcome.notSentSaves + ', unknown ' + outcome.unknownSaveOutcomes + ' | processed ' + processed + ' of ' + n);
+      lines.filter(l => l.field === 'guest' && !/^(DONE|SAVED)/.test(String(l.result))).slice(0, 12).forEach(l => say('room ' + l.room + ': ' + l.result));
       const {state, ...details} = outcome;
       await pushResult(state, { stage:'results', rooms: n, guests:n, mode: wantSave ? 'save' : 'audit', ...details });
       if (state === 'failed') process.exitCode = 1;
