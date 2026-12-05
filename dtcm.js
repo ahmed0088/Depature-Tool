@@ -149,6 +149,14 @@ async function dtcAnalyze() {
     }
     dtcLoading(true, 'Parsing Opera journal');
     const opera = R.parseOpera(operaText);
+    try {
+      const dt = window.__lastTdDetect;
+      if (dt && dt.used && typeof showToast === 'function') {
+        showToast('Read from the report: TD code ' + (dt.used.tdCodes || window.HotelCfg.codeLabel()) + ', ' + (dt.used.tdRate || window.HotelCfg.rate()) + ' AED per night. Used for this run. Save it in Settings to keep it.', 'ok');
+      } else if (dt && dt.rates && dt.rates.length > 1 && typeof showToast === 'function') {
+        showToast('This report has more than one TD amount (' + dt.rates.join(', ') + ' AED). Rate stays as in Settings.', 'err');
+      }
+    } catch (_) {}
     if (!opera.rows.length) {
       throw new Error(`No Tourism Dirham rows were read from the Opera journal (looking for code ${window.HotelCfg ? HotelCfg.codeLabel() : '7510'}). Check that this is the finjrnlbytrans export, or set your hotel's TD code under ⚙ Hotel TD settings.`);
     }

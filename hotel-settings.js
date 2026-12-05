@@ -27,18 +27,22 @@
     catch (_) { return Object.assign({}, DEFAULTS); }
   }
   let cfg = load();
+  let run = null;
 
   const api = {
     DEFAULTS,
     get() { return cfg; },
-    codes() { return String(cfg.tdCodes || '').split(/[,\s;]+/).map(s => s.trim()).filter(Boolean); },
+    /** values read from the uploaded report for THIS run only (never saved): { tdCodes, tdRate } or null */
+    useRun(o) { run = o && (o.tdCodes || o.tdRate) ? o : null; },
+    runValues() { return run; },
+    codes() { return String((run && run.tdCodes) || cfg.tdCodes || '').split(/[,\s;]+/).map(s => s.trim()).filter(Boolean); },
     isTdCode(code) { const c = String(code || '').trim(); return !!c && api.codes().includes(c); },
     descRe() {
       const d = String(cfg.tdDesc || '').trim();
       return d ? new RegExp(d.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s*'), 'i') : /tourism\s*dirham/i;
     },
     codeLabel() { return api.codes().join(' / ') || '—'; },
-    rate() { return +cfg.tdRate > 0 ? +cfg.tdRate : DEFAULTS.tdRate; },
+    rate() { if (run && +run.tdRate > 0) return +run.tdRate; return +cfg.tdRate > 0 ? +cfg.tdRate : DEFAULTS.tdRate; },
     cap() { return +cfg.tdCap > 0 ? Math.round(+cfg.tdCap) : DEFAULTS.tdCap; },
     /** minutes after midnight the night audit finishes */
     auditMinutes() {

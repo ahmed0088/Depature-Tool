@@ -321,6 +321,38 @@
     console.log('Opera columns:', header);
     console.log('Column idx -> guest', iGuest, 'desc', iDesc, 'date', iDate, 'room', iRoom, 'trxCode', iCode, 'taxCode', iTax, 'taxAmt', iTaxAmt);
 
+    /* READ THE HOTEL FROM THE REPORT: rows whose description says Tourism Dirham carry this hotel's own
+       Opera code and per-night amount. Use them for THIS run when they differ from Settings (nothing is
+       saved, nothing is overwritten). Cap and audit time cannot be read from a journal: they stay from Settings. */
+    let detected = null;
+    if (HC() && HC().useRun){
+      HC().useRun(null);
+      const cc = new Map(), am = new Map(); let n = 0;
+      for (let i = headerIdx + 1; i < lines.length; i++){
+        const c = splitLine(lines[i], delim);
+        if (!/tourism\s*dirham/i.test(c[iDesc] || '') && !tdDescRe().test(c[iDesc] || '')) continue;
+        const cd = iCode !== -1 ? (c[iCode] || '').trim().replace(/\.0+$/, '') : '';
+        if (!cd) continue;
+        n++; cc.set(cd, (cc.get(cd) || 0) + 1);
+        const ta = iTaxAmt !== -1 ? parseFloat((c[iTaxAmt] || '').replace(/[^\d.\-]/g, '')) : NaN;
+        const dd = (parseFloat((c[iDebit] || '0').replace(/[^\d.\-]/g, '')) || 0) - (parseFloat((c[iCredit] || '0').replace(/[^\d.\-]/g, '')) || 0);
+        const a = Math.round((Number.isFinite(ta) && ta ? ta : dd) * 100) / 100;
+        if (a > 0) am.set(a, (am.get(a) || 0) + 1);
+      }
+      if (n >= 3){
+        const top = m => [...m.entries()].sort((a, b) => b[1] - a[1])[0];
+        const tc = top(cc), ta = am.size ? top(am) : null;
+        const amtTotal = [...am.values()].reduce((x, y) => x + y, 0);
+        detected = { code: tc[0], codeShare: tc[1] / n, rate: ta ? ta[0] : 0, rateShare: ta ? ta[1] / amtTotal : 0, lines: n,
+                     rates: [...am.keys()].sort((a, b) => a - b) };
+        const o = {};
+        if (detected.codeShare >= 0.9 && !HC().isTdCode(detected.code)) o.tdCodes = detected.code;
+        if (detected.rate && detected.rateShare >= 0.7 && Math.abs(detected.rate - HC().rate()) > 0.001) o.tdRate = detected.rate;
+        if (o.tdCodes || o.tdRate){ HC().useRun(o); detected.used = o; }
+      }
+    }
+    global.__lastTdDetect = detected;
+
     /* A FULL journal (all revenue, payments, taxes) carries codes such as 1000 Accommodation and
        1029 Service charge that are NOT tourism dirham. If the file has real Tourism Dirham lines
        (code 7510 / description 'Tourism Dirham'), read only those; the wider TD_CODES list is a
