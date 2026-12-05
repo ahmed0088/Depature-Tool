@@ -184,6 +184,8 @@
         status = /^SAVED/.test(last) ? 'saved' : /^(SKIPPED|DONE)/.test(last) ? 'skipped' : 'failed';
         if (/^SAVED/.test(last) || /^DONE/.test(last) && !/dry/.test(last)) status = /^SAVED/.test(last) ? 'saved' : 'skipped';
         why = plainReason(last);
+        const dg = mine.filter(l => l.field === 'opera' && (key === undefined || String(l.guestKey || '') === key)), d = dg.length ? String(dg[dg.length - 1].result || '') : '';
+        if (d && status === 'failed') { const m = /Opera shows: (.*?) \| Fields: (.*)$/.exec(d); if (m) why += (m[1] && m[1] !== 'no message' ? ' Opera says: ' + m[1] + '.' : ' Opera showed no message.') + ' Fields: ' + m[2]; else why += ' ' + d; }
       } else if (mine.length) { status = 'working'; why = 'Working on this guest now: ' + (mine[mine.length - 1].field === 'nav' ? 'opening the profile' : 'checking and filling empty fields') + '.'; }
       return { room: it.room, name: it.name || '', status, why };
     });
