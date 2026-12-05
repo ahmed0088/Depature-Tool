@@ -77,7 +77,7 @@ jobs:
         if: matrix.group == 'Opera authentication'
         run: |
           node tests/opera-cloud.test.js
-          node --test tests/opera-package-evidence.test.js tests/opera-scan.test.js tests/opera-reservation-export.test.js tests/opera-high-balances.test.js tests/opera-balances-export.test.js
+          node --test tests/opera-package-evidence.test.js tests/opera-scan.test.js tests/opera-reservation-export.test.js tests/opera-reservation-days.test.js tests/opera-high-balances.test.js tests/opera-balances-export.test.js
           node tests/opera-scan-reader.browser.test.js
           node tests/opera-long-confirmations.browser.test.js
           node tests/opera-package-reader.browser.test.js
@@ -137,7 +137,7 @@ jobs:
       - name: Easy audit batches and shared seller replacement rules
         if: matrix.group == 'Audit rules'
         run: |
-          node --test tests/ingauge-easy-audit.test.js tests/ingauge-auto-policy.test.js tests/ingauge-monthly-cloud.test.js tests/audit-inspect.test.js
+          node --test tests/ingauge-easy-audit.test.js tests/ingauge-auto-policy.test.js tests/ingauge-monthly-cloud.test.js tests/audit-inspect.test.js tests/monthly-attach-job.test.js tests/opera-use-audit-lock.test.js tests/posting-ignore.test.js
           node tests/ingauge-monthly-ui.browser.test.js
           node tests/ingauge-simple-automation-design.browser.test.js
           node tests/ingauge-easy-audit.browser.test.js

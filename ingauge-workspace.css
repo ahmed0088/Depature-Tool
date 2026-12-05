@@ -265,3 +265,5 @@ body:has(>#igSettingsOverlay:not([hidden])){overflow:hidden;overscroll-behavior:
 @media(max-width:520px){#igTransferForm,.iga-transfer-accounts{grid-template-columns:minmax(0,1fr)}.iga-transfer-row{flex-wrap:wrap}.iga-transfer-row strong{margin-left:28px}.iga-transfer-amount strong{font-size:1.5rem}}
 .iga-opera-source{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin:16px 0;border:1px solid var(--accent-border)}
 .iga-opera-source>div:first-child{flex:1 1 280px;min-width:0}.iga-opera-source small{display:block;color:var(--text2);line-height:1.55;margin-top:6px}.iga-opera-source>small{flex-basis:100%}.iga-opera-source p{margin:10px 0 0;overflow-wrap:anywhere}
+/* Keep comparison tables contained even before the optional audit skin loads. */
+.mt-detail-pane,.mt-case-group{min-width:0}.mt-case-table{min-width:0;max-width:100%;overflow:auto}.mt-case-table table{width:100%;min-width:640px}
