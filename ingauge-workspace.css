@@ -299,3 +299,31 @@ body:has(>#igSettingsOverlay:not([hidden])){overflow:hidden;overscroll-behavior:
 .iga-fpanel{background:transparent;border-color:#33425f}
 .iga-fchip{background:rgba(255,255,255,.06);color:inherit;border-color:#33425f}
 .iga-fchip[aria-pressed=true],.iga-fchip.on{background:#e0b04a;color:#1a1300;border-color:#e0b04a}
+/* v730 clean cards */
+.mt-card2{display:grid;gap:10px;padding:14px!important;border-radius:16px;white-space:normal}
+.mt-card2 *{white-space:normal}
+.mt-card2 header{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.mt-card2 .mc-who b{display:block;font-size:16px;line-height:1.25}
+.mt-card2 .mc-who small{color:#8e9bb3;font-size:13px}
+.mt-card2 .mc-right{text-align:right;display:grid;gap:4px;justify-items:end}
+.mt-card2 .mc-amt{font-size:18px;font-weight:800;white-space:nowrap}
+.mc-badge{font-size:12px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.mc-badge.ok{background:rgba(46,160,90,.18);color:#4cc27e}
+.mc-badge.check{background:rgba(224,176,74,.2);color:#e0b04a}
+.mc-badge.fix{background:rgba(220,70,60,.2);color:#ff7a6e}
+.mc-badge.net,.mc-badge.new{background:rgba(140,150,175,.2);color:#aab4cb}
+.mt-card2.st-fix{border-left:4px solid #ff7a6e}.mt-card2.st-check{border-left:4px solid #e0b04a}.mt-card2.st-ok{border-left:4px solid #4cc27e}
+.mc-short{margin:0;font-size:14px;line-height:1.4}
+.mc-facts{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:0}
+.mc-facts div{min-width:0}
+.mc-facts dt{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#8e9bb3}
+.mc-facts dd{margin:0;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.mt-card2 .mt-money-actions{display:grid;gap:8px}
+.mt-card2 .mt-money-actions>.btn:first-child,.mt-card2 .mt-money-actions>.btn.gold{width:100%;min-height:44px;font-weight:700}
+.mt-card2 .mt-money-actions>.btn:not(:first-child):not(.gold){background:transparent;font-size:13px}
+.mc-details summary{cursor:pointer;color:#8e9bb3;font-size:13px}
+.mc-details p{font-size:13px;line-height:1.45;margin:8px 0}
+.mc-ev{color:#9aa7bf}
+.mt-ignore-link{background:none;border:0;padding:6px 0;color:#8e9bb3;text-decoration:underline;font-size:13px;justify-self:start;min-height:32px}
+.mc-badge.ok{color:#1f9d55}.mc-badge.check{color:#b7791f}.mc-badge.fix{color:#d64545}
+.mt-card2 .mt-money-actions>.btn:first-child{background:#e0b04a;color:#1a1300;border-color:#e0b04a}
