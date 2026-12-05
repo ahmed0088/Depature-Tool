@@ -6,3 +6,4 @@
 /* Phone cards: long text always wraps inside the card, whatever table rules the theme adds. */
 .qr-table td{white-space:normal!important}
 @media(max-width:800px){#igQuickReviewPanel{max-width:100%;overflow:hidden}.qr-table{max-width:100%;overflow-x:hidden}.qr-table table,.qr-table tbody,.qr-table tr{width:100%;max-width:100%}.qr-table td,.qr-table td *{min-width:0;max-width:100%;overflow-wrap:anywhere}.qr-table td{padding:0!important}.qr-table td:last-child{padding-top:12px!important}.qr-actions .btn{white-space:normal;color:var(--text)}}
+.qr-suggest{display:block;font-size:12px;line-height:1.4;margin-top:2px;opacity:.85}

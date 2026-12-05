@@ -36,3 +36,13 @@
  .igo-tools .btn.gold{font-size:15px}
  .igo-metrics article,.igo-dashboard-grid>section{overflow:hidden;position:relative}
 }
+.igo-suggest{margin:10px 0;padding:12px 14px;border:1px solid rgba(120,90,20,.25);border-radius:12px;background:rgba(255,250,235,.85)}
+.igo-suggest b{display:block;font-size:15px;line-height:1.35}
+.igo-suggest p{margin:6px 0 10px;font-size:13px;line-height:1.45}
+.igo-suggest .btn{width:100%;min-height:48px}
+.igo-note-line{flex-basis:100%;width:100%;margin-top:6px;padding-top:8px;border-top:1px dashed rgba(0,0,0,.12)}
+.igo-note{display:block;font-size:12px;font-style:italic;opacity:.78;margin:0 0 6px;overflow-wrap:anywhere}
+.igo-pickrow{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap}
+.igo-pickrow label{flex:1 1 170px;display:flex;align-items:center;gap:8px;font-size:12px}
+.igo-pickrow select{flex:1;min-height:44px;font-size:14px;border-radius:10px;border:1px solid rgba(0,0,0,.25);background:#fff;padding:0 8px}
+.igo-pickrow .btn{flex:0 0 auto;min-height:44px;font-size:13px}

@@ -609,6 +609,18 @@
     const data=S.independent?S.reports:W.ManualUpsells?.state.data||{},context=el('igMonthlyTally')?._mtMoney;
     return C.stable({uid:W.firebase?.auth?.().currentUser?.uid,hotel:hotel(),binding:S.binding,snapshot:S.snapshot,period:activePeriod(),scope:S.scope,preferences:preferences(),codes:W.InGaugeSettings?.journal?.(S),context:context?.signature||'',journal:data.journal?.rows,reservations:data.reservations?.rows,rules:S.targetContext.sellerRules,pins:sellerPins(),selected:[...S.selected],drafts:[...S.drafts.values()],fresh:Date.now()-S.snapshot.fetchedAt<=21600000});
   }
+  async function openSellerTransfer(button,prefill){
+    if(!W.InGaugeEasyUI?.transfer)throw Error('Refresh HotelOps to load Move upsells.');
+    if(!prefill||!C.day(prefill.from)||!C.day(prefill.to)||prefill.from>prefill.to)throw Error('Choose the sale dates to move first.');
+    const covers=snap=>snap?.complete&&!snap.invalidatedAt&&C.sameBinding(snap.binding,S.binding)&&C.withinPeriod(prefill.from,{from:snap.from,to:snap.to})&&C.withinPeriod(prefill.to,{from:snap.from,to:snap.to});
+    if(!covers(S.snapshot)){
+      const source=W.InGaugeOverview?.source?.(S);
+      if(!covers(source))throw Error('Refresh IN-Gauge to load the live records covering these sales first.');
+      if(S.selected.size)throw Error('Apply or unselect your saved changes before starting a seller transfer.');
+      S.snapshot=source;
+    }
+    return W.InGaugeEasyUI.transfer(button,{prefill});
+  }
   function previewSellerTransfer(input){
     easyGuard();if(!W.InGaugeSellerTransfer)throw Error('Refresh HotelOps to load Move upsells.');
     if(S.selected.size)throw Error('Apply or unselect your saved changes before starting a separate seller transfer.');
@@ -1100,6 +1112,6 @@ ${W.HoAutomationHelp?.html('audit')||''}
   function overviewError(message){S.error=message;renderControls();notify(message,'err');}
   async function fetchMonth(p){if(!preferences().monthly)throw Error('Monthly totals is turned off in IN-Gauge settings.');if(S.busy)throw Error('Wait for the current run.');if(S.selected.size)throw Error('Apply or unselect your saved changes before refreshing the monthly comparison.');choosePeriod(p);return fetchSnapshot();}
   D.addEventListener('click',e=>{const b=e.target.closest?.('[data-ig-copy]');if(!b)return;const number=b.dataset.igCopy;(W.InGaugeMonthlyAssistant?W.InGaugeMonthlyAssistant.copy(number):navigator.clipboard.writeText(number)).then(()=>notify('Confirmation copied','ok')).catch(error=>notify(error.message,'err'));});
-  W.InGaugeWorkspace={saveSellerAlias,sellerTransferHistory,previewSellerHistory,applySellerHistory,operaReportContext,operaReportIssue,renderOperaReports,previewSellerTransfer,applySellerTransfer,suggestedFixes,acceptSuggestedFixes,readSellerRules,saveSellerRules,reviewListApprovalIssue,showQuickReview,refreshReviewList,changeReviewScope,reviewListRecord,reviewListDraft:edit,queueReviewApprovals,recordAccess,showOverview,chooseOverviewMonth,refreshOverview,saveOverviewGoal,showOverviewPending,overviewError,auditStep,settingsLocked:()=>restoring||!S.independent&&!!W.ManualUpsells?.state.busy,preferences,updateSettings,updateJournalCodes,reviewMoneyDifference,reviewMonthlyRecord,chooseMoneyBooking,matchBookings,deleteBookingLink,editSelectedChange,unselectChange,showReviewSelection,activePeriod,choosePeriod,restorePeriod,openSettings,openPackageChoices,openHotelSettings,sameTarget,showMonthly,fetchMonth,state:S,setTask,findPackage,setScope,checkReports,reportRequirements,loadHistory,renderHistory,verifiedHistoryResult,renderGuide,runSteps,runAnimation,liveConsole,open,openRun,closeRun,cancelRun,renderRun,fromAudit,upload,mount,tableRows,buildProposals,hydrate};
+  W.InGaugeWorkspace={saveSellerAlias,sellerTransferHistory,previewSellerHistory,applySellerHistory,operaReportContext,operaReportIssue,renderOperaReports,previewSellerTransfer,applySellerTransfer,openSellerTransfer,suggestedFixes,acceptSuggestedFixes,readSellerRules,saveSellerRules,reviewListApprovalIssue,showQuickReview,refreshReviewList,changeReviewScope,reviewListRecord,reviewListDraft:edit,queueReviewApprovals,recordAccess,showOverview,chooseOverviewMonth,refreshOverview,saveOverviewGoal,showOverviewPending,overviewError,auditStep,settingsLocked:()=>restoring||!S.independent&&!!W.ManualUpsells?.state.busy,preferences,updateSettings,updateJournalCodes,reviewMoneyDifference,reviewMonthlyRecord,chooseMoneyBooking,matchBookings,deleteBookingLink,editSelectedChange,unselectChange,showReviewSelection,activePeriod,choosePeriod,restorePeriod,openSettings,openPackageChoices,openHotelSettings,sameTarget,showMonthly,fetchMonth,state:S,setTask,findPackage,setScope,checkReports,reportRequirements,loadHistory,renderHistory,verifiedHistoryResult,renderGuide,runSteps,runAnimation,liveConsole,open,openRun,closeRun,cancelRun,renderRun,fromAudit,upload,mount,tableRows,buildProposals,hydrate};
   if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',mount);else mount();
 })(window);

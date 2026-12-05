@@ -21,7 +21,7 @@
     }
     return {schema:1,binding:b,rules:rules.map(r=>({...r}))};
   }
-  function sources(snapshot){const people=new Map(snapshot.contributors.map(p=>[String(p.id),p]));for(const r of snapshot.records)if(r.propertyId===snapshot.binding.propertyId&&r.departmentId===snapshot.binding.departmentId&&/^\d+$/.test(String(r.contributorId))&&!people.has(String(r.contributorId)))people.set(String(r.contributorId),{id:String(r.contributorId),name:r.seller||'Seller '+r.contributorId,activeStatus:'UNLISTED'});return [...people.values()];}
+  function sources(snapshot){const people=new Map(snapshot.contributors.map(p=>[String(p.id),p]));for(const r of snapshot.records)if(r.propertyId===snapshot.binding.propertyId&&r.departmentId===snapshot.binding.departmentId&&/^\d+$/.test(String(r.contributorId))&&!people.has(String(r.contributorId)))people.set(String(r.contributorId),{id:String(r.contributorId),name:/^unknown(\s+user)?$/i.test(String(r.seller||'').trim())?'Unknown seller (ID '+r.contributorId+')':r.seller||'Seller '+r.contributorId,activeStatus:'UNLISTED'});return [...people.values()];}
   function create(input,snapshot,existing){
     const doc=document(existing,snapshot.binding),fromId=text(input.fromId),toId=text(input.toId),productId=text(input.productId),people=snapshot.contributors;
     const from=sources(snapshot).find(p=>String(p.id)===fromId),to=people.find(p=>String(p.id)===toId);
