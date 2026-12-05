@@ -21,3 +21,18 @@
  .igo-team{padding-top:18px}.igo-team>header{padding:0 16px;align-items:flex-start}.igo-team header .btn{font-size:10px;min-height:40px;padding:9px 11px;flex:none}.igo-team-tools{margin:17px 16px 13px;flex-wrap:wrap;gap:7px}.igo-team-tools>input{width:100%}.igo-team-tools>label{min-height:33px}.igo-team-head{display:none}.igo-person{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;padding:17px 16px}.igo-person-name{grid-column:1/-1}.igo-person-name button{min-height:34px;font-size:13px}.igo-person-value,.igo-person-pending{text-align:left;font-size:13px}.igo-person-value>small,.igo-person-pending>small{display:block;font-size:9px;color:var(--text2);margin-bottom:5px}.igo-share{max-width:120px;margin-top:8px}.igo-team>footer{padding:17px 16px;font-size:11px}.igo-sale-list{padding:12px}.igo-sale-list>div{align-items:flex-start}.igo-sale-list>div>strong{font-size:10px}.igo-trends{padding:0 16px}.igo-products{grid-template-columns:1fr}.igo-products b{font-size:10px}
 }
 .igo .igo-team-tools>label{flex-direction:row;justify-content:flex-start;align-items:center;gap:8px;width:auto;max-width:100%;font-weight:400}.igo .igo-team-tools input[type=checkbox]{flex:0 0 17px;min-width:17px}
+/* v731 daily overview phone layout */
+.igo-tools{max-width:100%}
+.igo-tools label{min-width:0}
+.igo-tools .btn.gold{color:#fff;background:#c94632;border-color:#c94632;font-weight:700}
+.igo-amber{margin:0 0 14px;padding:10px 14px;border:1px solid #e0b04a;background:rgba(224,176,74,.14);border-radius:12px;font-size:13px;line-height:1.45;white-space:normal}
+.igo-amber summary{cursor:pointer;font-weight:700;color:#8a5a00}
+.igo-amber summary::after{content:' · details';font-weight:400;color:#8e9bb3}
+.igo-amber p{margin:8px 0 0;font-size:12px}
+@media(max-width:600px){
+ .igo-heading{overflow:hidden}
+ .igo-tools{grid-template-columns:1fr!important;gap:10px}
+ .igo-tools input,.igo-tools .btn{width:100%;box-sizing:border-box;min-height:48px;font-size:15px}
+ .igo-tools .btn.gold{font-size:15px}
+ .igo-metrics article,.igo-dashboard-grid>section{overflow:hidden;position:relative}
+}

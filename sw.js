@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v730-cards';
+const CACHE_NAME = 'ibis-ops-shell-v731-overview';
 
 const SHELL_FILES = [
   './',
