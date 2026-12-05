@@ -407,6 +407,12 @@
           fix: `Verify. If he really arrived before audit, correct the DTCM check-in date to ${date} (DTCM then shows +${overTxt} AED). ` +
                `If he arrived after audit, reverse ${overTxt} AED on ${date}.` };
       }
+      if (expectedList.length && !expectedList.some(x => C.namesMatch(guest, x.guest) || C.nameOverlap(guest, x.guest) >= 2)){
+        const other = [...new Set(expectedList.map(x => x.guest).filter(Boolean))].join(', ') || 'another guest';
+        return { kind: 'extra_other_guest', dtcmGuest: other,
+          cause: `Opera has a TD for ${guest} on ${date} that DTCM does not expect for this guest. DTCM expects this room and date for ${other}. This can be a real day use (arrival = departure) or an early-morning stay before the other guest.`,
+          fix: `Do NOT reverse yet. Open ${guest}'s Opera folio. If arrival and departure are the same day (day use), the TD is owed: add that stay in DTCM, keep Opera. Reverse ${overTxt} AED only if it is a true duplicate or a stay with no TD.` };
+      }
       if (expectedList.length){
         return { kind: 'over_posting', cause: 'Over-posting',
                  fix: `Reverse ${overTxt} AED on ${date}` };
