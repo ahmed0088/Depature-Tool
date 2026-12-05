@@ -122,7 +122,7 @@
       let h = +m[1]; const ap = (m[3] || '').toUpperCase();
       if (ap === 'PM' && h < 12) h += 12;
       if (ap === 'AM' && h === 12) h = 0;
-      return h * 60 + (+m[2]) < (global.HotelCfg ? global.HotelCfg.auditMinutes() : 300);
+      return h * 60 + (+m[2]) < (global.HotelCfg ? global.HotelCfg.auditMinutes() : 255);
     };
 
     if (isDaily){

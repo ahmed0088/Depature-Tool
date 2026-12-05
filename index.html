@@ -35,7 +35,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-check-compat.js"></script>
 
 <!-- App styles -->
-<meta name="ho-version" content="v736"/>
+<meta name="ho-version" content="v737"/>
 <link rel="stylesheet" href="styles.css"/>
 <link rel="stylesheet" href="pro.css"/>
 <link rel="stylesheet" href="immig-page.css"/>
@@ -2177,7 +2177,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
         <label class="hs-f"><span>Rate per room per night (AED)</span><input id="hsRate" type="number" step="0.5" min="0">
           <small>Hotel category: <a href="#" onclick="hsPreset(20);return false">5★ 20</a> · <a href="#" onclick="hsPreset(15);return false">4★ 15</a> · <a href="#" onclick="hsPreset(10);return false">3★ 10</a> · <a href="#" onclick="hsPreset(7);return false">1-2★ / apts 7</a></small></label>
         <label class="hs-f"><span>Night cap</span><input id="hsCap" type="number" min="1"><small>TD stops after this many consecutive nights (Dubai: 30).</small></label>
-        <label class="hs-f"><span>Night audit finishes at</span><input id="hsAudit" placeholder="04:20"><small>A guest arriving after midnight but before this time belongs to the previous night.</small></label>
+        <label class="hs-f"><span>Night audit finishes at</span><input id="hsAudit" placeholder="04:15"><small>A guest arriving after midnight but before this time belongs to the previous night.</small></label>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
         <button class="btn gold" onclick="hsSave()">💾 Save settings</button>

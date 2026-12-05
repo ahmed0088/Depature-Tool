@@ -16,7 +16,7 @@
   const tdCap  = () => HC() ? HC().cap()  : 30;
   const isTdCode = c => HC() ? HC().isTdCode(c) : c === '7510';
   const tdDescRe = () => HC() ? HC().descRe() : /tourism\s*dirham/i;
-  const auditMin = () => HC() ? HC().auditMinutes() : 260;
+  const auditMin = () => HC() ? HC().auditMinutes() : 255;
   const USE_GROSS = false;
 
   const MONTHS = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,
@@ -466,7 +466,7 @@
         const isDayUse = !!(ci && ci === co);
         /* A check-in between 00:00 and 05:59 happens BEFORE that day's night audit, so Opera
            charges the first night on the PREVIOUS business date (the one being closed). */
-        const beforeAudit = t => {                       // 'hh:mm AM|PM' earlier than ~04:20 (night audit starts 03:50-04:25)
+        const beforeAudit = t => {                       // 'hh:mm AM|PM' earlier than the audit time in Settings (default 04:15)
           const m = String(t || '').match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
           if (!m || !/AM/i.test(m[3])) return false;
           return ((parseInt(m[1], 10) % 12) * 60 + parseInt(m[2], 10)) < auditMin();

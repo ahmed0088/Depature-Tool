@@ -17,11 +17,13 @@
     tdDesc: 'Tourism Dirham', // Opera transaction description, used when the code column is missing
     tdRate: 10,               // AED per room per night (5★ 20 · 4★ 15 · 3★ 10 · 1-2★ / apartments 7)
     tdCap: 30,                // TD stops after this many consecutive nights
-    auditTime: '04:20'        // night audit finishes around this time; arrivals before it belong to the previous night
+    auditTime: '04:15'        // night audit finishes around this time; arrivals before it belong to the previous night
   };
 
+  /* 04:20 was the old default, never a choice: move it to the new 04:15 default. Any other time is kept. */
+  function fixOld(c) { if (c.auditTime === '04:20') c.auditTime = DEFAULTS.auditTime; return c; }
   function load() {
-    try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(KEY) || '{}')); }
+    try { return fixOld(Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(KEY) || '{}'))); }
     catch (_) { return Object.assign({}, DEFAULTS); }
   }
   let cfg = load();
@@ -41,7 +43,7 @@
     /** minutes after midnight the night audit finishes */
     auditMinutes() {
       const m = String(cfg.auditTime || '').match(/^(\d{1,2}):(\d{2})$/);
-      return m ? (+m[1]) * 60 + (+m[2]) : 260;
+      return m ? (+m[1]) * 60 + (+m[2]) : 255;
     },
     set(patch, share = true) {
       cfg = Object.assign({}, cfg, patch);
@@ -53,7 +55,7 @@
       if (typeof fbListen !== 'function') return;
       fbListen('settings/td', v => {
         if (!v || typeof v !== 'object') return;
-        cfg = Object.assign({}, DEFAULTS, v);
+        cfg = fixOld(Object.assign({}, DEFAULTS, v));
         try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (_) {}
         if (typeof hsRenderForm === 'function') hsRenderForm();
       });
@@ -77,7 +79,7 @@ function hsSave() {
   if (!codes) { showToast('Enter at least one Tourism Dirham code', 'err'); return; }
   if (!(rate > 0)) { showToast('The rate must be a number above 0', 'err'); return; }
   if (!(cap > 0)) { showToast('The night cap must be a number above 0', 'err'); return; }
-  if (!/^\d{1,2}:\d{2}$/.test(audit)) { showToast('Night audit time looks like 04:20', 'err'); return; }
+  if (!/^\d{1,2}:\d{2}$/.test(audit)) { showToast('Night audit time looks like 04:15', 'err'); return; }
   HotelCfg.set({ tdCodes: codes, tdDesc: v('hsDesc') || 'Tourism Dirham', tdRate: rate, tdCap: cap, auditTime: audit });
   hsRenderForm();
   if (typeof logActivity === 'function') logActivity('td_settings', `Code ${HotelCfg.codeLabel()} · AED ${HotelCfg.rate()} · cap ${HotelCfg.cap()} · audit ${audit}`);

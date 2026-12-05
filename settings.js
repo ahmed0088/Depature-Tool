@@ -255,7 +255,7 @@ function hoSettingsRender() {
            <label>Description<input id="hsTdDesc" value="${escapeHtml(td.tdDesc)}"></label>
            <label>Rate (AED / night)<input id="hsTdRate" type="number" value="${escapeHtml(String(td.tdRate))}"></label>
            <label>Night cap<input id="hsTdCap" type="number" value="${escapeHtml(String(td.tdCap))}"></label>
-           <label>Night audit ends<input id="hsTdAudit" value="${escapeHtml(td.auditTime)}"></label>
+           <label>Night audit time (DTCM check, e.g. 04:15)<input id="hsTdAudit" type="time" value="${escapeHtml(td.auditTime)}"></label>
          </div>
          <div class="hs-acts"><button class="btn gold sm" onclick="hoSaveTd()">Save TD settings</button><small>Star rating: 5★ 20 · 4★ 15 · 3★ 10 · 1–2★ 7 AED</small></div>
        </div>` : '')),
@@ -445,7 +445,7 @@ function hoSaveTd() {
   const rate = parseFloat(g('hsTdRate')), cap = parseInt(g('hsTdCap'), 10), audit = g('hsTdAudit');
   if (!g('hsTdCodes')) { showToast('Enter at least one Opera code', 'err'); return; }
   if (!(rate > 0) || !(cap > 0)) { showToast('Rate and night cap must be above 0', 'err'); return; }
-  if (!/^\d{1,2}:\d{2}$/.test(audit)) { showToast('Night audit time looks like 04:20', 'err'); return; }
+  if (!/^\d{1,2}:\d{2}$/.test(audit)) { showToast('Night audit time looks like 04:15', 'err'); return; }
   HotelCfg.set({ tdCodes: g('hsTdCodes'), tdDesc: g('hsTdDesc') || 'Tourism Dirham', tdRate: rate, tdCap: cap, auditTime: audit });
   if (typeof hsRenderForm === 'function') hsRenderForm();
   if (typeof logActivity === 'function') logActivity('td_settings', `Code ${HotelCfg.codeLabel()} · AED ${HotelCfg.rate()} · cap ${HotelCfg.cap()} · audit ${audit}`);
