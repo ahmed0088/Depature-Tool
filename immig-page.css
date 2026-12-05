@@ -196,3 +196,7 @@
 #panel-immig .st-failed .imm-gp-top em { color: #b03226; }
 #panel-immig .st-working .imm-gp-top em { color: #b5780f; }
 #panel-immig .imm-gp-list p { margin: 6px 0 0; font-size: 13px; line-height: 1.35; color: var(--muted,#6f655c); white-space: normal; }
+
+/* Live log */
+#panel-immig .imm-term { margin-top: 14px; }
+#panel-immig .imm-term-pre { margin: 10px 0; padding: 12px; max-height: 260px; overflow: auto; background: #0d1117; color: #c9d1d9; border-radius: 10px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }

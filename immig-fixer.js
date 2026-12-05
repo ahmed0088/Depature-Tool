@@ -45,6 +45,7 @@
       '<div id="immigCloudCodeBox" class="imm-code" hidden><b>Enter your authentication code</b><p class="imm-small" id="immigCloudWant"></p><p class="imm-code-time" id="immigCloudTime" role="timer" aria-live="off"></p><p class="imm-small">Your authenticator has its own code timer. If that code is about to change, wait for the next one before typing it here.</p><div class="imm-row"><input id="immigCloudCode" aria-label="Six-digit authentication code" inputmode="numeric" pattern="[0-9]{6}" maxlength="12" autocomplete="one-time-code" placeholder="6-digit code"><button class="btn gold" id="immigCloudSend">Send code</button></div></div>'+
       '<div id="immigCloudApprovalBox" class="imm-code" hidden><b>Approve sign-in on your phone</b><p>Open Microsoft Authenticator. If it asks for a matching number, use the number shown here.</p><strong id="immigCloudApprovalNumber" style="display:block;font-size:40px;margin:12px 0"></strong><p id="immigCloudApprovalNote"></p><button type="button" class="btn" id="immigCloudUseCode">Use a six-digit code instead</button></div>'+
       '<div id="immigCloudRes" class="imm-result" aria-live="polite"></div>'+
+      '<details class="imm-more imm-term" id="immigTermWrap" open><summary>Live log</summary><pre id="immigTerm" class="imm-term-pre" role="log" aria-live="off">Waiting for a run…</pre><button type="button" class="btn" id="immigTermCopy">Copy log</button></details>'+
       '<div id="immigCloudKeyRow" class="imm-setup-key" style="display:none"><b>Connect cloud automation on this device</b><p class="imm-small">Use the same start key as Neorcha. You only need to save it once.</p><div class="imm-row"><input id="immigCloudKey" type="password" aria-label="GitHub start key" autocomplete="off" placeholder="Paste your GitHub start key"><button class="btn" id="immigCloudKeySave">Save key</button></div></div>'+
       '<details class="imm-more" id="immigCloudAdv"><summary>Connection help & details</summary><div class="imm-support-actions"><button class="btn" id="immigCloudStartSignin">Check Opera sign-in only</button><button class="btn" id="immigCloudStartAudit">Preview without saving</button><a id="immigCloudRunLink" class="btn" target="_blank" rel="noopener" hidden>Open cloud run</a></div><p class="imm-small">Connection checks and previews do not save guest details.</p></details></section>';
   }
@@ -264,6 +265,30 @@
     if(/plan|reviewed list/i.test(error))return {title:'Review the selected details again',text:'The previous list could not be used. Check the ticked fields, then press Fix again.'};
     return {title:'The run stopped',text:'Check the explanation below before trying again. Only confirmed results are counted as saved.'};
   }
+  // Live log: plain step lines from the run, built in this browser from what the run already reports. Digits are masked, no names, no codes.
+  let termLines=[],termIdx=0,termLast='',termKey='';
+  const termMask=t=>String(t==null?'':t).replace(/\d{5,}/g,d=>'••••'+d.slice(-4)).replace(/\s+/g,' ').slice(0,300);
+  function termAdd(t){t=termMask(t);if(!t||t===termLast)return;termLast=t;const d=new Date(),p=n=>String(n).padStart(2,'0');termLines.push(p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())+'  '+t);if(termLines.length>250)termLines.shift();}
+  function termReset(){termLines=[];termIdx=0;termLast='';termKey='';}
+  function termSync(v,label,starting){
+    const key=v?String(v.tag||v.at||''):'';
+    if(!v&&!starting){if(termLines.length)termReset();}
+    else if(v&&key!==termKey){if(termKey)termReset();termKey=key;}
+    if(label&&label!=='Ready')termAdd('Status: '+label);
+    if(v){
+      if(v.note)termAdd(v.note);
+      const lines=v.lines||[];
+      for(;termIdx<lines.length;termIdx++){const l=lines[termIdx]||{};if(!l.field)continue;termAdd((l.room?'Room '+l.room+' · ':'')+l.field+(l.to?' → '+l.to:'')+(l.result?' · '+l.result:'')+(l.dry?' (preview)':''));}
+      if(v.state==='done')termAdd('Run finished.');
+      if(v.state==='failed')termAdd('Run stopped: '+(v.error||'no reason returned'));
+    }
+    const pre=document.getElementById('immigTerm');if(!pre)return;
+    const wasEnd=pre.scrollTop+pre.clientHeight>=pre.scrollHeight-24;
+    pre.textContent=termLines.length?termLines.join('\n'):'Waiting for a run…';
+    if(wasEnd)pre.scrollTop=pre.scrollHeight;
+    const cp=document.getElementById('immigTermCopy');
+    if(cp&&!cp.dataset.on){cp.dataset.on='1';cp.addEventListener('click',()=>{const t=termLines.join('\n');try{navigator.clipboard.writeText(t);cp.textContent='Copied';setTimeout(()=>{cp.textContent='Copy log';},1500);}catch(_){}});}
+  }
   function renderCloudState(){
     const msg=document.getElementById('immigCloudStartMsg'),result=document.getElementById('immigCloudRes'),box=document.getElementById('immigCloudCodeBox');
     if(!msg||!result||!box)return;
@@ -287,6 +312,7 @@
     if(terminal)stage=!needsAttention||(v.lines||[]).some(l=>l.field&&l.field!=='version')?3:/Microsoft|sign.in|password|passkey|authenticat|code/i.test(v.error||'')?1:Math.max(0,stage);
     if(wantedCode||wantedApproval)stage=1;
     document.querySelectorAll('#immigCloudSteps li').forEach((el,i)=>{if(i===2)el.textContent=v?.mode==='signin'?'Check access':v?.mode==='audit'?'Preview details':'Fix details';el.classList.toggle('is-done',stage>i||(v?.state==='done'&&!needsAttention&&i===3));el.classList.toggle('is-active',stage===i&&!terminal);el.classList.toggle('is-stopped',stage===i&&needsAttention);if(stage===i)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');});
+    termSync(v,pill?pill.textContent:'',cloudStarting);
     msg.textContent=v?.state==='running'?(v.note||'Working through the reviewed guest list…'):cloudNote;
     msg.classList.toggle('is-error',cloudBad&&!terminal);
     if(!v){result.innerHTML='';guestPanel(result,null,false);cloudControls();return;}
