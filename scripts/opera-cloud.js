@@ -135,7 +135,7 @@ async function main() {
     const counts = { total: 0 }; 
     let lastPush = 0;
     const pushResult = async (state, extra) => {if(!FB)return;const result=Object.assign({at:Date.now(),state,mode:MODE,tag:RUN_TAG,target,lines:lines.slice(-400)},extra||{});await FB.put('operaCloudResult',result);if(['done','failed'].includes(state)&&/^[\w-]{1,60}$/.test(RUN_TAG))await FB.put('operaCloudHistory/'+RUN_TAG,{...result,lines:result.lines.map(({to,...line})=>line)}).catch(()=>{});};
-    await page.exposeFunction('__opLog', async e => { counts.total++; if (counts.total % 20 === 0) say('progress: ' + counts.total + ' steps'); lines.push({ room: String(e.room || ''), guestKey:String(e.guestKey||'').slice(0,80), field: String(e.field || ''), to: String(e.to || '').replace(/\d{5,}/g, d => '••••' + d.slice(-4)).slice(0, 40), result: mask(e.result).slice(0, 160), dry: !!e.dry }); if (FB && Date.now() - lastPush > 8000) { lastPush = Date.now(); await pushResult('running'); } });
+    await page.exposeFunction('__opLog', async e => { counts.total++; if (counts.total % 20 === 0) say('progress: ' + counts.total + ' steps'); lines.push({ room: String(e.room || ''), guestKey:String(e.guestKey||'').slice(0,80), field: String(e.field || ''), to: String(e.to || '').replace(/\d{5,}/g, d => '••••' + d.slice(-4)).slice(0, 40), result: mask(e.result).slice(0, String(e.field)==='opera' ? 420 : 160), dry: !!e.dry }); if (FB && Date.now() - lastPush > 8000) { lastPush = Date.now(); await pushResult('running'); } });
     await page.evaluate(() => window.__hoFixer.setHook((k, a) => { if (k === 'log') window.__opLog(a); }));
     if (MODE === 'signin') {
       const why = await page.evaluate(() => window.__hoFixer._test.ensureInHouse());
