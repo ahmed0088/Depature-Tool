@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v742-log';
+const CACHE_NAME = 'ibis-ops-shell-v743-seller';
 
 const SHELL_FILES = [
   './',
