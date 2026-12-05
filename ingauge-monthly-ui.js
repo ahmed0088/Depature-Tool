@@ -40,6 +40,7 @@
   async function start(button){
     watch();const s=state();if(starting)return;
     if(active(s?.monthlyAutomation)){if(s.monthlyAutomation.stage==='collecting'&&s.monthlyAutomation.sourceTag)await W.OperaScan?.open();else{paint();D.getElementById('igMonthlyAutomation')?.scrollIntoView({block:'nearest'});}return;}
+    if(!(function(){try{return localStorage.getItem('ho_auto_audit_optin')==='1';}catch(_){return false;}})())throw Error('Automatic audit is off. Turn it on first under the Monthly check, or collect Opera data and tap Apply yourself.');
     if(!['owner','manager'].includes(typeof currentProfile!=='undefined'?currentProfile?.role:''))throw Error('An owner or manager must authorize the automatic audit.');
     if(!s?.binding||!uid()||!db())throw Error('Connect the IN-Gauge hotel before running the automatic audit.');
     if(s.busy||s.switching||s.uploading||s.editing||WS().settingsLocked?.())throw Error('Finish the current run, upload or open editor first.');

@@ -327,3 +327,4 @@ body:has(>#igSettingsOverlay:not([hidden])){overflow:hidden;overscroll-behavior:
 .mt-ignore-link{background:none;border:0;padding:6px 0;color:#8e9bb3;text-decoration:underline;font-size:13px;justify-self:start;min-height:32px}
 .mc-badge.ok{color:#1f9d55}.mc-badge.check{color:#b7791f}.mc-badge.fix{color:#d64545}
 .mt-card2 .mt-money-actions>.btn:first-child{background:#e0b04a;color:#1a1300;border-color:#e0b04a}
+.mt-auto-optin{margin-top:10px;font-size:13px;white-space:normal}.mt-auto-optin summary{cursor:pointer;color:#8e9bb3}.mt-auto-optin p{margin:6px 0}
