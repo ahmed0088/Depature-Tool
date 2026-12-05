@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v734-dayuse';
+const CACHE_NAME = 'ibis-ops-shell-v735-guard';
 
 const SHELL_FILES = [
   './',

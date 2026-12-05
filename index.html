@@ -35,7 +35,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-check-compat.js"></script>
 
 <!-- App styles -->
-<meta name="ho-version" content="v734"/>
+<meta name="ho-version" content="v735"/>
 <link rel="stylesheet" href="styles.css"/>
 <link rel="stylesheet" href="pro.css"/>
 <link rel="stylesheet" href="immig-page.css"/>
@@ -329,6 +329,14 @@
 <link rel="stylesheet" href="enrolment-excel.css"/>
 </head>
 <body>
+<div id="hoSplash" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:2147483647;background:#0b0f17;color:#e8edf7;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font-family:system-ui,-apple-system,Segoe UI,sans-serif;text-align:center;padding:24px;transition:opacity .35s">
+<style>#hoSplash .hs-logo{width:72px;height:72px;border-radius:20px;background:linear-gradient(135deg,#5b4be0,#2f2aa8);display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:800;color:#fff;box-shadow:0 10px 30px rgba(80,70,220,.35)}#hoSplash .hs-name{font-size:28px;font-weight:800;letter-spacing:-.02em}#hoSplash .hs-name b{color:#e0b04a}#hoSplash .hs-bar{width:180px;height:4px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden}#hoSplash .hs-bar i{display:block;width:40%;height:100%;border-radius:4px;background:#e0b04a;animation:hsmove 1.2s ease-in-out infinite}@keyframes hsmove{0%{margin-left:-40%}100%{margin-left:100%}}#hoSplash button{min-height:46px;padding:0 28px;border:0;border-radius:12px;background:#e0b04a;color:#1a1300;font-size:16px;font-weight:700}</style>
+<div class="hs-logo">H</div><div class="hs-name">Hotel<b>Ops</b></div><div class="hs-bar" id="hsBar"><i></i></div><div id="hsMsg" style="font-size:14px;color:#9aa7bf">Loading…</div><button id="hsBtn" hidden>Reload</button></div>
+<script>/* splash until ready; if start fails after 15s, offer Reload */
+(function(){var sp=document.getElementById('hoSplash'),t0=Date.now(),done=false;function ready(){var b=document.body;if(!b)return false;var n=(b.innerText||'').replace(/\s/g,'').length-(sp.innerText||'').replace(/\s/g,'').length;return n>30;}
+function hide(){if(done)return;done=true;sp.style.opacity='0';sp.style.pointerEvents='none';setTimeout(function(){sp.remove();},400);}
+function fail(){document.getElementById('hsBar').hidden=true;document.getElementById('hsMsg').textContent='Updating, tap Reload to load the new version.';var bt=document.getElementById('hsBtn');bt.hidden=false;bt.onclick=function(){var go=function(){location.reload();};try{Promise.all([navigator.serviceWorker?navigator.serviceWorker.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister();}));}):0,window.caches?caches.keys().then(function(k){return Promise.all(k.map(function(n){return caches.delete(n);}));}):0]).then(go,go);}catch(e){go();}};}
+var iv=setInterval(function(){if(done){clearInterval(iv);return;}if(document.readyState!=='loading'&&ready()){clearInterval(iv);setTimeout(hide,150);return;}if(Date.now()-t0>15000){clearInterval(iv);fail();var late=setInterval(function(){if(ready()){clearInterval(late);hide();}},500);}},200);})();</script>
 <div id="hoBoot" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:100002;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#14110f;color:#fff;font:600 15px system-ui,sans-serif;transition:opacity .25s"><style>@keyframes hoPulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}#hoBootSteps{list-style:none;margin:4px 0 0;padding:0;width:min(290px,78vw);font-weight:500;font-size:13.5px}#hoBootSteps li{display:flex;gap:10px;align-items:center;padding:4px 0;opacity:.4;transition:opacity .2s}#hoBootSteps li i{flex:none;width:16px;height:16px;border-radius:50%;border:2px solid rgba(255,255,255,.35);box-sizing:border-box;display:inline-block;text-align:center;font-style:normal;font-size:11px;line-height:12px}#hoBootSteps li.on{opacity:1;font-weight:700}#hoBootSteps li.on i{border-color:#34d399;background:#34d399;animation:hoPulse 1s infinite}#hoBootSteps li.ok{opacity:.8}#hoBootSteps li.ok i{border-color:#34d399;color:#34d399}</style><div style="font-size:22px;font-weight:700;letter-spacing:.3px">HotelOps</div><div style="width:min(260px,70vw);height:6px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden"><div id="hoBootBar" style="height:100%;width:3%;background:#34d399;transition:width .2s"></div></div><div id="hoBootPct" style="opacity:.7;font-weight:500;font-size:13px">0%</div><ul id="hoBootSteps"></ul></div>
 <script>
 // Startup progress with the steps shown: app files, database connection, hotel data. Counts files already loaded.
