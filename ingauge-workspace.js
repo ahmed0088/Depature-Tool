@@ -266,6 +266,25 @@
       const op={key:'t-'+row.transaction,transaction:row.transaction,action:'add',source:'Opera manual sale',journalFamily:row.family||C.kind(row.product),journalCodes:[row.code],confirmation:row.conf,productId:p.product?.id||'',contributorId:who.person?.id||'',values,statusAfter:'PENDING',reason:'',requireAssignment:true,assignmentReviewed:false,assignmentContributorId:'',sellerCredit:{named:row.seller.name,recommendedContributorId:row.seller.basis==='Opera note'&&row.seller.mapped?row.seller.employeeId:'',basis:row.seller.basis,warning:row.seller.warning||'',postedBy:row.cashier||row.username||row.userId||'Unknown posting user',postingLogin:row.username||'',explanation:row.seller.explanation},evidence:row.seller.explanation+' · '+row.reason+' · Guest: '+row.guest+' · Room: '+row.room+' · Reservation stay: '+(row.candidates[0]?.TRUNC_BEGIN||'')+' → '+(row.candidates[0]?.TRUNC_END||'')+' · Opera posting user: '+(row.username||row.cashier)+' · Journal line '+row.line+' · '+row.note};
       applySellerPin(op);S.drafts.set(op.key,op);
     }
+    // Sales credited to an unknown contributor: suggest the seller named in the Opera charge note.
+    if(W.InGaugeSellerSuggest){
+      const sgIdx=W.InGaugeSellerSuggest.cached(S,S.snapshot),hasJournal=W.InGaugeSellerSuggest.journalRows(S).length>0,contributorIds=new Set((S.snapshot.contributors||[]).map(p=>String(p.id)));
+      for(const r of S.snapshot.records){
+        if(!inAuditDate(r.businessDate)||!C.scopeAllows(S.scope,C.saleCategory(r)))continue;
+        if(['DENIED','PURGED','DELETED'].includes(String(r.status).toUpperCase()))continue;
+        const rr=C.reportingRecord(r),noSeller=['','0'].includes(String(rr.contributorId||'')),unlisted=!noSeller&&!contributorIds.has(String(rr.contributorId));
+        if(!noSeller&&!unlisted)continue;
+        const key='r-'+r.id;if(S.drafts.has(key))continue;
+        const sug=hasJournal?W.InGaugeSellerSuggest.forRecord(sgIdx,rr):{state:'no-journal',note:''},person=sug.state==='matched'&&sug.person.activeStatus==='NORMAL'?sug.person:null;
+        const op=draftFor(r,'edit','Opera note seller');
+        op.contributorId=person?String(person.id):'';
+        op.requireAssignment=true;op.assignmentReviewed=false;op.assignmentContributorId='';
+        op.sellerCredit={named:person?person.name:(sug.rawName||''),recommendedContributorId:person?String(person.id):'',basis:'Opera note',warning:sug.state==='unlisted'?'The Opera note names '+sug.rawName+', who is not on the seller list. Pick the seller before selecting.':'',postedBy:noSeller?'No seller assigned':'Unknown seller (ID '+rr.contributorId+')',postingLogin:'',explanation:person?'The Opera charge text for room '+(rr.room||'—')+' on '+rr.businessDate+' names '+person.name+'.':sug.note?'The Opera charge text does not name a listed seller clearly. Pick the seller for this sale.':hasJournal?'No Opera charge matches this sale by date, room and amount. Pick the seller for this sale.':'Upload the Opera Journal in Monthly close to read the seller from the charge text.'};
+        op.evidence=[noSeller?'No seller assigned':'Unknown seller (ID '+rr.contributorId+')',person?'Opera note seller: '+person.name+' (from the charge text)':'Pick the seller for this sale',sug.note?'Opera note: '+sug.note:''].filter(Boolean).join(' · ');
+        applySellerPin(op);
+        S.drafts.set(key,op);
+      }
+    }
     S.screen='work';S.task='audit';S.auditStep='review';S.analysisScope=S.scope;S.analysisDone=true;S.view='proposals';render();
   }
   const scopeLabel=scope=>({manual:'Manual upsells only',automatic:'Automatic packages only',all:'Manual + automatic'}[scope]||'Both');
