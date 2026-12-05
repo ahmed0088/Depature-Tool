@@ -27,7 +27,7 @@
     const intent=state.pending;if(!intent)throw Error('Start Get reports from Opera in Package Audit.');
     const issue=contextIssue(intent);if(issue)throw Error(issue);
     const scan=W.OperaScan;if(scan.state.starting||scan.state.active&&W.OperaScanCore.active(scan.state.active)&&!['done','partial','failed','cancelled'].includes(scan.state.result?.state))throw Error('An Opera scan is already running. Follow its progress before starting another.');
-    const from=D.getElementById('oscFrom'),to=D.getElementById('oscTo');if(from)from.value=intent.period.from;if(to)to.value=intent.period.to;
+    const from=D.getElementById('oscFrom'),to=D.getElementById('oscTo');if(from&&to&&from.value&&to.value&&(from.value!==intent.period.from||to.value!==intent.period.to)&&typeof showToast==='function')showToast('Get reports from Opera uses the Package Audit dates ('+intent.period.from+' to '+intent.period.to+'), not the dates typed in the Opera panel. Change the dates in Package Audit to scan a longer range.','err');if(from)from.value=intent.period.from;if(to)to.value=intent.period.to;
     try{await scan.start('audit',{auditImport:intent});}catch(e){state.pendingError=e.message;scan.setView('settings');refresh();throw e;}
     refresh();
   }
