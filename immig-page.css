@@ -174,3 +174,25 @@
 
 /* Named Opera connections stay visible before report upload. */
 #panel-immig .imm-hotel-picker{display:flex;gap:10px;align-items:end;flex-wrap:wrap;padding:8px 0}#panel-immig .imm-hotel-picker>label{display:grid;gap:8px;flex:1 1 260px;min-width:0}#panel-immig .imm-hotel-picker>label>span{font-size:.6rem;font-weight:750;letter-spacing:.12em;color:var(--imm-muted)}#panel-immig .imm-hotel-picker .btn{flex:0 1 auto;font-size:.76rem}#panel-immig .imm-hotel-guidance{margin:5px 0 10px}#panel-immig #immigHotelName{width:100%;max-width:440px}#panel-immig .imm-run-hotel{padding:9px 11px;border:1px solid var(--imm-line);background:var(--bg2,var(--card));border-radius:9px;margin:0 0 14px;font-size:.78rem;font-weight:650;overflow-wrap:anywhere}@media(max-width:600px){#panel-immig .imm-hotel-picker>label{flex-basis:100%}#panel-immig .imm-hotel-picker .btn{flex:1 1 120px;min-height:46px}}
+
+/* live guest-by-guest panel */
+#panel-immig .imm-gp { margin-top: 15px; padding: 14px; border: 1px solid var(--imm-line); border-radius: 12px; background: var(--bg2,var(--card)); }
+#panel-immig .imm-gp h4 { margin: 0 0 4px; font-size: 15px; }
+#panel-immig .imm-gp-head { margin: 0 0 10px; font-size: 13px; color: var(--muted,#7a6f66); white-space: normal; }
+#panel-immig .imm-gp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+#panel-immig .imm-gp-chips span { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(120,110,100,.12); color: #6b625a; }
+#panel-immig .imm-gp-chips .g { background: rgba(31,138,76,.14); color: #1b7a43; }
+#panel-immig .imm-gp-chips .r { background: rgba(192,57,43,.14); color: #b03226; }
+#panel-immig .imm-gp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 560px; overflow: auto; }
+#panel-immig .imm-gp-list li { padding: 10px 12px; border: 1px solid var(--imm-line); border-left: 4px solid #b7aea5; border-radius: 10px; background: rgba(255,255,255,.35); white-space: normal; }
+#panel-immig .imm-gp-list li.st-saved { border-left-color: #1f8a4c; }
+#panel-immig .imm-gp-list li.st-failed { border-left-color: #c0392b; }
+#panel-immig .imm-gp-list li.st-working { border-left-color: #d89a1d; }
+#panel-immig .imm-gp-top { display: flex; align-items: center; gap: 8px; white-space: normal; }
+#panel-immig .imm-gp-top b { flex: 1; font-size: 14px; min-width: 0; overflow-wrap: anywhere; }
+#panel-immig .imm-gp-room { min-width: 38px; text-align: center; padding: 2px 6px; border-radius: 8px; background: rgba(120,110,100,.14); font-weight: 700; font-size: 13px; }
+#panel-immig .imm-gp-top em { font-style: normal; font-size: 12px; font-weight: 700; color: #6b625a; }
+#panel-immig .st-saved .imm-gp-top em { color: #1b7a43; }
+#panel-immig .st-failed .imm-gp-top em { color: #b03226; }
+#panel-immig .st-working .imm-gp-top em { color: #b5780f; }
+#panel-immig .imm-gp-list p { margin: 6px 0 0; font-size: 13px; line-height: 1.35; color: var(--muted,#6f655c); white-space: normal; }

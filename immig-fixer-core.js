@@ -152,6 +152,44 @@
     order.forEach(k=>{const x=rooms[k],n=positions[x.room]=(positions[x.room]||0)+1,label=x.room+(totals[x.room]>1?' · guest '+n:'');if(x.saved)saved.push(label);if(x.bad)bad.push([label,x.bad]);else if(done&&x.complete&&!x.saved)none.push(label);else if(done&&!x.saved&&!x.complete)bad.push([label,'No final guest result returned; check before retrying.']);});
     return { saved, bad, none, total: order.length };
   }
+
+  /** one row per planned guest for the live panel (pure). status: saved | skipped | failed | working | waiting | notreached.
+      Plain words only, never a raw code. items: [{room,name}] from the reviewed plan; lines: the run's log lines. */
+  function plainReason(res) {
+    const r = String(res || '').replace(/\s+\d+ ms$/, '').trim();
+    if (/^SAVED/.test(r)) return 'Saved ' + ((r.match(/SAVED\s+(\d+)/) || [])[1] || '') + ' empty field(s). Nothing was overwritten.';
+    if (/^SKIPPED not in list/.test(r)) return 'Not in the In House list (checked out, moved, or the name differs). Nothing changed.';
+    if (/^SKIPPED already done/.test(r)) return 'Already handled earlier in this run.';
+    if (/^SKIPPED/.test(r)) return 'Skipped: ' + r.replace(/^SKIPPED\s*/, '').slice(0, 90);
+    if (/^SAVE NOT SENT.*Primary/i.test(r)) return 'Opera would not confirm the main ID document, so Save was not sent. Nothing changed. The run stops here for safety.';
+    if (/^SAVE NOT SENT/.test(r)) return 'Save was not sent. Nothing changed in Opera. ' + r.replace(/^SAVE NOT SENT\s*/, '').slice(0, 100);
+    if (/^SAVE FAILED/.test(r)) return 'Opera did not accept the Save: ' + r.replace(/^SAVE FAILED\s*/, '').slice(0, 110) + '. Check this profile in Opera.';
+    if (/^PARTIAL/.test(r)) return 'Some fields filled, some not: ' + r.replace(/^PARTIAL\s*/, '').slice(0, 110);
+    if (/^FAILED/.test(r)) return 'Could not do this guest: ' + r.replace(/^FAILED\s*/, '').slice(0, 110);
+    if (/^DONE \(dry run\)/.test(r)) return 'Preview only. Nothing was typed or saved.';
+    if (/^DONE/.test(r)) return 'Checked. Nothing needed saving.';
+    return r.slice(0, 120);
+  }
+  function cloudGuests(lines, items, terminal) {
+    const L = Array.isArray(lines) ? lines : [], list = Array.isArray(items) ? items : [], used = {};
+    const rows = list.map(it => {
+      const room = normRoom(it.room), n = used[room] = (used[room] || 0) + 1;
+      const mine = L.filter(l => normRoom(l.room) === room), guestLines = mine.filter(l => l.field === 'guest');
+      const keys = []; guestLines.forEach(l => { const k = String(l.guestKey || ''); if (!keys.includes(k)) keys.push(k); });
+      const key = keys.length > 1 ? keys[n - 1] : keys[0];
+      const g = (key === undefined ? guestLines : guestLines.filter(l => String(l.guestKey || '') === key));
+      const last = g.length ? String(g[g.length - 1].result || '') : '';
+      let status = 'waiting', why = 'Waiting for its turn.';
+      if (last) {
+        status = /^SAVED/.test(last) ? 'saved' : /^(SKIPPED|DONE)/.test(last) ? 'skipped' : 'failed';
+        if (/^SAVED/.test(last) || /^DONE/.test(last) && !/dry/.test(last)) status = /^SAVED/.test(last) ? 'saved' : 'skipped';
+        why = plainReason(last);
+      } else if (mine.length) { status = 'working'; why = 'Working on this guest now: ' + (mine[mine.length - 1].field === 'nav' ? 'opening the profile' : 'checking and filling empty fields') + '.'; }
+      return { room: it.room, name: it.name || '', status, why };
+    });
+    if (terminal) rows.forEach(r => { if (r.status === 'waiting' || r.status === 'working') { r.status = 'notreached'; r.why = 'Not reached. The run stopped earlier. Nothing changed for this guest.'; } });
+    return rows;
+  }
   function saveCounts(lines){
     let saveAttempts=0,unverifiedSaves=0,notSentSaves=0,unknownSaveOutcomes=0;const pending={};
     for(const l of lines||[]){const key=String(l.guestKey||l.room||''),result=String(l.result||'');if(l.field==='save'&&/^pressing Save/.test(result)){saveAttempts++;pending[key]=(pending[key]||0)+1;}if(l.field!=='guest')continue;if(/^SAVE NOT SENT/.test(result))notSentSaves++;else if(/^SAVE FAILED/.test(result)){if(pending[key]){unverifiedSaves++;pending[key]--;}else if(/no Save (?:was sent|button)|identity changed before Save/i.test(result))notSentSaves++;else unknownSaveOutcomes++;}else if(/^SAVED/.test(result)&&pending[key])pending[key]--;}
@@ -166,5 +204,5 @@
       note: summary.saved.length + ' guest profiles confirmed saved · ' + summary.none.length + (save ? ' already filled · ' : ' previewed · ') + summary.bad.length + ' need attention',
       ...(failed ? { error: expected === 0 ? 'No approved guest fields were in this plan. Review your selection before running again.' : incomplete ? 'The run stopped before every selected guest returned a final result. Review the room results before retrying.' : summary.bad.length + ' guest profile(s) could not be completed. Confirmed saves and exact reasons are listed below.' } : {}) };
   }
-  return { cloudOutcome, cloudSummary, saveCounts, countryCode, countryList, normRoom, tokens, nameMatch, docKind, last4, isMasked, isEmptyValue, matchInhouse, ID_TYPES, UAE_ID_TYPES, buildPlan, encodePlan, decodePlan, logEntry, FIELDS };
+  return { cloudGuests, plainReason, cloudOutcome, cloudSummary, saveCounts, countryCode, countryList, normRoom, tokens, nameMatch, docKind, last4, isMasked, isEmptyValue, matchInhouse, ID_TYPES, UAE_ID_TYPES, buildPlan, encodePlan, decodePlan, logEntry, FIELDS };
 });

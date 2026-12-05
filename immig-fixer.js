@@ -289,7 +289,7 @@
     document.querySelectorAll('#immigCloudSteps li').forEach((el,i)=>{if(i===2)el.textContent=v?.mode==='signin'?'Check access':v?.mode==='audit'?'Preview details':'Fix details';el.classList.toggle('is-done',stage>i||(v?.state==='done'&&!needsAttention&&i===3));el.classList.toggle('is-active',stage===i&&!terminal);el.classList.toggle('is-stopped',stage===i&&needsAttention);if(stage===i)el.setAttribute('aria-current','step');else el.removeAttribute('aria-current');});
     msg.textContent=v?.state==='running'?(v.note||'Working through the reviewed guest list…'):cloudNote;
     msg.classList.toggle('is-error',cloudBad&&!terminal);
-    if(!v){result.innerHTML='';cloudControls();return;}
+    if(!v){result.innerHTML='';guestPanel(result,null,false);cloudControls();return;}
     const rooms=a=>a.map(esc).join(', ')||'None';
     if(needsAttention){
       const error=String(v.error||(sm.bad.length?sm.bad.length+' guest profile(s) could not be completed. Read the results by room.':'No explanation was returned.')),help=recovery(error);
@@ -299,8 +299,24 @@
     else result.innerHTML='<p class="imm-small">'+sm.saved.length+' rooms confirmed saved so far'+(v.mode==='save'?'':' · Preview only; nothing saved')+'</p>';
     if(needsAttention&&sm.total)result.insertAdjacentHTML('beforeend','<p class="imm-small">'+sm.saved.length+' rooms confirmed saved · '+sm.none.length+' already filled · '+sm.bad.length+' need attention</p><details class="imm-more" open><summary>Results by room</summary><p>Saved: '+rooms(sm.saved)+'<br>Already filled: '+rooms(sm.none)+'</p>'+(sm.bad.length?'<ul>'+sm.bad.map(b=>'<li>Room '+esc(b[0])+': '+esc(b[1])+'</li>').join('')+'</ul>':'')+'</details>');
     if(terminal&&v.mode==='save'){const counts=C.saveCounts(v.lines),attempts=v.saveAttempts??counts.saveAttempts,uncertain=Math.min(attempts,v.unverifiedSaves??counts.unverifiedSaves),notSent=v.notSentSaves??counts.notSentSaves;if(uncertain)result.insertAdjacentHTML('beforeend','<p class="imm-small">'+attempts+' Save attempt(s) · '+uncertain+' not verified. Some fields may have changed. Check these profiles in Opera before retrying.</p>');if(notSent)result.insertAdjacentHTML('beforeend','<p class="imm-small">Save was not sent for '+notSent+' profile(s). No changes are counted as saved for those profiles.</p>');const unknown=v.unknownSaveOutcomes??counts.unknownSaveOutcomes;if(unknown)result.insertAdjacentHTML('beforeend','<p class="imm-small">'+unknown+' earlier Save outcome(s) are unknown. Verify those profiles in Opera.</p>');}
+    guestPanel(result,v,terminal);
     if(terminal){const stamp=new Date(Number(v.at||0));if(v.at&&!isNaN(stamp))result.insertAdjacentHTML('beforeend','<div class="imm-small imm-result-time">Last run · '+esc(stamp.toLocaleString())+'</div>');}
     cloudControls();
+  }
+
+  /* live guest-by-guest panel: saved / skipped / failed, with the plain reason. Names come from the local reviewed plan only. */
+  function guestPanel(result, v, terminal) {
+    let box = document.getElementById('immigCloudGuests');
+    if (!box) { box = document.createElement('div'); box.id = 'immigCloudGuests'; result.insertAdjacentElement('afterend', box); }
+    const items = ((S.plan && S.plan.items) || []).filter(it => { try { return selectedFields(it).length; } catch (_) { return false; } }).map(it => ({ room: it.room, name: it.name }));
+    const live = !!(v || cloudStarting || cloudRunning);
+    if (!items.length || !live) { box.innerHTML = ''; return; }
+    const rows = C.cloudGuests(v && v.lines, items, !!terminal), cnt = k => rows.filter(r => r.status === k).length;
+    const lab = { saved: 'Saved', skipped: 'Skipped', failed: 'Failed', working: 'Working', waiting: 'Waiting', notreached: 'Not reached' };
+    const head = !v || !(v.lines || []).length ? (v && v.note ? v.note : 'Starting. Connecting to Opera and signing in…') : terminal ? (cnt('failed') ? 'The run stopped. See the red guest below.' : 'Finished.') : 'Working through your guests…';
+    box.innerHTML = '<section class="imm-gp"><h4>Guest by guest</h4><p class="imm-gp-head">' + esc(head) + '</p>' +
+      '<div class="imm-gp-chips"><span class="g">Saved ' + cnt('saved') + '</span><span class="m">Skipped ' + cnt('skipped') + '</span><span class="r">Failed ' + cnt('failed') + '</span><span class="m">Waiting ' + (cnt('waiting') + cnt('working') + cnt('notreached')) + '</span></div>' +
+      '<ul class="imm-gp-list">' + rows.map(r => '<li class="st-' + r.status + '"><div class="imm-gp-top"><span class="imm-gp-room">' + esc(r.room) + '</span><b>' + esc(r.name || 'Guest') + '</b><em>' + lab[r.status] + '</em></div><p>' + esc(r.why) + '</p></li>').join('') + '</ul></section>';
   }
   async function saveCloudKey() {
     const el = document.getElementById('immigCloudKey'), v = String(el && el.value || '').trim();
