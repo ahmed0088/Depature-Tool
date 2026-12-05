@@ -328,3 +328,31 @@ body:has(>#igSettingsOverlay:not([hidden])){overflow:hidden;overscroll-behavior:
 .mc-badge.ok{color:#1f9d55}.mc-badge.check{color:#b7791f}.mc-badge.fix{color:#d64545}
 .mt-card2 .mt-money-actions>.btn:first-child{background:#e0b04a;color:#1a1300;border-color:#e0b04a}
 .mt-auto-optin{margin-top:10px;font-size:13px;white-space:normal}.mt-auto-optin summary{cursor:pointer;color:#8e9bb3}.mt-auto-optin p{margin:6px 0}
+/* v733 suggested-fixes sheet */
+.iga-sh{margin:0 0 12px}
+.iga-sh-title h4{margin:0;font-size:18px;line-height:1.25}
+.iga-sh-title span{display:block;margin-top:2px;font-size:13px;color:var(--text2,#6b7385)}
+.iga-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.iga-tiles>div{padding:12px;border:1px solid var(--border,#dfe4ea);border-radius:14px;background:var(--card,#fff);min-width:0}
+.iga-tiles small{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text2,#6b7385)}
+.iga-tiles b{display:block;font-size:22px;line-height:1.2;margin:4px 0 2px;overflow-wrap:anywhere}
+.iga-tiles i{display:block;font-style:normal;font-size:12px;color:var(--text2,#6b7385);white-space:normal}
+.iga-tiles .warn{border-color:#e0b04a;background:rgba(224,176,74,.12)}.iga-tiles .warn b{color:#b7791f}
+.iga-tiles .good b{color:#1f9d55}.iga-tiles .bad b{color:#d64545}
+.iga-easy-body .iga-finish-btn{width:auto;min-width:220px;min-height:44px;padding:0 22px;font-size:15px;font-weight:700;background:#e0b04a;color:#1a1300;border:0;border-radius:12px;box-shadow:none;margin:8px 0 12px;display:inline-flex;align-items:center;justify-content:center}
+.iga-easy-body .iga-finish-btn:hover{background:#d9a53a}
+.iga-easy-overlay footer .iga-confirm{display:flex;gap:10px;align-items:center;font-size:14px;margin-bottom:10px}
+.iga-easy-overlay footer .iga-actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;align-items:center}
+.iga-easy-overlay footer .iga-actions .btn{min-height:44px;padding:0 18px;font-size:15px;width:auto}
+.iga-easy-overlay footer .iga-actions [data-easy-accept]{order:3;background:#e0b04a;color:#1a1300;border:0;font-weight:700;min-width:200px}
+.iga-easy-overlay footer .iga-actions [data-easy-accept]:disabled{opacity:.45}
+.iga-easy-overlay footer .iga-actions [data-easy-save]{order:2}
+.iga-easy-overlay footer .iga-actions [data-easy-close]{order:1;margin-right:auto}
+.iga-easy-held{margin-top:12px;border:1px solid var(--border,#dfe4ea);border-radius:14px;padding:4px 14px}
+.iga-easy-held>summary{padding:12px 0;font-weight:700;font-size:15px;cursor:pointer}
+@media(max-width:600px){
+ .iga-tiles{grid-template-columns:repeat(3,1fr);gap:6px}.iga-tiles>div{padding:8px}.iga-tiles b{font-size:17px}.iga-tiles i{font-size:11px}
+ .iga-easy-body .iga-finish-btn{width:100%}
+ .iga-easy-overlay footer .iga-actions{flex-direction:column-reverse;align-items:stretch}
+ .iga-easy-overlay footer .iga-actions .btn{width:100%}.iga-easy-overlay footer .iga-actions [data-easy-close]{margin-right:0}
+}

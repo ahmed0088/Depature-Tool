@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v732-autooff';
+const CACHE_NAME = 'ibis-ops-shell-v733-sheet';
 
 const SHELL_FILES = [
   './',
