@@ -19,7 +19,10 @@
    out.push({...p,tx,room:raw.ROOM,guest:raw.GUEST_FULL_NAME,confirmation:String(p.confirmation)});
   }catch(_){}return out;
  }
- function analyse(input){
+ // Sales posted in the last days may not have reached IN-Gauge yet: lag window = today + N previous days (default 1).
+function lagWindow(input){let v=input&&input.lagDays;if(!Number.isFinite(v)){try{v=Number(localStorage.getItem('ho_lag_days'));if(localStorage.getItem('ho_lag_days')===null)v=NaN;}catch(_){v=NaN;}}return Number.isFinite(v)?Math.max(0,Math.min(7,Math.round(v))):0;}
+function recentStart(input,lag){const t=new Date(Number.isFinite(input&&input.asOf)?input.asOf:Date.now());t.setDate(t.getDate()-lag);const z=n=>String(n).padStart(2,'0');return t.getFullYear()+'-'+z(t.getMonth()+1)+'-'+z(t.getDate());}
+function analyse(input){
   const {journal=[],reservations=[],snapshot:s,period,scope='all',breakfastCode='2090',codeMapping,productIds=null,excludedPackageCodes=[],mapping={}}=input||{};
   if(!s?.complete||s.invalidatedAt||!Number.isFinite(s.fetchedAt)||Date.now()-s.fetchedAt>21600000||!s.pagination?.verified||s.pagination.total!==s.records?.length||s.pagination.read!==s.records?.length)return {ready:false,reason:'Refresh the complete IN-Gauge snapshot before reviewing corrections.',cases:[]};
   if(!C.withinPeriod(period?.from,period)||!C.withinPeriod(period?.to,period)||!C.withinPeriod(period.from,s)||!C.withinPeriod(period.to,s))return {ready:false,reason:'Fetch IN-Gauge for the same selected posting period before reviewing corrections.',cases:[]};
@@ -49,11 +52,13 @@
    const sameRoom=stayRows.filter(r=>r.room===rm&&r.arrival<=day&&day<=r.departure);
    if(sameRoom.length)return 'Room '+rm+' has a booking on '+day+' under a different name ('+sameRoom.slice(0,2).map(r=>r.name).join(', ')+'). Check the guest name on the bill.';
    return 'Neither this guest nor room '+rm+' appears in the loaded reservation report for '+day+'. The stay is probably outside the report window or already checked out.'+rep;};
+  const lagDays=lagWindow(input),recentFrom=recentStart(input,lagDays),recent=[],seenRecent=new Set();
   const upsCodes=C.upsellDefaultCodes(journal,period,reportDate,s.settings.currency),packageScope=C.packageCodeScope(excludedPackageCodes),groups=new Map(),unresolved=[],seen=new Map();let excluded=0,withBooking=0;
   for(const j of journal){
    const day=reportDate(j.BUSINESS_DATE),f=map[text(j.TRX_CODE)],automatic=/\[NA\s+Pkgs\./i.test(text(j.REFERENCE)+' '+text(j.REMARK));if((input.lineRules?.[C.lineInfo(j).key]==='ignore'||!input.lineRules?.[C.lineInfo(j).key]&&packageScope.excluded(j))||!C.withinPeriod(day,period)||!labels[f]||scope!=='all'&&(scope==='automatic')!==automatic){excluded++;continue;}
    if(C.lineDecision(j,'',input.events,input.lineRules,{upsOnly:upsCodes.has(text(j.TRX_CODE))}).ignore){withBooking++;continue;}
    const tx=text(j.TRX_NO),debit=amount(j.CASHIER_DEBIT),credit=amount(j.CASHIER_CREDIT);if(!/^\d+$/.test(tx)||debit===null||credit===null)throw Error('An Opera posting has no valid transaction ID or amount.');
+   if(day>=recentFrom&&!recordsByTransaction.has(tx)){if(!seenRecent.has(tx)){seenRecent.add(tx);recent.push({id:tx,code:text(j.TRX_CODE),day,room:text(j.ROOM),guest:text(j.GUEST_FULL_NAME),cents:debit-credit,currency:text(j.CURRENCY1).toUpperCase()});}continue;}
    const signature=C.stable(j);if(seen.has(tx)){if(seen.get(tx)!==signature)throw Error('Conflicting copies of an Opera transaction.');continue;}seen.set(tx,signature);
    const note=[...new Set([text(j.REFERENCE),text(j.REMARK)].filter(Boolean))].join(' | '),rooms=new Set([room(j.ROOM)]);
    for(const m of note.matchAll(/#\s*(\d+)\s*(?:=>|→|->)[^#\[\]]*#\s*(\d+)/g))if([room(m[1]),room(m[2])].includes(room(j.ROOM))){rooms.add(room(m[1]));rooms.add(room(m[2]));}
@@ -161,7 +166,7 @@
   }
   for(const item of cases)item.canChooseBooking=['booking','identity'].includes(item.kind)&&!item.confirmation&&item.posts.length===1&&item.posts[0].cents>0&&item.posts[0].currency===text(s.settings.currency).toUpperCase();
   cases.sort((a,b)=>(b.canReview-a.canReview)||Math.abs(b.gapCents)-Math.abs(a.gapCents)||a.from.localeCompare(b.from));
-  return {ready:true,cases,period:{...period},snapshotId:s.id,binding:C.binding(s.binding),scope,excluded,withBooking,stats:{amount:cases.filter(c=>['amount','date','unmapped','product'].includes(c.kind)).length,missing:cases.filter(c=>['missing','split-missing'].includes(c.kind)).length,pending:cases.filter(c=>['pending','pending-booking'].includes(c.kind)).length,review:cases.filter(c=>!c.canReview||['duplicate','booking','denied'].includes(c.kind)).length}};
+  return {ready:true,cases,recent,recentFrom,lagDays,recentCents:recent.reduce((n,x)=>n+(x.currency===String(s.settings.currency).toUpperCase()?x.cents:0),0),period:{...period},snapshotId:s.id,binding:C.binding(s.binding),scope,excluded,withBooking,stats:{amount:cases.filter(c=>['amount','date','unmapped','product'].includes(c.kind)).length,missing:cases.filter(c=>['missing','split-missing'].includes(c.kind)).length,pending:cases.filter(c=>['pending','pending-booking'].includes(c.kind)).length,review:cases.filter(c=>!c.canReview||['duplicate','booking','denied'].includes(c.kind)).length}};
  }
  function bookingDetails(input,caseKey,confirmation,loose){
   const result=analyse(input),item=result.cases.find(c=>c.key===caseKey);if(!result.ready||!item?.canChooseBooking)throw Error(result.reason||'This case changed or needs a different billing review. Refresh the comparison.');

@@ -11,6 +11,7 @@
     if(!s||!Number.isFinite(s.fetchedAt)||s.fetchedAt>Date.now()+60000){result.reason='Refresh the current IN-Gauge snapshot before running automatic corrections.';return result;}
     const analysis=R.analyse(input);
     if(!analysis.ready){result.reason=analysis.reason;return result;}
+    result.recent=analysis.recent||[];
     const seenRecords=new Set(),seenTransactions=new Set();
     const hold=(item,reason)=>result.held.push({key:item.key,label:(item.confirmation||'Booking needed')+' · '+item.product,kind:item.kind,reason,gapCents:item.gapCents,confirmation:item.confirmation,recordIds:item.records.map(r=>r.id),journalIds:item.posts.map(p=>p.id),posts:item.posts.slice(0,6).map(p=>({id:p.id,code:p.code,day:p.day,room:p.room,guest:p.guest,cents:p.cents,cashier:p.cashier||p.login||'',note:String(p.note||'').slice(0,120)}))});
     for(const item of analysis.cases){

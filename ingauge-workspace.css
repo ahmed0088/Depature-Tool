@@ -275,3 +275,27 @@ body:has(>#igSettingsOverlay:not([hidden])){overflow:hidden;overscroll-behavior:
 .iga-finish .fin-card{border:1px solid var(--border);border-radius:16px;padding:16px;display:grid;gap:6px;background:var(--bg2,var(--card));overflow-wrap:anywhere}.iga-finish .fin-card b{font-size:1.05rem}.iga-finish small{color:var(--text2)}.iga-finish .fin-amt{font-size:1.6rem;font-weight:800}.iga-finish .fin-act{margin:0;font-weight:700}.iga-finish .fin-why{margin:0;font-size:.82rem;color:var(--text2);line-height:1.55}
 .iga-finish .fin-acts{display:grid;gap:8px}.iga-finish .fin-acts .btn{min-height:50px;white-space:normal}.iga-finish .fin-nav{display:grid;grid-template-columns:1fr 1fr;gap:8px}.iga-finish .fin-nav .btn{min-height:42px}.iga-finish .fin-sum{margin:0;padding-left:20px;line-height:1.9}.iga-finish h4{margin:0}
 .iga-easy-body[hidden]{display:none!important}
+.iga-recent{margin:10px 0;border:1px solid #d9c27a;background:#fffbea;border-radius:12px;padding:8px 12px}
+.iga-recent summary{display:flex;justify-content:space-between;gap:8px;cursor:pointer;font-size:14px;white-space:normal}
+.iga-recent summary span{color:#7a5d00;font-weight:600;white-space:nowrap}
+.iga-recent ul{margin:6px 0;padding-left:18px;font-size:13px;white-space:normal}
+.iga-recent li{white-space:normal;margin:3px 0}
+.iga-lag{display:block;margin-top:8px;font-size:13px}
+.iga-lag select{margin-left:6px;max-width:100%}
+.mt-lag-note{color:#7a5d00;font-size:13px;white-space:normal}
+.iga-fbar{margin:8px 0}
+.iga-fchips,.iga-factive{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.iga-fchip{border:1px solid #cfd6df;background:#fff;border-radius:999px;padding:6px 12px;font-size:13px;min-height:34px;white-space:nowrap}
+.iga-fchip[aria-pressed=true],.iga-fchip.on{background:#16233a;color:#fff;border-color:#16233a}
+.iga-fbtn{margin-left:auto;font-weight:600}
+.iga-fpanel{display:grid;gap:8px;padding:10px;border:1px solid #dfe4ea;border-radius:12px;background:#f8fafc}
+.iga-fpanel[hidden],.iga-fnone[hidden],.iga-recent[hidden],.iga-held-card[hidden],.iga-easy-entry[hidden],.iga-recent li[hidden],[data-fl][hidden]{display:none!important}
+.iga-fpanel label{display:grid;gap:3px;font-size:13px}
+.iga-fpanel input,.iga-fpanel select{width:100%;min-height:38px;font-size:16px}
+.iga-fnone{font-size:13px;color:#667}
+.iga-recent,.iga-recent *{color:#3a2d00}
+.iga-recent summary b{color:#3a2d00}
+.iga-recent select,.iga-recent input{color:#111;background:#fff}
+.iga-fpanel{background:transparent;border-color:#33425f}
+.iga-fchip{background:rgba(255,255,255,.06);color:inherit;border-color:#33425f}
+.iga-fchip[aria-pressed=true],.iga-fchip.on{background:#e0b04a;color:#1a1300;border-color:#e0b04a}
