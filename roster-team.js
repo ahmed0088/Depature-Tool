@@ -348,8 +348,11 @@ function rtAdvice(I, cells) {
   rtAdviceStore(I, cells, out);
   return out;
 }
+/** One person on a shift (even on nights) is fine: only hours with nobody are gaps, unless ⚖️ Rules sets
+ *  "Alone is fine with company for" to 0 (two the whole shift) — then a shift run by one person still shows. */
+function rtGapKind(p) { const R = typeof rbRules === 'function' ? rbRules() : ((typeof rbSettings !== 'undefined' && rbSettings.rules) || {}); return p.kind === 'short' || (p.kind === 'thin' && R.overlapMin === 0); }
 function _rtAdvice(I, cells) {
-  return rbProblems(I, cells).filter(p => p.kind === 'short' || p.kind === 'thin').map(p => Object.assign({}, p, { options: rtCoverOptions(I, cells, p.group, p.date, p.shift).slice(0, 3) }));
+  return rbProblems(I, cells).filter(rtGapKind).map(p => Object.assign({}, p, { options: rtCoverOptions(I, cells, p.group, p.date, p.shift).slice(0, 3) }));
 }
 
 // ── "Put Sam on mornings this week" ─────────────────────
@@ -391,7 +394,7 @@ function rtPlanText(o) {
   const fmt = c => `${rtName(c.key).split(' ')[0]} ${roDayLbl(c.date)} ${roCellTxt(roInfo(c.from)) || '·'}→${roCellTxt(roInfo(c.to)) || '·'}`;
   return {
     title: `${who} on ${rbBandLabel(o.band).toLowerCase()} shifts${o.work && o.inBand < o.work ? ` (${o.inBand} of ${o.work} days)` : ''}`,
-    ok: [o.probs.length ? `⚠ ${o.probs.length} problem${o.probs.length === 1 ? '' : 's'}` : '✓ every shift covered, all rules kept', o.thin ? `${o.thin} one-person shift${o.thin === 1 ? '' : 's'}` : '', others.length ? `${others.length} change${others.length === 1 ? '' : 's'} for others: ${others.slice(0, 4).map(fmt).join(', ')}${others.length > 4 ? '…' : ''}` : 'nobody else changes', o.hourChanges ? `↻ ${o.hourChanges} hour change${o.hourChanges === 1 ? '' : 's'} mid-run` : 'steady hours'].filter(Boolean).join(' · '),
+    ok: [o.probs.length ? `⚠ ${o.probs.length} problem${o.probs.length === 1 ? '' : 's'}` : '✓ every shift covered, all rules kept', others.length ? `${others.length} change${others.length === 1 ? '' : 's'} for others: ${others.slice(0, 4).map(fmt).join(', ')}${others.length > 4 ? '…' : ''}` : 'nobody else changes', o.hourChanges ? `↻ ${o.hourChanges} hour change${o.hourChanges === 1 ? '' : 's'} mid-run` : 'steady hours'].filter(Boolean).join(' · '),
   };
 }
 let _rtPlans = [];
@@ -485,7 +488,7 @@ function rtWhatIf(s) {
   const before = rbProblems(Iq, base);
   const isNew = p => !before.some(b => b.kind === p.kind && b.key === p.key && b.date === p.date && b.shift === p.shift && b.group === p.group);
   const probsOf = c => rbProblems(Iq, c).filter(p => !ignore(p) && isNew(p) && (!p.date || p.date >= today) && !(p.group && (Iq.groups[p.group] || {}).post));   // a day without a bell boy is fine
-  out.gaps = probsOf(sc).filter(p => (p.kind === 'short' || p.kind === 'thin') && p.date >= today).sort((a, b) => a.date.localeCompare(b.date) || rbMin(a.shift) - rbMin(b.shift));
+  out.gaps = probsOf(sc).filter(p => rtGapKind(p) && p.date >= today).sort((a, b) => a.date.localeCompare(b.date) || rbMin(a.shift) - rbMin(b.shift));
   out.was = before.filter(p => p.kind !== 'thin').length;
   // places filled, for "100% covered"
   const fill = c => { const cov = rbCover(Iq, c); let n = 0, h = 0; Object.keys(Iq.groups).filter(g => !Iq.groups[g].post).forEach(g => Iq.groups[g].shifts.forEach(x => dates.forEach((dt, d) => { if (dt < today) return; const nd = (Iq.groups[g].need[x] || [])[d] || 0; n += nd; h += Math.min(nd, cov[g][x][d]); }))); return n ? h / n : 1; };
@@ -499,7 +502,7 @@ function rtWhatIf(s) {
   };
   if (!out.gaps.length) { add(_rtClone(sc), [code ? 'Nothing else needs to change' : `${rtName(k)} works another shift, nothing else changes`], 'none'); if (code) { out.plans = plans; out.Iq = Iq; out.base = base; out.code = code; out.days = days; return out; } }
   // 1. fill the gaps one by one with the moves a supervisor would make (three different first moves)
-  const gapsIn = c => probsOf(c).filter(p => p.kind === 'short' || p.kind === 'thin');
+  const gapsIn = c => probsOf(c).filter(rtGapKind);
   const breaks = c => probsOf(c).filter(p => p.kind !== 'short' && p.kind !== 'thin').length;
   const better = (a, b) => { const ga = gapsIn(a), gb = gapsIn(b); const w = x => x.reduce((t, p) => t + (p.kind === 'short' ? 3 : 1), 0); return breaks(a) <= breaks(b) && w(ga) < w(gb); };
   const same = (a, b) => a.group === b.group && a.date === b.date && a.shift === b.shift;
@@ -563,7 +566,7 @@ function rtWhatIfHtml(r) {
     const others = p.changes.filter(c => c.key !== r.s.key);
     return `<div class="rt-wi-plan${i === 0 && ok && full ? ' best' : ''}">
       <div class="rt-wi-hd">${i === 0 && ok && full ? '<em>★ Best</em>' : ''}${p.texts.length > 1 ? `<ol>${p.texts.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ol>` : `<b>${escapeHtml(p.texts[0])}</b>`}</div>
-      <div class="rt-wi-chips"><i class="${full ? 'ok' : 'bad'}">${Math.round(p.cover * 100)}% covered</i><i class="${ok ? 'ok' : 'bad'}">${ok ? '✓ rules kept' : '⚠ ' + p.bad.length + ' rule' + (p.bad.length === 1 ? '' : 's') + ' broken'}</i>${p.thin.length ? `<i class="warn">${p.thin.length} one-person</i>` : ''}<i>${others.length} change${others.length === 1 ? '' : 's'} for others</i>${p.hc ? `<i class="warn">↻ ${p.hc} hour change${p.hc === 1 ? '' : 's'}</i>` : ''}</div>
+      <div class="rt-wi-chips"><i class="${full ? 'ok' : 'bad'}">${Math.round(p.cover * 100)}% covered</i><i class="${ok ? 'ok' : 'bad'}">${ok ? '✓ rules kept' : '⚠ ' + p.bad.length + ' rule' + (p.bad.length === 1 ? '' : 's') + ' broken'}</i><i>${others.length} change${others.length === 1 ? '' : 's'} for others</i>${p.hc ? `<i class="warn">↻ ${p.hc} hour change${p.hc === 1 ? '' : 's'}</i>` : ''}</div>
       ${others.length ? `<small class="rt-wi-ch">${others.slice(0, 6).map(fmt).join(' · ')}${others.length > 6 ? ' …' : ''}</small>` : ''}
       ${p.bad.length ? `<small class="rt-wi-ch bad">${p.bad.slice(0, 3).map(x => escapeHtml(rtProbText(x))).join(' · ')}</small>` : ''}
       <button class="btn sm${i === 0 ? ' gold' : ''}" onclick="rtWhatIfUse(${i})">Use this</button>
@@ -776,6 +779,10 @@ function rtTeamHtml(shown) {
       <span class="rt-m">${left ? 'left ' + escapeHtml(roDayLbl(c.left)) : p.mode === 'static' ? 'Static ' + escapeHtml(roShort(roInfo(p.fixed)) || p.fixed) : p.mode === 'rotate' ? 'Rotates' : 'Any shift'} · ${p.offs} off${ph.owed ? ' · PH ' + ph.owed : ''}${typeof vcBalance === 'function' && !left ? ' · 🌴 ' + _vcN(vcBalance(k).now) : ''}${away ? ` · <em>${escapeHtml(away.code)} ${escapeHtml(roDayLbl(away.from))}${away.to !== away.from ? '–' + escapeHtml(roDayLbl(away.to)) : ''}</em>` : ''}</span></button>`; }).join('') || '<div class="ro-empty">Nobody yet.</div>'}</div>`).join('')}`;
 }
 function rtSet(k, f, v) { rbSetPerson(k, f, v); }
+/** 🔁 "Covers for" may hold several colleagues, at any hotel. Saved as the old single value when only one is left. */
+function rtCoverSave(k, list) { rbSetPerson(k, 'covers', !list.length ? undefined : list.length === 1 ? list[0] : list); }
+function rtCoverAdd(k, x) { const list = rbCoversList(rbPeople[k]); if (!list.includes(x)) list.push(x); rtCoverSave(k, list); rtPerson(k); }
+function rtCoverDel(k, x) { rtCoverSave(k, rbCoversList(rbPeople[k]).filter(y => y !== x)); rtPerson(k); }
 function rtSetStaff(k, f, v) { roStaff[k] = Object.assign({}, roStaff[k], { [f]: v }); fbSet(`roster/staff/${k}/${f}`, v); }
 
 /** A person's card: details, shift, leave, history. */
@@ -804,7 +811,7 @@ function rtPerson(k) {
       <label>Employee no.<input value="${escapeHtml(s.id || '')}" onchange="rtSetStaff(${q},'id',this.value.trim())"></label>
       <label>Title<select onchange="rtSet(${q},'title',this.value||undefined)"><option value="">—</option>${RB_TITLES.map(t => `<option${c.title === t ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Hotel<select onchange="if(this.value==='~'){const n=prompt('New hotel name');if(n)rtSetStaff(${q},'group',n.trim());}else rtSetStaff(${q},'group',this.value);rtPerson(${q})">${groups.map(x => `<option${x === g ? ' selected' : ''}>${escapeHtml(x)}</option>`).join('')}${!g ? '<option selected value="">—</option>' : ''}<option value="~">＋ New hotel…</option></select></label>
-      <label>Covers for<select onchange="rtSet(${q},'covers',this.value||undefined);rtPerson(${q})" title="Someone from the same hotel: on the days they are off or away, this person takes their shift, even if a usual rule bends"><option value="">Nobody</option>${Object.keys(roStaff || {}).filter(x => x !== k && !(rbPeople[x] || {}).deleted && rbBaseGroup((roStaff[x] || {}).group || '') === rbBaseGroup(g || '')).sort((a, b) => String(roStaff[a].name || a).localeCompare(String(roStaff[b].name || b))).map(x => `<option value="${escapeHtml(x)}"${c.covers === x ? ' selected' : ''}>${escapeHtml(roStaff[x].name || x)}</option>`).join('')}</select></label>
+      <label>Covers for<div class="rt-covers" title="On the days they are off or away, this person takes their shift, at their own hotel or another one, even if a usual rule bends">${rbCoversList(c).map(x => `<span class="rt-cover-chip">${escapeHtml(roStaff[x] ? roStaff[x].name : x)}${rbBaseGroup((roStaff[x] || {}).group || '') !== rbBaseGroup(g || '') ? ' · ' + escapeHtml(rbBaseGroup((roStaff[x] || {}).group || '')) : ''}<button type="button" class="rt-cover-x" onclick="rtCoverDel(${q},${_rtQ(x)})" title="Stop covering">✕</button></span>`).join('')}<select onchange="if(this.value){rtCoverAdd(${q},this.value)}"><option value="">${rbCoversList(c).length ? '＋ Add another…' : 'Nobody'}</option>${Object.keys(roStaff || {}).filter(x => x !== k && !(rbPeople[x] || {}).deleted && !rbCoversList(c).includes(x)).sort((a, b) => String(roStaff[a].name || a).localeCompare(String(roStaff[b].name || b))).map(x => `<option value="${escapeHtml(x)}">${escapeHtml(roStaff[x].name || x)}${rbBaseGroup((roStaff[x] || {}).group || '') !== rbBaseGroup(g || '') ? ' · ' + escapeHtml(rbBaseGroup((roStaff[x] || {}).group || '')) : ''}</option>`).join('')}</select></div></label>
       <label>If moved, prefers<select onchange="rtSet(${q},'alt',this.value||undefined);rtPerson(${q})" title="When they have to work at another hotel, this one is tried first"><option value="">No preference</option>${groups.filter(x => x !== g && !/·/.test(x)).map(x => `<option${c.alt === x ? ' selected' : ''}>${escapeHtml(x)}</option>`).join('')}</select></label>
       <label>Shift<select onchange="const v=this.value;if(v==='rotate'||v==='any'){rtSet(${q},'mode',v);rtSet(${q},'fixed',v==='any'?'':undefined);}else{rtSet(${q},'mode','static');rtSet(${q},'fixed',v);}rtPerson(${q})">
         ${shifts.map(x => `<option value="${escapeHtml(x)}"${p.mode === 'static' && p.fixed === x ? ' selected' : ''}>Static: always ${escapeHtml(x)}</option>`).join('')}
@@ -1150,7 +1157,6 @@ function rtCoverParse(q) {
   if (!m) return null;
   const a = rtFind(m[1].trim()), b = rtFind(m[2].trim().replace(/\s+(?:is|isn'?t|is not)\b.*$/i, ''));
   if (!a || !b || Array.isArray(a) || Array.isArray(b) || a === b) return null;
-  if (typeof rbBaseGroup === 'function' && typeof roStaff !== 'undefined' && rbBaseGroup((roStaff[a] || {}).group || '') !== rbBaseGroup((roStaff[b] || {}).group || '')) return null;   // only colleagues from the same hotel cover each other
   return { who: a, covers: b, undo };
 }
 /** "Ali always 09:00 - 18:00", "Souptik always works 00-09", "Sam always on 12pm": a fixed (static) shift on their card.
@@ -1287,10 +1293,10 @@ const RT_COMMANDS = [
       if (document.getElementById('panel-roster-build')?.classList.contains('active')) rbRender();
       _rtOut(`<div class="br-kind">📌 Team</div><div class="br-title">${escapeHtml(rtName(L.k))}: ${L.shift ? 'always ' + escapeHtml(L.shift) : 'any shift'}</div>`);
       return true; } },
-  { re: { test: q => !!rtCoverParse(q) }, ex: 'Sam will cover Alex when he is off', does: '🔁 on the days Alex is off, Sam (same hotel) takes his shift (rules may bend for this). "Sam stops covering Alex" undoes it', run: q => {
+  { re: { test: q => !!rtCoverParse(q) }, ex: 'Sam will cover Alex when he is off', does: '🔁 on the days Alex is off, Sam takes his shift, at their hotel or another one (rules may bend for this). "Sam stops covering Alex" undoes it', run: q => {
       const L = rtCoverParse(q); if (!L) return false;
       if (!roCanEdit()) { _rtOut('<div class="br-title">Only supervisors, managers and owners can change this.</div>'); return true; }
-      rbSetPerson(L.who, 'covers', L.undo ? undefined : L.covers);
+      rtCoverSave(L.who, L.undo ? rbCoversList(rbPeople[L.who]).filter(x => x !== L.covers) : [...new Set([...rbCoversList(rbPeople[L.who]), L.covers])]);
       if (document.getElementById('panel-roster-build')?.classList.contains('active')) rbRender();
       _rtOut(`<div class="br-kind">🔁 Team</div><div class="br-title">${L.undo ? escapeHtml(rtName(L.who)) + ' no longer covers ' + escapeHtml(rtName(L.covers)) : escapeHtml(rtName(L.who)) + ' covers ' + escapeHtml(rtName(L.covers)) + ' on the days ' + escapeHtml(rtName(L.covers).split(' ')[0]) + ' is off'}</div><div class="br-sub">${L.undo ? '' : 'The builder puts ' + escapeHtml(rtName(L.who).split(' ')[0]) + ' on ' + escapeHtml(rtName(L.covers).split(' ')[0]) + "'s shift at their hotel on those days, even if a usual rule bends. The other days, any shift that fits."}</div>`);
       return true; } },

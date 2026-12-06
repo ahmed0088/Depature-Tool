@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v747-ignore-link-memory';
+const CACHE_NAME = 'ibis-ops-shell-v748-multi-cover-24h';
 
 const SHELL_FILES = [
   './',

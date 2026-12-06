@@ -212,11 +212,16 @@ function rbTlHome(I, g, p, s) {
   const who = (G.who || {})[rbNorm(s) || s]; return !!(who && who.length && rbIsNight(rbNorm(s) || s));
 }
 function rbMayWork(I, g, p, s) { if (rbNoGo(p, g)) return false; if (rbCoversShift(I, g, p, s)) return true; /* 🔁 a deputy may always do the colleague's shift they cover */ if (p && p.group && g && rbBaseGroup(p.group) !== rbBaseGroup(g) && !rbMovable(p)) return false; /* only Duty Managers, Supervisors and people marked "can be moved" ever work at another hotel */ if (p && (((I.groups || {})[g] || {}).post || '') !== (p.post || '')) return false; const who = (((I.groups || {})[g] || {}).who || {})[rbNorm(s) || s]; return !who || !who.length || who.includes((p && p.title) || ''); }
-/** 🔁 "Covers for": the colleague's own shift (their fixed or usual one) at the same hotel. */
+/** 🔁 "Covers for" as a list: one colleague (older cards) or several, at their own hotel or another one. */
+function rbCoversList(p) { const c = p && p.covers; if (Array.isArray(c)) return c.filter(x => typeof x === 'string' && x); return typeof c === 'string' && c ? [c] : []; }
+/** 🔁 "Covers for": the colleague's own shift (their fixed or usual one) at the colleague's hotel. */
 function rbCoversShift(I, g, p, s) {
-  if (!p || !p.covers || !I || !I.people) return false;
-  const x = I.people.find(q => q.key === p.covers); if (!x || rbBaseGroup(x.group) !== rbBaseGroup(g) || rbBaseGroup(p.group) !== rbBaseGroup(g)) return false;
-  const n = rbNorm(s) || s; return !!n && (rbNorm(x.fixed || '') === n || rbNorm(x.usual || '') === n);
+  if (!p || !I || !I.people) return false;
+  const n = rbNorm(s) || s; if (!n) return false;
+  return rbCoversList(p).some(k => {
+    const x = I.people.find(q => q.key === k); if (!x || rbBaseGroup(x.group) !== rbBaseGroup(g)) return false;
+    return rbNorm(x.fixed || '') === n || rbNorm(x.usual || '') === n;
+  });
 }
 /** Shift types people ask for: morning, day (morning + 12:00), evening, night. */
 const RB_BANDS = {
@@ -285,37 +290,41 @@ function rbMoveHotels(I, cells) {
 function rbSolve(I) {
   // 🔁 "Covers for": plan once, then fix the deputy on the colleague's shift (at the colleague's hotel) on every day
   // the colleague is off or away, keep those days off as they are, and plan the rest of the week around it
-  if (!I._cover && !I._plain && !I._strict && (I.people || []).some(p => p.covers)) {
+  if (!I._cover && !I._plain && !I._strict && (I.people || []).some(p => rbCoversList(p).length)) {
     const first = rbSolve(Object.assign({}, I, { _cover: true }));
     const pre = JSON.parse(JSON.stringify(I.pre || {})), notes = [], dates = Array.from({ length: 7 }, (_, d) => roAdd(I.week, d));
-    I.people.filter(p => p.covers).forEach(p => {
-      const x = I.people.find(q => q.key === p.covers); if (!x || rbBaseGroup(x.group) !== rbBaseGroup(p.group)) return;   // colleagues of the same hotel only: nobody is moved
+    I.people.filter(p => rbCoversList(p).length).forEach(p => {
+      const taken = new Set();                                          // one place a day: two covered colleagues can't both take the deputy the same day
+      rbCoversList(p).forEach(ck => {
+      const x = I.people.find(q => q.key === ck); if (!x) return;       // any hotel the deputy is set to cover: their own or another one
       const xc = first.cells[x.key] || {}, worked = dates.map(dt => xc[dt]).filter(v => rbParse(v) && !rbParse(v).note);
       const usual = x.fixed || worked.sort((a, b) => worked.filter(v => v === b).length - worked.filter(v => v === a).length)[0];
       if (!usual) return;
-      const days = [];
+      const away = rbBaseGroup(p.group) !== rbBaseGroup(x.group), days = [];
       dates.forEach(dt => {
         const v = xc[dt] || '';
         if (rbParse(v) && !rbParse(v).note) return;                      // they work that day: nothing to cover
+        if (taken.has(dt)) return;                                       // already covering someone else that day
         const own = ((I.pre || {})[p.key] || {})[dt];
         if (own && rbKind(own) !== 'work') return;                     // the deputy's own leave or day off comes first (a shift wish does not)
         if (/^(AL|ALA|SL|EL|ML|UL|CL|V|VAC|BL|LWP|TRN)$/i.test(String((first.cells[p.key] || {})[dt] || '').trim())) return;
         (pre[x.key] = pre[x.key] || {})[dt] = v || 'OFF';
-        const sh = rbNorm(usual) || usual, away = rbBaseGroup(p.group) !== rbBaseGroup(x.group);
+        const sh = rbNorm(usual) || usual;
         (pre[p.key] = pre[p.key] || {})[dt] = away ? `${sh} - ${rbShortU(rbBaseGroup(x.group), Object.keys(I.groups))}` : sh;
-        days.push(dt);
+        days.push(dt); taken.add(dt);
       });
       // after covering a night, the deputy rests the next day, then goes back to their usual shift
       const nightCover = (rbParse(rbNorm(usual) || usual) || {}).type === 'night';
       if (nightCover) days.forEach(dt => {
         const d = dates.indexOf(dt), nx = dates[d + 1];
-        if (!nx || days.includes(nx)) return;                          // the next night is covered too: the rest comes after the last one
+        if (!nx || days.includes(nx) || taken.has(nx)) return;           // the next night is covered too: the rest comes after the last one
         const own = ((I.pre || {})[p.key] || {})[nx];
         if (own && rbKind(own) !== 'work') return;
-        (pre[p.key] = pre[p.key] || {})[nx] = 'OFF';
+        (pre[p.key] = pre[p.key] || {})[nx] = 'OFF'; taken.add(nx);
       });
       const nm = k => (typeof roStaff !== 'undefined' && roStaff[k] ? roStaff[k].name.split(' ')[0] : k);
-      if (days.length) notes.push({ key: p.key, date: days[0], plan: true, text: `🔁 ${nm(p.key)} covers ${nm(x.key)} (${days.map(dt => RB_DAYS[dates.indexOf(dt)]).join(', ')}): ${usual}${rbBaseGroup(p.group) !== rbBaseGroup(x.group) ? ' at ' + rbBaseGroup(x.group) : ''}, as set on the team card.` });
+      if (days.length) notes.push({ key: p.key, date: days[0], plan: true, text: `🔁 ${nm(p.key)} covers ${nm(x.key)} (${days.map(dt => RB_DAYS[dates.indexOf(dt)]).join(', ')}): ${usual}${away ? ' at ' + rbBaseGroup(x.group) : ''}, as set on the team card.` });
+      });
     });
     const res = rbSolve(Object.assign({}, I, { pre, _cover: true }));
     res.notes = notes.concat(res.notes || []);
