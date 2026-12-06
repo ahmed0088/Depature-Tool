@@ -206,6 +206,23 @@
   function upsellDefaultCodes(rows,period,dateOf,currency){
     const codes=new Set();for(const row of rows||[]){const day=dateOf(row.BUSINESS_DATE);if((!currency||text(row.CURRENCY1||currency).toUpperCase()===currency.toUpperCase())&&withinPeriod(day,period)&&/^UPS/i.test(lineInfo(row).pkg||''))codes.add(text(row.TRX_CODE));}return codes;
   }
+  // Postings the reviewer linked as a cancelling +/− pair. A link counts only when both sides are
+  // in this journal, point at each other, and carry the same amount with opposite signs.
+  function linkedTransactions(rows,rules){
+    const linked=new Set();if(!rules)return linked;
+    const byId=new Map();for(const j of rows||[]){const tx=text(j.TRX_NO);if(tx)byId.set(tx,j);}
+    const centsOf=j=>{const d=cents(j.CASHIER_DEBIT),c=cents(j.CASHIER_CREDIT);return d===null||c===null?null:d-c;};
+    for(const [tx,j] of byId){
+      const m=/^link:(\d{1,24})$/.exec(String(rules['trx:'+tx]||''));if(!m)continue;
+      const other=byId.get(m[1]);if(!other)continue;
+      if(rules['trx:'+m[1]]!=='link:'+tx)continue;
+      const a=centsOf(j),b=centsOf(other);
+      if(a===null||b===null||a===0||a!==-b)continue;
+      if(text(j.CURRENCY1).toUpperCase()!==text(other.CURRENCY1).toUpperCase())continue;
+      linked.add(tx);linked.add(m[1]);
+    }
+    return linked;
+  }
   function lineDecision(row,confirmation,events,rules,opts){
     const info=lineInfo(row),byCode=info.auto&&(opts&&opts.upsOnly&&info.pkg?!/^UPS/i.test(info.pkg):INCLUDED_PKG.test(info.pkg)),booking=byCode||(info.auto&&!!info.pkg&&!!withBooking(info.note,confirmation,events)),rule=rules&&rules[info.key];
     const one=rules&&rules['trx:'+text(row.TRX_NO)]==='ignore';
@@ -420,6 +437,6 @@
     const excluded=new Set(codes),codeOf=row=>{const source=[row?.REFERENCE,row?.REMARK,row?.SUPPLEMENT].filter(Boolean).join(' '),found=[...new Set([...source.matchAll(/\[NA\s+Pkgs\.\s*([A-Z0-9_.-]+)\s*\]/gi)].map(m=>m[1].toUpperCase()))];return found.length===1?found[0]:'';};
     return {codes,codeOf,excluded:row=>excluded.has(codeOf(row))};
   }
-  const api={packageCodeScope,isPmRoom,pmOwner,withBooking,systemLogin,lineInfo,lineDecision,upsellDefaultCodes,text,id,key,day,cents,stable,portalUrl,binding,sameBinding,humanLoginMatch,resolveSeller,resolveProduct,journalMapping,kind,familyLabel,journalIds,flatten,record,fingerprint,amountTotal,withinPeriod,operationPeriodError,operationError,validatePlan,values,sellerTransferSourceIssue,sellerTransferEdit,creditOnlyEdit,payload,approvalPayload,auditParams,duplicates,reviewedDuplicate,recordReview,recordReviewError,matches,differences,systemMemoChange,systemMemoNote,terminal,saleCategory,operationCategory,scopeAllows,isRevenueStatus,reportingMessage,reportingCents,reportingRecord,recordAmountIssue};
+  const api={packageCodeScope,isPmRoom,pmOwner,withBooking,systemLogin,lineInfo,lineDecision,linkedTransactions,upsellDefaultCodes,text,id,key,day,cents,stable,portalUrl,binding,sameBinding,humanLoginMatch,resolveSeller,resolveProduct,journalMapping,kind,familyLabel,journalIds,flatten,record,fingerprint,amountTotal,withinPeriod,operationPeriodError,operationError,validatePlan,values,sellerTransferSourceIssue,sellerTransferEdit,creditOnlyEdit,payload,approvalPayload,auditParams,duplicates,reviewedDuplicate,recordReview,recordReviewError,matches,differences,systemMemoChange,systemMemoNote,terminal,saleCategory,operationCategory,scopeAllows,isRevenueStatus,reportingMessage,reportingCents,reportingRecord,recordAmountIssue};
   root.InGaugeAuditCore=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

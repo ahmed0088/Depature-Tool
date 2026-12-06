@@ -26,9 +26,39 @@
   }
   function setRule(hotel, key, value) {
     var r = load(hotel);
-    if (value === 'count' || value === 'ignore') r[key] = value; else delete r[key];
+    if (value === 'count' || value === 'ignore' || /^link:\d{1,24}$/.test(String(value || ''))) r[key] = value; else delete r[key];
     save(hotel, r);
     return r;
+  }
+  // One stable per-hotel key: the binding fields, not the hashed targetKey. The hashed key used to
+  // flip between sessions (targetKey is computed async), which made saved ignores "come back".
+  function joinKey(b) { b = b || {}; return [b.portalUrl, b.tenantId, b.propertyId, b.departmentId].join('|'); }
+  // Resolve the hotel key + merged rules for a workspace state: migrates rules saved under the old
+  // hashed targetKey, and merges the Firebase mirror (shared across this user's phone and PC).
+  function resolve(S) {
+    S = S || {};
+    var hotel = joinKey(S.binding), legacy = S.targetKey && S.targetKey !== hotel ? S.targetKey : '';
+    var rules = load(hotel), changed = false, k;
+    if (legacy) {
+      var old = load(legacy);
+      for (k in old) if (!(k in rules)) { rules[k] = old[k]; changed = true; }
+    }
+    var remote = S.targetContext && S.targetContext.lineRules;
+    if (remote && typeof remote === 'object') for (k in remote) if (!(k in rules)) { rules[k] = remote[k]; changed = true; }
+    if (changed) save(hotel, rules);
+    return { hotel: hotel, rules: rules };
+  }
+  // setRule + mirror to Firebase so the choice is remembered on every device this hotel is used on.
+  function setRuleSynced(S, key, value) {
+    var r = resolve(S), rules = setRule(r.hotel, key, value);
+    try {
+      var ref = typeof _ref !== 'undefined' ? _ref : null;
+      if (ref && S && S.targetKey) {
+        ref.child('ingauge/targets/' + S.targetKey + '/auditContext/lineRules').set(rules);
+        if (S.targetContext) S.targetContext.lineRules = Object.assign({}, rules);
+      }
+    } catch (_) {}
+    return rules;
   }
   // Which box a line sits in right now.
   function boxOf(l) {
@@ -194,6 +224,6 @@
     paint();
     D.body.appendChild(ov);
   }
-  W.UpsellLines = { load: load, save: save, setRule: setRule, open: open, boxOf: boxOf };
+  W.UpsellLines = { load: load, save: save, setRule: setRule, setRuleSynced: setRuleSynced, resolve: resolve, joinKey: joinKey, open: open, boxOf: boxOf };
   if (typeof module === 'object' && module.exports) module.exports = W.UpsellLines;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v746-case-cards';
+const CACHE_NAME = 'ibis-ops-shell-v747-ignore-link-memory';
 
 const SHELL_FILES = [
   './',

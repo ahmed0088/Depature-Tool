@@ -63,7 +63,7 @@
   function mapPanel(data){const S=WS().state,users=mapUsers(data);if(!users.length)return '';const people=S.snapshot.contributors.filter(p=>p.activeStatus==='NORMAL');
     return '<section class="iga-easy-map"><h4>Who is this Opera user? · '+users.length+'</h4><p>Pick the IN-Gauge seller once for each Opera user. HotelOps remembers it for this hotel, and these sales become ready fixes you still review before anything is applied.</p>'+users.map(u=>'<div class="iga-easy-map-row" data-map-row="'+esc(u.login)+'"><span><b>'+esc(u.login)+'</b><small>'+u.count+' sale(s) · '+esc(money(u.cents,data.currency))+'</small></span><select data-map-seller>'+options(people,'','Choose seller')+'</select><button type="button" class="btn" data-map-save>Save</button></div>').join('')+'</section>';}
   function whyPlain(r){r=String(r||'');if(/name/i.test(r)&&/differ|mismatch/i.test(r))return 'The guest name differs between Opera and the booking.';if(/no stay covers/i.test(r))return 'Opera shows this guest, but no stay covers that date. Usually a cancelled booking or a stay outside the loaded dates.';if(/not counted|\(GCC\)/i.test(r))return 'The only booking found for this guest is cancelled or not counted (GCC).';if(/does not uniquely/i.test(r))return 'No single booking could be confirmed for this posting.';return r.split('. ')[0].slice(0,160);}
-  function hotelKey(){const b=WS().state.binding||{};return WS().state.targetKey||[b.portalUrl,b.tenantId,b.propertyId,b.departmentId].join('|');}
+  function hotelKey(){const st=WS().state;if(W.UpsellLines?.resolve)return W.UpsellLines.resolve(st).hotel;const b=st.binding||{};return st.targetKey||[b.portalUrl,b.tenantId,b.propertyId,b.departmentId].join('|');}
   function finishFlow(root,data){
     const cur=c=>money(c,data.currency),steps=[];
     for(const op of data.operations)steps.push({t:'op',op,key:op.key});
@@ -88,7 +88,7 @@
       if(a==='list')return close();if(a==='summary')return summary();if(a==='restart'){i=0;return step();}if(a==='back'){i=Math.max(0,i-1);return step();}if(a==='next'){i++;return step();}
       if(a==='include'||a==='skip'){if(st.t==='op'){const bx=box(st.key);if(bx){bx.checked=a==='include';sync();}}dec[st.t+i]=a;i++;return step();}
       if(a==='net'){dec['pair'+i]='net';i++;return step();}
-      if(a==='ignore'){try{if(!W.UpsellLines)throw Error('Refresh HotelOps to load ignore.');for(const p of st.c.one.ps)W.UpsellLines.setRule(hotelKey(),'trx:'+p.id,'ignore');dec['held'+i]='ignore';}catch(err){const el=root.querySelector('[data-easy-error]');if(el){el.textContent=err.message;el.hidden=false;}}i++;return step();}});
+      if(a==='ignore'){try{if(!W.UpsellLines)throw Error('Refresh HotelOps to load ignore.');for(const p of st.c.one.ps)(W.UpsellLines.setRuleSynced?W.UpsellLines.setRuleSynced(WS().state,'trx:'+p.id,'ignore'):W.UpsellLines.setRule(hotelKey(),'trx:'+p.id,'ignore'));dec['held'+i]='ignore';}catch(err){const el=root.querySelector('[data-easy-error]');if(el){el.textContent=err.message;el.hidden=false;}}i++;return step();}});
   }
   function withTimeout(promise,ms){return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error('This is taking too long. Check the internet, close this window and try again.')),ms))]);}
   async function open(button){

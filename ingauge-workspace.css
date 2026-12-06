@@ -312,7 +312,7 @@ body:has(>#igSettingsOverlay:not([hidden])){overflow:hidden;overscroll-behavior:
 .mc-badge.check{background:rgba(224,176,74,.2);color:#e0b04a}
 .mc-badge.fix{background:rgba(220,70,60,.2);color:#ff7a6e}
 .mc-badge.net,.mc-badge.new{background:rgba(140,150,175,.2);color:#aab4cb}
-.mt-card2.st-fix{border-left:4px solid #ff7a6e}.mt-card2.st-check{border-left:4px solid #e0b04a}.mt-card2.st-ok{border-left:4px solid #4cc27e}
+.mt-card2.mcs-fix{border-left:4px solid #ff7a6e}.mt-card2.mcs-check{border-left:4px solid #e0b04a}.mt-card2.mcs-ok{border-left:4px solid #4cc27e}.mt-card2 .mc-who{min-width:0;overflow-wrap:anywhere}
 .mc-short{margin:0;font-size:14px;line-height:1.4}
 .mc-facts{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin:0}
 .mc-facts div{min-width:0}

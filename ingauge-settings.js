@@ -89,7 +89,7 @@
     return next;
   }
   const FAMILIES={ROOM:'Room upselling',EC:'Early check-in',LC:'Late checkout',BB:'Breakfast',DIN:'Dinner',LUNCH:'Lunch',HB:'Half board',FB:'Full board',exclude:'Exclude'};
-  function lineRules(S={}){return W.UpsellLines?.load(S.targetKey||[S.binding?.portalUrl,S.binding?.tenantId,S.binding?.propertyId,S.binding?.departmentId].join('|'))||{};}
+  function lineRules(S={}){if(W.UpsellLines?.resolve)return W.UpsellLines.resolve(S).rules;return W.UpsellLines?.load(S.targetKey||[S.binding?.portalUrl,S.binding?.tenantId,S.binding?.propertyId,S.binding?.departmentId].join('|'))||{};}
   function packageLineChoices(){if(!W.UpsellLines)return null;const key=state.targetKey||[state.binding?.portalUrl,state.binding?.tenantId,state.binding?.propertyId,state.binding?.departmentId].join('|'),rules=lineRules(state);for(const row of overlay().querySelectorAll('[data-ig-package-code-row]'))for(const tx of (row.dataset.transactions||'').split(' ').filter(Boolean))rules[tx+'|'+row.dataset.igPackageCodeRow]=row.querySelector('[data-ig-package-keep]').checked?'count':'ignore';return {key,rules};}
   function savePackageLines(choice){if(!choice)return;W.UpsellLines.save(choice.key,choice.rules);W.MonthlyTally?.render(state,doc().getElementById('igMonthlyTally'));}
   function packageCodeControls(S,codes,disabled){
