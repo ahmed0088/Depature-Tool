@@ -522,7 +522,8 @@ function rbRebalance(I, res) {
         const ownRe2 = /^(rest|switch|back|run|long|offs)$/;
         if (P2.filter(x => x.key === q.key && ownRe2.test(x.kind)).length > P.filter(x => x.key === q.key && ownRe2.test(x.kind)).length) return T('own-rest');   // a free move never costs their rest: that is the rescue's job, written under Decisions
         const w = { move: 4, lock: 7, shift: 5 };
-        const cost = bend.reduce((t, b) => t + w[b], 0) + (rbBaseGroup(q.group || '') === gb ? -2 : rbHotelDist(q.group, gap.group, I.rules));
+        const fam = (I.rules || {}).steadyCover !== false && rbBaseGroup(q.group || '') !== gb && dates.some(dt2 => dt2 !== gap.date && (() => { const m2 = rbParse((res.cells[q.key] || {})[dt2] || ''); return m2 && m2.note && rbBaseGroup(rbAt(I, q, m2)) === gb; })());
+        const cost = bend.reduce((t, b) => t + w[b], 0) + (fam ? -6 : 0) + (rbBaseGroup(q.group || '') === gb ? -2 : rbHotelDist(q.group, gap.group, I.rules));
         if (!best || cost < best.cost) best = { cost, q, gap, d, cells: c2, bend };
       });
     });
@@ -600,7 +601,8 @@ function rbDeskRescue(I, res) {
             added.forEach(k => { const b = KIND2BEND[k] || 'rest'; if (!bend.includes(b)) bend.push(b); });
           }
           const w = { off: 8, onlyOff: 25, move: 4, lock: 7, shift: 5, static: 20, agentNight: 30, rest: 12, order: 12, run: 10, long: 10, offs: 9 };
-          const cost = bend.reduce((t, b) => t + (w[b] || 5), 0) + (away ? rbHotelDist(q.group, gap.group, I.rules) : 0) + (working ? 3 : 0) + P2.length * 0.01;
+          const fam = (I.rules || {}).steadyCover !== false && away && dates.some(dt2 => dt2 !== gap.date && (() => { const m2 = rbParse((res.cells[q.key] || {})[dt2] || ''); return m2 && m2.note && rbBaseGroup(rbAt(I, q, m2)) === gb; })());
+          const cost = bend.reduce((t, b) => t + (w[b] || 5), 0) + (away ? rbHotelDist(q.group, gap.group, I.rules) : 0) + (fam ? -6 : 0) + (working ? 3 : 0) + P2.length * 0.01;   // the same deputy keeps the same desk all week
           if (!best || cost < best.cost) best = { cost, q, gap, d, cells: c2, bend, away };
         });
       });
@@ -1208,6 +1210,8 @@ function rbScore(I, g, cells, dates, R) {
       prev = v;
     }
     { const kinds = new Set(dates.map(dt => rbNorm(cells[p.key][dt])).filter(Boolean)); if (kinds.size > 1) sc += (110 * rbW(R, 'steady') + 60 * rbCareW(I, p)) * (kinds.size - 1); }
+    if (R.steadyCover !== false) { const awayAt = dates.map(dt => { const x = rbParse(cells[p.key][dt]); return x && x.note ? rbBaseGroup(rbAt(I, p, x)) : null; }).filter(Boolean);
+      const distinct = new Set(awayAt); if (distinct.size > 1) sc += 150 * rbW(R, 'steady') * (distinct.size - 1); }   // ⚙ "covers keep one hotel all week": the same desk all week, like the managers' rosters - not a day-by-day patchwork
     if (p.care && !p.together && offDays.length >= 2 && !offDays.some((d, i) => i && d - offDays[i - 1] === 1)) sc += 30 * rbCareW(I, p);   // 💚 days off together: a real rest
     sc += 2000 * Math.abs(offs - rbOffsDue(I, p, dates));   // rest, days in a row and days off come before cover
     if (p.cut) rbCutMiss(p, cells).forEach(x => { sc += 1500 * Math.abs(x.have - x.due); });   // ✂️ days off in the right half of the month
@@ -2781,7 +2785,8 @@ function rbRulesHtml() {
       row('One day off a week each', 'never two days off in one week; PH and leave don\'t count. The number is on each person\'s card (Days off). Soft: a second day off only when rest after nights truly needs it, and said out loud', ms(R.oneOff !== false, 'oneOff'))
       + row('Agents never past 04:00', 'a night like 00:00 – 09:00 is for Duty Managers, Team Leaders and Supervisors; an Agent works 19:00 – 04:00 at the latest. Soft: bent only to cover an empty desk, and said out loud', ms(R.agentNightMust !== false, 'agentNightMust'))
       + row('Duty Managers, Team Leaders, Managers keep their shift', 'their static shift is never traded away to cover. Soft: only to cover an empty desk, and said out loud', ms(R.mgrStaticMust !== false, 'mgrStaticMust'))
-      + row('Spread days off in a hotel', 'never two people of the same hotel off on the same day while another day has room', ms(R.spreadOffs !== false, 'spreadOffs')))}
+      + row('Spread days off in a hotel', 'never two people of the same hotel off on the same day while another day has room', ms(R.spreadOffs !== false, 'spreadOffs'))
+      + row('Covers keep one hotel all week', 'someone covering another hotel stays on that same desk for the whole block, like the managers\' rosters - not a different hotel each day. Soft: day-by-day covers are allowed', ms(R.steadyCover !== false, 'steadyCover')))}
     ${card('🏨', 'Hotels & managers',
       row('Walking order', 'people are moved from the nearest hotel first: ' + rbWalkOrder(rbGroupsAll(), R).map(x => escapeHtml(x)).join(' → '), `<span class="rb-walk">${rbWalkOrder(rbGroupsAll(), R).map((x, i, L) => `<button class="rb-opt" ${i ? '' : 'disabled'} onclick="rbWalkMove(${escapeHtml(JSON.stringify(x))},-1)" title="Move ${escapeHtml(x)} nearer the start">◀ ${escapeHtml(rbShortU ? x.split(' ')[0] : x)}</button>`).join('')}</span>`)
       + row('Keep everyone in their own hotel', R.lend === false ? 'nobody is moved, by the builder or in suggestions' : 'off: moved only when a shift would be empty, one pair of hotels a week', sw(R.lend === false, "rbSetRule('lend',!this.checked);rbRender()"))
