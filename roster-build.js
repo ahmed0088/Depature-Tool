@@ -302,6 +302,8 @@ function rbSolve(I) {
   if (!I._cover && !I._plain && !I._strict && (I.people || []).some(p => rbCoversList(p).length)) {
     const first = rbSolve(Object.assign({}, I, { _cover: true }));
     const pre = JSON.parse(JSON.stringify(I.pre || {})), notes = [], dates = Array.from({ length: 7 }, (_, d) => roAdd(I.week, d));
+    const flex = {}, claimed = new Set();                               // flex: rest days the planner gave (one day off a week can take them back) · claimed: one deputy per colleague per day
+    let cov = null;                                                      // nights a deputy already covers: the night planner leaves them alone
     I.people.filter(p => rbCoversList(p).length).forEach(p => {
       const taken = new Set();                                          // one place a day: two covered colleagues can't both take the deputy the same day
       rbCoversList(p).forEach(ck => {
@@ -310,20 +312,23 @@ function rbSolve(I) {
       const usual = x.fixed || worked.sort((a, b) => worked.filter(v => v === b).length - worked.filter(v => v === a).length)[0];
       if (!usual) return;
       if (rbAgentNight(p, usual)) return;                                       // 🌙 an Agent never covers a night
-      const away = rbBaseGroup(p.group) !== rbBaseGroup(x.group), days = [];
+      const away = rbBaseGroup(p.group) !== rbBaseGroup(x.group), days = [], dup = [];
       dates.forEach(dt => {
         const v = xc[dt] || '';
         if (rbParse(v) && !rbParse(v).note) return;                      // they work that day: nothing to cover
         if (taken.has(dt)) return;                                       // already covering someone else that day
+        if (claimed.has(ck + dt)) { dup.push(dt); return; }              // another deputy already covers that day: one person per shift, never two
         const own = ((I.pre || {})[p.key] || {})[dt];
         if (own && rbKind(own) !== 'work') return;                     // the deputy's own leave or day off comes first (a shift wish does not)
         if (/^(AL|ALA|SL|EL|ML|UL|CL|V|VAC|BL|LWP|TRN)$/i.test(String((first.cells[p.key] || {})[dt] || '').trim())) return;
         (pre[x.key] = pre[x.key] || {})[dt] = v || 'OFF';
         const sh = rbNorm(usual) || usual;
         (pre[p.key] = pre[p.key] || {})[dt] = away ? `${sh} - ${rbShortU(rbBaseGroup(x.group), Object.keys(I.groups))}` : sh;
-        days.push(dt); taken.add(dt);
+        if ((rbParse(sh) || {}).type === 'night') (cov = cov || new Set()).add(x.group + '|' + dt);   // the night planner skips a night a deputy already takes
+        days.push(dt); taken.add(dt); claimed.add(ck + dt);
       });
       // after covering a night, the deputy rests the next day, then goes back to their usual shift
+      // (a planner-given rest day: 🛋 one day off a week can take it back when rest still holds)
       const nightCover = (rbParse(rbNorm(usual) || usual) || {}).type === 'night';
       if (nightCover) days.forEach(dt => {
         const d = dates.indexOf(dt), nx = dates[d + 1];
@@ -331,19 +336,21 @@ function rbSolve(I) {
         const own = ((I.pre || {})[p.key] || {})[nx];
         if (own && rbKind(own) !== 'work') return;
         (pre[p.key] = pre[p.key] || {})[nx] = 'OFF'; taken.add(nx);
+        (flex[p.key] = flex[p.key] || []).push(nx);
       });
       const nm = k => (typeof roStaff !== 'undefined' && roStaff[k] ? roStaff[k].name.split(' ')[0] : k);
       if (days.length) notes.push({ key: p.key, date: days[0], plan: true, text: `🔁 ${nm(p.key)} covers ${nm(x.key)} (${days.map(dt => RB_DAYS[dates.indexOf(dt)]).join(', ')}): ${usual}${away ? ' at ' + rbBaseGroup(x.group) : ''}, as set on the team card.` });
+      if (dup.length) notes.push({ key: p.key, date: dup[0], plan: true, text: `🔁 ${nm(p.key)} also covers ${nm(x.key)}, but ${dup.map(dt => RB_DAYS[dates.indexOf(dt)]).join(', ')} ${dup.length === 1 ? 'is' : 'are'} already covered: never two people on one shift.` });
       });
     });
-    const res = rbSolve(Object.assign({}, I, { pre, _cover: true }));
+    const res = rbSolve(Object.assign({}, I, { pre, flexOff: flex, coveredNights: cov || undefined, _cover: true }));
     res.notes = notes.concat(res.notes || []);
     return res;
   }
   const t0 = Date.now();
   _rbPC.clear(); _rbKC.clear();   // codes may have been renamed since last time
   const plan = I.noNightPlan ? null : rbPlanNights(I);
-  if (plan) I = Object.assign({}, I, { pre: plan.pre });
+  if (plan) I = Object.assign({}, I, { pre: plan.pre, flexOff: Object.assign({}, I.flexOff, plan.flex) });
   // a few attempts from different starting points; the best week wins
   const R0 = Object.assign({ minRest: 11, maxRun: 12, maxHours: 9, allowOne: true, nightSwitch: true, givePh: true, lend: true, lockMgr: true, mgrMin: 1, deskMin: 2, deskFrom: 8, deskTo: 23 }, I.rules || {});
   const dates0 = Array.from({ length: 7 }, (_, d) => roAdd(I.week, d));
@@ -673,7 +680,7 @@ function rbPlanNights(I) {
   const tryCombo = offs => {
     // the nights to cover: each regular's day off and leave
     const gaps = [];
-    hotels.forEach((h, i) => { const ds = new Set(offOpts[i].away); if (offs[i] != null) ds.add(offs[i]); ds.forEach(d => gaps.push({ i, d })); });
+    hotels.forEach((h, i) => { const ds = new Set(offOpts[i].away); if (offs[i] != null) ds.add(offs[i]); ds.forEach(d => { if (!((I.coveredNights || new Set()).has(h.g + '|' + dates[d]))) gaps.push({ i, d }); }); });   // a 🔁 deputy already covers that night
     if (!gaps.length) return;
     const byDay = {}; gaps.forEach(x => { (byDay[x.d] = byDay[x.d] || []).push(x); });
     // blocks for floaters: the first k days or the last k days of the week
@@ -719,17 +726,17 @@ function rbPlanNights(I) {
   const rec = (i, offs) => { if (i === hotels.length) { tryCombo(offs); return; } for (const d of offOpts[i].days) { if (d != null && offs.includes(d)) continue; rec(i + 1, offs.concat([d])); } };
   rec(0, []);
   if (!best) return null;
-  const notes = [];
+  const notes = [], flex = {};
   best.offs.forEach((d, i) => { if (d != null) (pre[hotels[i].reg.key] = pre[hotels[i].reg.key] || {})[dates[d]] = 'OFF'; });
   best.plan.forEach(({ f, b, pick }) => {
     const row = (pre[f.key] = pre[f.key] || {});
     pick.forEach(({ d, i }) => { const h = hotels[i]; row[dates[d]] = h.g === homeOf(f) ? h.ns : `${h.ns} - ${rbShortU(h.g, Object.keys(I.groups))}`; });
-    if (b.off >= 0 && b.off <= 6) row[dates[b.off]] = 'OFF';
+    if (b.off >= 0 && b.off <= 6) { row[dates[b.off]] = 'OFF'; (flex[f.key] = flex[f.key] || []).push(dates[b.off]); }   // a planner-given rest day: 🛋 one day off a week can take it back when rest still holds
     const nm = typeof roStaff !== 'undefined' && roStaff[f.key] ? roStaff[f.key].name.split(' ')[0] : f.key;
     const where = pick.map(({ d, i }) => `${RB_DAYS[d]}${hotels[i].g !== homeOf(f) ? ' at ' + hotels[i].g : ''}`).join(', ');
     notes.push({ key: f.key, date: dates[pick[0].d], plan: true, text: `Nights: ${nm}${tls.includes(f) ? ' (Team Leader, own hotel: your rule says before lending a Supervisor)' : ''} covers the night supervisor's days off (${where}), ${b.off >= 0 && b.off <= 6 ? (b.start ? 'then their day off ' + RB_DAYS[b.off] : 'with their day off just before, ' + RB_DAYS[b.off]) : ''}${pick.some(({ i }) => hotels[i].g !== homeOf(f)) ? '. Working at another hotel only because nobody there could' : ''}.` });
   });
-  return { pre, notes };
+  return { pre, notes, flex };
 }
 /** Empty shifts left after building: fill each with the best fix a supervisor would make that keeps every rule
  *  (another hotel's Duty Manager, a day off moved, two people trading), never one that bends a rule. */
@@ -1716,13 +1723,15 @@ function rbMgmtHabits(week) {
  *  becomes a working day on a shift that fits (enough rest, no night ↔ day, not too many days in a row), or a PH day
  *  when they are owed one. Requests, leave and PH asked for are never touched. */
 function rbOneOff(I, res) {
+  if ((I.rules || {}).oneOff === false) return;   // ⚙ Must rule: one day off a week each (editable per person on their card)
   const dates = Array.from({ length: 7 }, (_, d) => roAdd(I.week, d)), R = Object.assign({ minRest: 11, maxRun: 12, maxHours: 9, nightSwitch: true }, I.rules || {});
   let changed = false;
   I.people.forEach(p => {
     const row = res.cells[p.key]; if (!row) return;
     const pre = (I.pre || {})[p.key] || {}, G = I.groups[p.group]; if (!G) return;
-    const mine = dates.filter(dt => !pre[dt] && /^(OFF|O|DO|RD)$/i.test(String(row[dt] || '').trim()));
-    const asked = dates.filter(dt => pre[dt] && rbKind(pre[dt]) === 'off').length;
+    const flex = (I.flexOff || {})[p.key] || [];   // planner-given rest days: not requests, the rule can take them back
+    const mine = dates.filter(dt => (!pre[dt] || flex.includes(dt)) && /^(OFF|O|DO|RD)$/i.test(String(row[dt] || '').trim()));
+    const asked = dates.filter(dt => pre[dt] && !flex.includes(dt) && rbKind(pre[dt]) === 'off').length;
     let extra = mine.length + asked - Math.max(rbOffsDue(I, p, dates), asked);
     if (extra <= 0) return;
     const nm = typeof roStaff !== 'undefined' && roStaff[p.key] ? roStaff[p.key].name.split(' ')[0] : p.key;
@@ -2667,7 +2676,8 @@ function rbRulesHtml() {
     ${card('🌴', 'Vacation',
       row('Vacation days a year', 'earned a little every day; change one person on their card', step(R.vacDays || 30, 0, 60, "rbSetRule('vacDays',Math.max(0,Math.min(60,+this.value||30)))", 'days')))}
     ${card('🔒', 'Must & cover rules',
-      row('Agents never past 04:00', 'a night like 00:00 – 09:00 is for Duty Managers, Team Leaders and Supervisors; an Agent works 19:00 – 04:00 at the latest. Soft: bent only to cover an empty desk, and said out loud', ms(R.agentNightMust !== false, 'agentNightMust'))
+      row('One day off a week each', 'never two days off in one week; PH and leave don\'t count. The number is on each person\'s card (Days off). Soft: a second day off only when rest after nights truly needs it, and said out loud', ms(R.oneOff !== false, 'oneOff'))
+      + row('Agents never past 04:00', 'a night like 00:00 – 09:00 is for Duty Managers, Team Leaders and Supervisors; an Agent works 19:00 – 04:00 at the latest. Soft: bent only to cover an empty desk, and said out loud', ms(R.agentNightMust !== false, 'agentNightMust'))
       + row('Duty Managers, Team Leaders, Managers keep their shift', 'their static shift is never traded away to cover. Soft: only to cover an empty desk, and said out loud', ms(R.mgrStaticMust !== false, 'mgrStaticMust'))
       + row('Spread days off in a hotel', 'never two people of the same hotel off on the same day while another day has room', ms(R.spreadOffs !== false, 'spreadOffs')))}
     ${card('🏨', 'Hotels & managers',

@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v749-must-rules';
+const CACHE_NAME = 'ibis-ops-shell-v750-one-off';
 
 const SHELL_FILES = [
   './',
