@@ -204,6 +204,15 @@ function rbDeepNight(code) { const x = rbParse(code); return !!x && x.type === '
 /** Who may work a shift: the titles set for it (e.g. nights: Supervisor, Duty Manager), else everyone. */
 /** Never sent to this hotel (set on their card: "🚫 not to Ibis"). */
 function rbNoGo(p, g) { return !!(p && p.noGo && p.noGo.length && g != null && rbBaseGroup(g) !== rbBaseGroup(p.group || '') && p.noGo.includes(rbBaseGroup(g))); }
+/** 🌙 An Agent is never put on a night (00:00 – 09:00 and the like): too hard on them — not as their shift,
+ *  not as a cover, a move or a fill. A night fixed on their own card stays their own choice. */
+function rbAgentNight(p, s) {
+  if (!p || !/\bagent\b/i.test(p.title || '')) return false;
+  const x = rbParse(s); if (!x) return false;
+  if ((x.e % 1440) <= 240 && x.e > x.s) return false;   // ending by 04:00 (like 19:00 – 04:00) is the most an Agent works
+  if (p.fixed && rbNorm(p.fixed) === (rbNorm(s) || s)) return false;   // a night fixed on their own card stays their choice
+  return x.e > 1440 || x.type === 'night';
+}
 /** Rule "Home Team Leader for night gaps" (rules.tlHome, off unless set): a Team Leader may take a Supervisors' night
  *  at their own hotel, before a Supervisor is lent from another hotel. Never at another hotel. */
 function rbTlHome(I, g, p, s) {
@@ -211,7 +220,7 @@ function rbTlHome(I, g, p, s) {
   const G = (I.groups || {})[g] || {}; if ((G.post || '') !== (p.post || '') || rbBaseGroup(g) !== rbBaseGroup(p.group || '')) return false;
   const who = (G.who || {})[rbNorm(s) || s]; return !!(who && who.length && rbIsNight(rbNorm(s) || s));
 }
-function rbMayWork(I, g, p, s) { if (rbNoGo(p, g)) return false; if (rbCoversShift(I, g, p, s)) return true; /* 🔁 a deputy may always do the colleague's shift they cover */ if (p && p.group && g && rbBaseGroup(p.group) !== rbBaseGroup(g) && !rbMovable(p)) return false; /* only Duty Managers, Supervisors and people marked "can be moved" ever work at another hotel */ if (p && (((I.groups || {})[g] || {}).post || '') !== (p.post || '')) return false; const who = (((I.groups || {})[g] || {}).who || {})[rbNorm(s) || s]; return !who || !who.length || who.includes((p && p.title) || ''); }
+function rbMayWork(I, g, p, s) { if (rbAgentNight(p, s)) return false;   /* 🌙 Agents never on nights */ if (rbNoGo(p, g)) return false; if (rbCoversShift(I, g, p, s)) return true; /* 🔁 a deputy may always do the colleague's shift they cover */ if (p && p.group && g && rbBaseGroup(p.group) !== rbBaseGroup(g) && !rbMovable(p)) return false; /* only Duty Managers, Supervisors and people marked "can be moved" ever work at another hotel */ if (p && (((I.groups || {})[g] || {}).post || '') !== (p.post || '')) return false; const who = (((I.groups || {})[g] || {}).who || {})[rbNorm(s) || s]; return !who || !who.length || who.includes((p && p.title) || ''); }
 /** 🔁 "Covers for" as a list: one colleague (older cards) or several, at their own hotel or another one. */
 function rbCoversList(p) { const c = p && p.covers; if (Array.isArray(c)) return c.filter(x => typeof x === 'string' && x); return typeof c === 'string' && c ? [c] : []; }
 /** 🔁 "Covers for": the colleague's own shift (their fixed or usual one) at the colleague's hotel. */
@@ -300,6 +309,7 @@ function rbSolve(I) {
       const xc = first.cells[x.key] || {}, worked = dates.map(dt => xc[dt]).filter(v => rbParse(v) && !rbParse(v).note);
       const usual = x.fixed || worked.sort((a, b) => worked.filter(v => v === b).length - worked.filter(v => v === a).length)[0];
       if (!usual) return;
+      if (rbAgentNight(p, usual)) return;                                       // 🌙 an Agent never covers a night
       const away = rbBaseGroup(p.group) !== rbBaseGroup(x.group), days = [];
       dates.forEach(dt => {
         const v = xc[dt] || '';
@@ -368,6 +378,8 @@ function rbSolve(I) {
     rbBreakRuns(I, res);
     rbOneOff(I, res);
     rbSoftLanding(I, res);
+    rbSpreadOffs(I, res);   // 🗓 never two people of one hotel off on the same day (soft)
+    rbDeskRescue(I, res);   // ⚠️ the day is covered no matter what: every bend is written under Decisions
     if (I.noOff) { const nm = k => typeof roStaff !== 'undefined' && roStaff[k] ? roStaff[k].name.split(' ')[0] : k;
       rbFreezes(I.rules).filter(f => f.to >= I.week && f.from <= roAdd(I.week, 6)).forEach(f => res.notes.push({ key: '', date: f.from > I.week ? f.from : I.week, auto: true, text: `🚫 Day-off freeze ${roDayLbl(f.from)} → ${roDayLbl(f.to)}: ${(f.allow || []).length ? f.allow.map(nm).join(', ') + ' take their day off inside it' : 'nobody is off'}; everyone else works through and takes their day off after. Managers as usual.` }));
       I.people.filter(p => (p.cut || []).some(x => x.owed)).forEach(p => { const x = p.cut.find(y => y.owed); res.notes.push({ key: p.key, date: x.ends, auto: true, text: `✂️ ${nm(p.key)} still has ${x.owed} day${x.owed === 1 ? '' : 's'} off from before the cut-off (${roDayLbl(x.ends)}): never two in one week, so give it after the cut-off or as a PH.` }); }); }
@@ -409,6 +421,7 @@ function rbDeskLast(I, res) {
       const d = dates.indexOf(gap.date);
       I.people.forEach(q => {
         if (!rbDeskStandIn(I, q, gap.group)) return;
+        if (rbAgentNight(q, gap.shift)) return;                                 // 🌙 Agents never on nights
         const v = (res.cells[q.key] || {})[gap.date], x = rbParse(v);
         if (!x || x.note || ((I.pre || {})[q.key] || {})[gap.date]) return;           // working that day at home, not a shift they asked for
         const c2 = _rbClone(res.cells); c2[q.key][gap.date] = `${gap.shift} - ${rbShortU(rbBaseGroup(gap.group), hotels)}`;
@@ -440,6 +453,121 @@ function rbDeskLast(I, res) {
     res.problems = rbProblems(I, res.cells, res.cover);
     const nm = typeof roStaff !== 'undefined' && roStaff[best.q.key] ? roStaff[best.q.key].name.split(' ')[0] : best.q.key;
     (res.notes = res.notes || []).push({ key: best.q.key, date: best.gap.date, auto: true, text: `🛎 ${nm} (${rbBaseGroup(best.q.group)}) covers the ${rbBaseGroup(best.gap.group)} desk on ${RB_DAYS[best.d]} (${best.gap.shift}): otherwise nobody would be on that desk. From the nearest hotel, their own desk stays covered${best.next ? `; ${best.next === 1 ? 'the next day' : 'the next ' + best.next + ' days'} they work ${best.gap.shift} at home, for their rest` : ''}.` });
+  }
+}
+/** ⚠️ Nobody on a desk, still, after every gentler way: the day is covered no matter what — someone's day off,
+ *  a hotel lock, a shift pattern bends, in the order that costs the least, and every bend is written under
+ *  Decisions so it can be reviewed. Truly impossible only when nobody can work that day at all (leave, gone,
+ *  or the desk would empty where they are): then it says so plainly and the hour stays red. */
+function rbDeskRescue(I, res) {
+  if (!res || !res.cells) return;
+  const dates = rbDates7(I), hotels = Object.keys(I.groups);
+  const empt = x => x.kind === 'short' && (x.desk || !x.have) && !(I.groups[x.group] || {}).post;
+  const deskShort = (P, g) => P.filter(x => empt(x) && (!g || x.group === g)).length;
+  const own = (P, k) => P.filter(x => x.key === k && /^(rest|switch|back|run|long|offs)$/.test(x.kind)).length;
+  const leaveRe = /^(AL|ALA|SL|EL|ML|UL|CL|V|VAC|BL|LWP|TRN)$/i;
+  const told = new Set();
+  const BEND = { off: 'their day off (⚙ work-a-day-off is on)', move: 'the keep-them-home rule', lock: 'their hotel lock', shift: 'their shift pattern', static: 'their static shift', agentNight: 'an Agent on a night' };
+  for (let guard = 0; guard < 20; guard++) {
+    const P = rbProblems(I, res.cells), gaps = P.filter(empt);
+    if (!gaps.length) return;
+    let best = null;
+    gaps.forEach(gap => {
+      const d = dates.indexOf(gap.date), gb = rbBaseGroup(gap.group); if (d < 0) return;
+      I.people.forEach(q => {
+        if ((q.post || '') !== ((I.groups[gap.group] || {}).post || '')) return;               // a bell boy never covers the front desk
+        if (((I.pre || {})[q.key] || {})[gap.date]) return;                                     // a day they asked for, or a day gone by: untouched
+        const v = (res.cells[q.key] || {})[gap.date] || '';
+        if (v === '\u2014' || leaveRe.test(String(v).trim())) return;                          // not employed this week, or on leave: never
+        const away = rbBaseGroup(q.group || '') !== gb, working = !!rbParse(v), bend = [];
+        if (!working) {
+          if ((I.rules || {}).offWorked !== true) return;                                       // ⚙ "work a day off" off: nobody loses a day off
+          if (/^PH/i.test(String(v).trim())) return;                                            // a PH day is owed leave: never taken
+          if (dates.filter(dt => { const w = (res.cells[q.key] || {})[dt] || ''; return !rbParse(w) && w !== '\u2014' && !leaveRe.test(String(w).trim()); }).length < 2) return;   // never their only day off
+          bend.push('off');
+        }
+        if (away && !rbMovable(q)) bend.push('move');
+        if (away && (q.move === false || q.home || q.lock)) bend.push('lock');
+        if (away && rbNoGo(q, gap.group)) return;                                                  // 🚫 never to this hotel: a Must, never bent
+        const gn = rbNorm(gap.shift) || gap.shift;
+        if (q.fixed && rbNorm(q.fixed) !== gn) {
+          if (/duty manager|team leader|^manager$|^asst\.? manager$/i.test(q.title || '')) {
+            if ((I.rules || {}).mgrStaticMust !== false) return;                                // 🔒 a Duty Manager, Team Leader or Manager keeps their static shift (Must)
+            bend.push('static');
+          } else bend.push('shift');
+        }
+        if (q.allowed && q.allowed.length && !q.allowed.includes(gn)) bend.push('shift');
+        const who = (((I.groups || {})[gap.group] || {}).who || {})[gn]; if (who && who.length && !who.includes(q.title || '')) bend.push('shift');
+        if (rbAgentNight(q, gap.shift)) { if ((I.rules || {}).agentNightMust === false) bend.push('agentNight'); else return; }   // 🌙 Must by default: an Agent never past 04:00
+        const c2 = _rbClone(res.cells);
+        c2[q.key][gap.date] = away ? `${gap.shift} - ${rbShortU(gb, hotels)}` : gap.shift;
+        const P2 = rbProblems(I, c2);
+        if (deskShort(P2) >= deskShort(P)) return;                                              // it has to put someone on an empty desk
+        if (deskShort(P2, q.group) > deskShort(P, q.group)) return;                             // and never empties the desk they leave
+        if (own(P2, q.key) > own(P, q.key)) return;                                             // 🔒 rest, run and days-off rules are Must: never bent
+        const w = { off: 8, move: 4, lock: 7, shift: 5, static: 20, agentNight: 30 };
+        const cost = bend.reduce((t, b) => t + (w[b] || 5), 0) + (away ? rbHotelDist(q.group, gap.group, I.rules) : 0) + (working ? 3 : 0) + P2.length * 0.01;
+        if (!best || cost < best.cost) best = { cost, q, gap, d, cells: c2, bend, away };
+      });
+    });
+    if (!best) {
+      gaps.forEach(gap => {
+        const k = gap.group + '|' + gap.date + '|' + gap.shift; if (told.has(k)) return; told.add(k);
+        (res.notes = res.notes || []).push({ key: '', date: gap.date, auto: true, text: `\u26a0\ufe0f ${rbBaseGroup(gap.group)} on ${RB_DAYS[dates.indexOf(gap.date)]} (${gap.shift}): nobody can cover it \u2014 everyone is on leave, gone, or the only desks they can leave would go empty${rbIsNight(gap.shift) ? '; and an Agent never takes a night' : ''}. This one needs someone from outside.` });
+      });
+      return;
+    }
+    res.cells = best.cells;
+    try { res.cover = rbCover(I, res.cells); } catch (_) {}
+    res.problems = rbProblems(I, res.cells, res.cover);
+    const nm = typeof roStaff !== 'undefined' && roStaff[best.q.key] ? roStaff[best.q.key].name.split(' ')[0] : best.q.key;
+    const bent = best.bend.length ? ' Bent: ' + best.bend.map(b => BEND[b]).join(', ') + '.' : '';
+    (res.notes = res.notes || []).push({ key: best.q.key, date: best.gap.date, auto: true, text: `\u26a0\ufe0f ${nm}${best.away ? ` (${rbBaseGroup(best.q.group)})` : ''} covers the ${rbBaseGroup(best.gap.group)} desk on ${RB_DAYS[best.d]} (${best.gap.shift}) \u2014 the desk would be empty otherwise.${bent} Check it is right.` });
+  }
+}
+/** 🗓 Days off spread through the week: never two people of one hotel off on the same day while another day has
+ *  room. A day off after a night stays (rest is a Must), a day they asked for stays, managers keep theirs; a move
+ *  never costs coverage. Soft rule (⚖️ Rules): bent only when the day needs it. One move per person a week. */
+function rbSpreadOffs(I, res) {
+  if (!res || !res.cells || (I.rules || {}).spreadOffs === false) return;
+  const dates = rbDates7(I);
+  const isOff = v => !!v && !rbParse(v) && rbKind(v) === 'off';
+  const cost = P => P.filter(x => x.kind === 'short').length * 100 + P.filter(x => x.kind === 'thin').length * 5 + P.length;
+  const done = new Set();
+  for (let guard = 0; guard < 30; guard++) {
+    const c0 = cost(rbProblems(I, res.cells));
+    let best = null;
+    Object.keys(I.groups).forEach(g => {
+      if (I.groups[g].post) return;
+      const ppl = I.people.filter(p => rbBaseGroup(p.group) === rbBaseGroup(g));
+      if (ppl.length < 3) return;
+      const offCount = d => ppl.filter(p => isOff((res.cells[p.key] || {})[dates[d]])).length;
+      dates.forEach((dt, d) => {
+        const oc = offCount(d); if (oc < 2) return;
+        ppl.forEach(p => {
+          if (done.has(p.key) || rbMgrP(p)) return;
+          if (((I.pre || {})[p.key] || {})[dt] || !isOff((res.cells[p.key] || {})[dt])) return;   // asked-for days and working days stay
+          const sh = rbNorm(p.fixed) || rbNorm(p.usual);
+          if (!sh || !I.groups[g].shifts.includes(sh) || !rbMayWork(I, g, p, sh)) return;
+          dates.forEach((dt2, d2) => {
+            if (d2 === d || offCount(d2) > oc - 2) return;                                        // only a day with clearly fewer offs
+            const v2 = (res.cells[p.key] || {})[dt2] || '';
+            if (!rbParse(v2) || rbParse(v2).note || ((I.pre || {})[p.key] || {})[dt2]) return;    // a plain working day they can give
+            const c2 = _rbClone(res.cells); c2[p.key][dt] = sh; c2[p.key][dt2] = 'OFF';
+            const cst = cost(rbProblems(I, c2)); if (cst > c0) return;                            // never costs coverage, rest or wishes
+            const score = cst * 100 - (oc - offCount(d2));
+            if (!best || score < best.score) best = { score, cells: c2, p, dt, dt2, d, d2, g };
+          });
+        });
+      });
+    });
+    if (!best) return;
+    done.add(best.p.key);
+    res.cells = best.cells;
+    try { res.cover = rbCover(I, res.cells); } catch (_) {}
+    res.problems = rbProblems(I, res.cells, res.cover);
+    const nm = typeof roStaff !== 'undefined' && roStaff[best.p.key] ? roStaff[best.p.key].name.split(' ')[0] : best.p.key;
+    (res.notes = res.notes || []).push({ key: best.p.key, date: best.dt, auto: true, text: `🗓 ${nm}'s day off moves ${RB_DAYS[best.d]} → ${RB_DAYS[best.d2]}: days off spread through the week, so ${rbBaseGroup(best.g)} never has two people off on one day.` });
   }
 }
 function rbDates7(I) { return Array.from({ length: 7 }, (_, d) => roAdd(I.week, d)); }
@@ -2509,6 +2637,7 @@ function rbRulesHtml() {
   const row = (title, hint, ctl, off) => `<div class="rr-row${off ? ' off' : ''}"><div class="rr-l"><b>${title}</b>${hint ? `<small>${hint}</small>` : ''}</div><div class="rr-c">${ctl}</div></div>`;
   const step = (val, min, max, set, unit) => `<div class="rr-step"><button type="button" aria-label="Less" onclick="rbStep(this,-1)">−</button><input type="number" inputmode="numeric" min="${min}" max="${max}" value="${val}" onchange="${set}">${unit ? `<span>${unit}</span>` : ''}<button type="button" aria-label="More" onclick="rbStep(this,1)">+</button></div>`;
   const sw = (on, set) => `<label class="rr-sw"><input type="checkbox" ${on ? 'checked' : ''} onchange="${set}"><i></i></label>`;
+  const ms = (on, id) => `<select class="rb-ms" onchange="rbSetRule('${id}',this.value==='must');rbRender()"><option value="must"${on ? ' selected' : ''}>Must</option><option value="soft"${on ? '' : ' selected'}>Soft: bent to cover</option></select>`;
   const card = (ico, title, body) => `<div class="rr-card"><div class="rr-hd"><span>${ico}</span>${title}</div>${body}</div>`;
   const mgrs = Object.keys(roStaff).filter(k => rbMgrP({ title: rbTitle(k) }) && !((rbPeople[k] || {}).deleted)).map(k => (roStaff[k].name || k).split(' ')[0]);
   const hh = h => String(h % 24).padStart(2, '0') + ':00';
@@ -2537,6 +2666,10 @@ function rbRulesHtml() {
       + row('PH each', 'a week normally has one day off (4 a month)', step(R.phMax == null ? 1 : R.phMax, 0, 3, "rbSetRule('phMax',Math.max(0,Math.min(3,+this.value||0)))", ''), !R.givePh))}
     ${card('🌴', 'Vacation',
       row('Vacation days a year', 'earned a little every day; change one person on their card', step(R.vacDays || 30, 0, 60, "rbSetRule('vacDays',Math.max(0,Math.min(60,+this.value||30)))", 'days')))}
+    ${card('🔒', 'Must & cover rules',
+      row('Agents never past 04:00', 'a night like 00:00 – 09:00 is for Duty Managers, Team Leaders and Supervisors; an Agent works 19:00 – 04:00 at the latest. Soft: bent only to cover an empty desk, and said out loud', ms(R.agentNightMust !== false, 'agentNightMust'))
+      + row('Duty Managers, Team Leaders, Managers keep their shift', 'their static shift is never traded away to cover. Soft: only to cover an empty desk, and said out loud', ms(R.mgrStaticMust !== false, 'mgrStaticMust'))
+      + row('Spread days off in a hotel', 'never two people of the same hotel off on the same day while another day has room', ms(R.spreadOffs !== false, 'spreadOffs')))}
     ${card('🏨', 'Hotels & managers',
       row('Walking order', 'people are moved from the nearest hotel first: ' + rbWalkOrder(rbGroupsAll(), R).map(x => escapeHtml(x)).join(' → '), `<span class="rb-walk">${rbWalkOrder(rbGroupsAll(), R).map((x, i, L) => `<button class="rb-opt" ${i ? '' : 'disabled'} onclick="rbWalkMove(${escapeHtml(JSON.stringify(x))},-1)" title="Move ${escapeHtml(x)} nearer the start">◀ ${escapeHtml(rbShortU ? x.split(' ')[0] : x)}</button>`).join('')}</span>`)
       + row('Keep everyone in their own hotel', R.lend === false ? 'nobody is moved, by the builder or in suggestions' : 'off: moved only when a shift would be empty, one pair of hotels a week', sw(R.lend === false, "rbSetRule('lend',!this.checked);rbRender()"))
