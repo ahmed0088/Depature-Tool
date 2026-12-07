@@ -225,11 +225,7 @@ function brAsk(raw) {
   const box = document.getElementById('brAnswers');
   if (!box) return;
   const qi = document.getElementById('brQ'); if (qi) qi.value = '';   // sent means sent: don't leave the question sitting in the bar
-  if (!q) {   // a photo alone is a question too
-    const waiting = typeof brPeekPhoto === 'function' ? brPeekPhoto() : null;
-    if (!waiting) return;
-    q = 'Look at this photo from the hotel: what do you see, and what should I do next?';
-  }
+  if (!q) return;
   // commands
   let m;
   if ((m = q.match(/^(?:fix|bug|broken|change)\s*[:\-]\s*(.+)$/i))) { brTabShow('fix'); document.getElementById('brFixText').value = m[1]; return; }
@@ -295,17 +291,16 @@ function brAsk(raw) {
     <textarea id="brTeachA" class="tt-textarea" placeholder="Write the answer the way you'd explain it to a new colleague…"></textarea>
     <button class="btn gold" onclick="brTeach(brCurrentQ, document.getElementById('brTeachA').value)">Save for the team</button></details>`;
   brCurrentQ = q;
-  const photo = typeof brTakePhoto === 'function' ? brTakePhoto() : null;
   document.getElementById('brHero')?.remove();
-  const you = `<div class="br-you">${escapeHtml(q)}${photo ? `<img src="${photo.thumb}" alt="">` : ''}</div>`;
+  const you = `<div class="br-you">${escapeHtml(q)}</div>`;
   box.insertAdjacentHTML('beforeend', you);
   const youEl = box.lastElementChild;
   box.insertAdjacentHTML('beforeend', html);
   while (box.children.length > 16) box.firstElementChild.remove();
   setTimeout(() => { try { (youEl.isConnected ? youEl : box.lastElementChild)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (_) {} }, 40);
   box.dataset.q = vkey;
-  if (goOnline) boSearch(q, photo && photo.data);
-  else if (photo && typeof boSearch === 'function') boSearch(q, photo.data);
+  if (goOnline) boSearch(q);
+  else if (typeof boSearch === 'function') boSearch(q);
 }
 
 function brVote(i, v, btn) {
@@ -498,7 +493,7 @@ function brRenderThink() {
   if (ans && !ans.children.length) ans.innerHTML = `<div class="br-hero" id="brHero">
     <div class="br-hero-ava">🧠</div>
     <b>Your assistant</b>
-    <p>Ask me anything about the shift, the guests or the app. Snap a photo of a screen, a document or a room problem and I'll read it.</p>
+    <p>Ask me anything about the shift, the guests or the app.</p>
     <div class="br-hero-chips">
       <button onclick="brAsk('Sum up my shift: what first, what next?')">✨ Sum up my shift</button>
       <button onclick="brAsk('What is most urgent right now?')">🔥 What is urgent now?</button>
@@ -689,12 +684,9 @@ function brBuild() {
         <div class="br-pane" data-t="learned"><div id="brLearned"></div></div>
       </div>
       <div id="brPro" class="br-pro"></div>
-      <div id="brPhotoChip"></div>
       <form class="br-ask" onsubmit="event.preventDefault();brTabShow('think');brAsk(document.getElementById('brQ').value)">
-        <button class="br-cam" type="button" aria-label="Send a photo" onclick="document.getElementById('brPhoto').click()">📷</button>
         <input id="brQ" type="search" autocomplete="off" placeholder="Message your assistant…"/>
         <button class="br-send" type="submit" aria-label="Send">➤</button>
-        <input id="brPhoto" type="file" accept="image/*" capture="environment" style="display:none" onchange="brPhotoPicked(this)">
       </form>
     </div>`;
   el.addEventListener('click', e => { if (e.target === el) brClose(); });

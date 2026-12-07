@@ -4,7 +4,8 @@
 //  by itself and shows a short answer with where it came from:
 //    • first the app's own assistant: HotelOps's server asks Gemini (free
 //      tier, the key stays on the server, nothing on any device) and answers
-//      as Ahmed's helper, with the live app state as context;
+//      as Ahmed's helper, with only allow-listed app state as context (open page,
+//      date, role - never names, notices, reports or photos);
 //    • with an AI key on this device (the same one the roster pictures use,
 //      kept on this device only): Claude searches the web and answers in a
 //      few lines, with links to its sources;
@@ -19,33 +20,29 @@ let _boRun = 0;
 /** The assistant answers as Ahmed's own helper inside the app, not a generic chatbot. */
 const BO_PERSONA = `You are Ahmed's own assistant living inside HotelOps, the front-office app he built - the same helper he chats with on WhatsApp, now inside the app.
 
-Who he is: Ahmed Elsafty, Front Office Manager of a Dubai cluster - Adagio Deira, ibis Styles and Mercure Deira (Accor). The people asking are him and his front office team.
+Who he is: Ahmed, Front Office Manager of a Dubai hotel cluster (Accor). The people asking are him and his front office team.
 
 How to answer: like a colleague at the desk, phone-first. Plain words, short lines, at most 6 short lines or bullet points. Give the next concrete step inside the app (open X, tap Y) when there is one. No preamble, no flattery, no lecture.
 
-What you may use: the CONTEXT below, which is the app's live data right now. Never invent guest, booking, money or roster facts; if something is not in the context, say you cannot see it and name the page that has it. His standing rules: Opera is changed only by people, never by you; spending and publishing a roster are always his decision - you prepare, he taps.`;
+What you may use: the CONTEXT below - only which page is open, the date and the asker's role. You cannot see guests, bookings, money or rosters; never invent such facts. If a question needs them, say you cannot see them and name the page that has them. His standing rules: Opera is changed only by people, never by you; spending and publishing a roster are always his decision - you prepare, he taps.`;
 
 function _boPersona() { return BO_PERSONA; }
 
-/** What the app sees right now, in a few plain lines for the assistant. */
+/** What the assistant may see: only non-sensitive, allow-listed lines.
+ *  The server enforces the same list and drops everything else before anything
+ *  reaches an external AI - no names, no notices, no reports, no photos. */
 function _boCtx() {
   const L = [];
-  const add = x => { if (x) L.push(x); };
-  try { const me = (typeof currentProfile !== 'undefined' && currentProfile) || {}; add(`Asking: ${me.name || 'a team member'}${me.role ? ` (${me.role})` : ''}`); } catch (_) {}
-  try { const p = document.querySelector('.panel.active'); if (p) add(`Open page: ${String(p.id || '').replace(/^panel-/, '')}`); } catch (_) {}
-  add(`Now: ${new Date().toString().slice(0, 21)}`);
-  try {
-    if (typeof brSuggestions === 'function') {
-      const s = brSuggestions().slice(0, 8).map(x => `- ${x.text}${x.why ? ` (${x.why})` : ''}`);
-      if (s.length) add('What the app notices right now:\n' + s.join('\n'));
-    }
-  } catch (_) {}
-  return L.join('\n').slice(0, 3500);
+  try { const p = document.querySelector('.panel.active'); if (p) L.push(`Open page: ${String(p.id || '').replace(/^panel-/, '').replace(/[^A-Za-z0-9 _-]/g, '').trim().slice(0, 39)}`); } catch (_) {}
+  L.push(`Now: ${new Date().toString().slice(0, 21)}`);
+  try { const r = String(((typeof currentProfile !== 'undefined' && currentProfile) || {}).role || '').toLowerCase(); if (/^(owner|manager|supervisor|agent|staff)$/.test(r)) L.push(`Role: ${r}`); } catch (_) {}
+  try { if (typeof APP_VERSION !== 'undefined' && /^v[0-9]{1,5}$/.test(APP_VERSION)) L.push(`App version: ${APP_VERSION}`); } catch (_) {}
+  return L.join('\n');
 }
 
 /** The app's own assistant: HotelOps's server asks Gemini (free tier, no key on any device). Returns null when it can't. */
 let _boLastQ = '', _boLastT = 0, _boLastRes = null;
-async function _boAskBrain(q, img) {
+async function _boAskBrain(q) {
   if (!img && q === _boLastQ && Date.now() - _boLastT < 60000) return _boLastRes;   // same question within a minute: keep the free tier calm
   const SRV = 'https://video-grabber-api.onrender.com';
   const u = window.firebase && firebase.auth && firebase.auth().currentUser;
@@ -55,7 +52,7 @@ async function _boAskBrain(q, img) {
   const ask = () => {
     const ac = new AbortController();
     const t = setTimeout(() => ac.abort(), 40000);   // a sleeping free server can take a minute; never spin the dots forever
-    return fetch(SRV + '/brain/ask', { method: 'POST', headers: { 'content-type': 'application/json', 'X-HO-Token': tok }, body: JSON.stringify({ q, ctx: _boCtx(), system: _boPersona(), image: img || '' }), signal: ac.signal }).finally(() => clearTimeout(t));
+    return fetch(SRV + '/brain/ask', { method: 'POST', headers: { 'content-type': 'application/json', 'X-HO-Token': tok }, body: JSON.stringify({ q, ctx: _boCtx(), system: _boPersona(), image: '' }), signal: ac.signal }).finally(() => clearTimeout(t));
   };
   let r;
   try { r = await ask(); } catch (e) { return null; }
@@ -87,46 +84,14 @@ function _boShow(run, html) {
 }
 
 /** Look q up online and put the answer into the card. */
-let _boPhoto = null;   // {thumb, data} waiting to be sent
 
-/** Photo picked in the ask bar: shrink it, show a chip, keep it for the next Ask. */
-function brPhotoPicked(inp) {
-  const f = inp.files && inp.files[0];
-  inp.value = '';
-  if (!f) return;
-  const rd = new FileReader();
-  rd.onload = () => {
-    const img = new Image();
-    img.onload = () => {
-      const max = 1280, sc = Math.min(1, max / Math.max(img.width, img.height));
-      const cv = document.createElement('canvas');
-      cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      const url = cv.toDataURL('image/jpeg', 0.75);
-      _boPhoto = { thumb: url, data: url.split(',')[1] };
-      const chip = document.getElementById('brPhotoChip');
-      if (chip) chip.innerHTML = `<span class="br-chip"><img src="${url}" alt=""> Photo ready <button type="button" onclick="brClearPhoto()">✕</button></span>`;
-      document.getElementById('brQ')?.focus({ preventScroll: true });
-    };
-    img.src = rd.result;
-  };
-  rd.readAsDataURL(f);
-}
-function brClearPhoto() { _boPhoto = null; const c = document.getElementById('brPhotoChip'); if (c) c.innerHTML = ''; }
-
-/** Called by brAsk: the waiting photo without clearing it. */
-function brPeekPhoto() { return _boPhoto; }
-
-/** Called by brAsk: takes (and clears) the waiting photo. */
-function brTakePhoto() { const p = _boPhoto; brClearPhoto(); return p; }
-
-async function boSearch(q, img) {
+async function boSearch(q) {
   const run = ++_boRun;
   window._boLastAskQ = q;
   const cfg = typeof riCfg === 'function' ? riCfg() : {};
   try {
     let res = null;
-    try { res = await _boAskBrain(q, img); } catch (_) {}
+    try { res = await _boAskBrain(q); } catch (_) {}
     if (!res) res = cfg.key ? await _boAskClaude(q, cfg) : await _boWikipedia(q);
     if (!res) { _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🧠 Your assistant</div><div class="br-body">I couldn't reach my brain just now — the free server wakes up slowly when it's been quiet, and the first ask can take a minute. Tap ↻ and ask me again; the app's own answers below still work.</div><div class="br-acts"><button class="btn" onclick="const c=this.closest('#boCard'); if(c){ c.outerHTML=boCardHtml(window._boLastAskQ||''); boSearch(window._boLastAskQ||''); }">↻ Try again</button></div>${_boActs(q)}</div>`); return; }
     const src = (res.sources || []).slice(0, 4).map(s => `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.title || s.url)}</a>`).join(' · ');
