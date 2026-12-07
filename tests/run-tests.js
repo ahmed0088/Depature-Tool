@@ -264,6 +264,14 @@ console.log('\nNationality report');
      /id: 'whoOn'[\s\S]{0,1200}run:/.test(bu),
      /function brSendQ\(\)/.test(br) && /onsubmit="event\.preventDefault\(\);brSendQ\(\)"/.test(br) && /function brQKey\(e\)[\s\S]{0,300}brSendQ\(\)/.test(br)],
     [true, true, true, true, true]); }
+{ const br = fs.readFileSync(path.join(ROOT, 'brain.js'), 'utf8'), ba = fs.readFileSync(path.join(ROOT, 'brain-agent.js'), 'utf8'), bu = fs.readFileSync(path.join(ROOT, 'brain-understand.js'), 'utf8');
+  check('AI chat composer clears on send (v775): brSendQ clears the box before brAsk runs, an empty second send sends nothing, and both brAsk wrappers — roster commands in brain-agent.js, sure team requests in brain-understand.js — clear the box before answering without reaching brAsk',
+    [/function brClearQ\(\)[\s\S]{0,400}getElementById\('brQ'\)[\s\S]{0,200}value = ''/.test(br),
+     /function brSendQ\(\)[\s\S]{0,700}brClearQ\(\);[\s\S]{0,200}brAsk\(q\)/.test(br),
+     /if \(!String\(q \|\| ''\)\.trim\(\) && !_brPhoto\) return;/.test(br),
+     /window\.brAsk = function \(q\) \{[\s\S]{0,600}brClearQ\(\)[\s\S]{0,300}if \(baTry\(q\)\)/.test(ba),
+     /window\.brAsk = function \(q\) \{[\s\S]{0,600}brClearQ\(\)[\s\S]{0,700}if \(buRun\(u\.cmd/.test(bu)],
+    [true, true, true, true, true]); }
 { const br = fs.readFileSync(path.join(ROOT, 'brain.js'), 'utf8'), st = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8'), html3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   check('AI Chat (v773): the dedicated window reuses the one Assistant sheet — brOpenFull/brToggleFull/brCloseFull exist, the sheet gets a .br-full mode with Back and Full-chat buttons, and the menu opens it (no data-panel="aichat", so page-matching never tries showPanel(\'aichat\'))',
     [/function brOpenFull\(/.test(br), /function brToggleFull\(/.test(br), /function brCloseFull\(/.test(br),

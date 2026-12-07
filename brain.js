@@ -285,12 +285,25 @@ function brQKey(e) {
  *  completes, one way or the other. */
 let _brLastSendQ = '';
 window._brLastSendQ = _brLastSendQ;
+/** Clear the composer at once (v775): a send must leave the box the moment
+ *  it is sent, before any answer is waited for. The old code only cleared
+ *  inside brAsk — but brAsk is wrapped at runtime (brain-agent.js answers
+ *  roster commands like "who's working tomorrow?" first, and
+ *  brain-understand.js answers sure team requests first), and either wrapper
+ *  can answer and return without ever reaching brAsk — so the answer
+ *  rendered while the question stayed sitting in the box, looking stuck. */
+function brClearQ() {
+  const qi = document.getElementById('brQ');
+  if (qi) { qi.value = ''; try { brGrowQ(); } catch (_) {} }
+}
 function brSendQ() {
   const qi = document.getElementById('brQ'); const q = qi ? qi.value : '';
   if (String(q || '').trim()) { _brLastSendQ = String(q); window._brLastSendQ = _brLastSendQ; }
+  if (!String(q || '').trim() && !_brPhoto) return;   // an empty tap, or Enter + submit firing together: nothing to send, and no duplicate bubble
+  brClearQ();   // sent means sent: clear now, before brAsk or any wrapper can answer, throw or return early
   try { brTabShow('think'); brAsk(q); }
   catch (e) {
-    if (qi) { qi.value = ''; try { brGrowQ(); } catch (_) {} }
+    brClearQ();
     const box = document.getElementById('brAnswers');
     if (box) {
       document.getElementById('brHero')?.remove();

@@ -308,6 +308,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const inner = window.brAsk;
     if (typeof inner !== 'function' || inner.__bu) return;
     window.brAsk = function (q) {
+      // v775: same composer trap as the roster-command wrapper — a sure team
+      // request answered here returns without reaching brAsk in brain.js, so
+      // clear the box first (brSendQ already did; this covers direct asks).
+      if (typeof brClearQ === 'function') brClearQ(); else { const _q = document.getElementById('brQ'); if (_q) _q.value = ''; }
       try {
         const u = buUnderstand(q);
         if (u.sure && (u.c.n.length || ['build', 'balance', 'problems', 'mine', 'titleNo'].includes(u.it.id))) {

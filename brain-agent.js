@@ -232,6 +232,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (typeof ask === 'function' && !ask.__ba) {
       window.brAsk = function (q) {
         brTabShow('think');
+        // v775: a command answered here (e.g. a roster question) used to return
+        // without ever reaching brAsk in brain.js — the only place the composer
+        // was cleared — so the answer appeared while the question stayed in the
+        // box. Clear here too; brSendQ already cleared first, so for a normal
+        // send this is a no-op, and it also covers direct asks from chips.
+        if (typeof brClearQ === 'function') brClearQ(); else { const _q = document.getElementById('brQ'); if (_q) _q.value = ''; }
         if (baTry(q)) {
           const box = document.getElementById('brAnswers'), res = box && box.querySelector('.ba-res:last-child');
           if (res) res.insertAdjacentHTML('beforebegin', `<div class="br-you">${escapeHtml(String(q || ''))}</div>`);
