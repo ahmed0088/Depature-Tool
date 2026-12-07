@@ -4669,6 +4669,28 @@ const haAsync = (async () => {
   check('Accor Loop: the report counts', out.rep, [1, 1, 1, 1, false]);
 })();
 
+// ── Opera scan: saved authenticator key (TOTP, v778) ──
+{ const OSC = require(path.join(ROOT, 'opera-scan-core.js'));
+  const K = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; // RFC 6238 Appendix B SHA-1 test secret ("12345678901234567890" in Base32), not a real key
+  check('Opera scan TOTP matches the RFC 6238 SHA-1 reference codes (6-digit truncation)',
+    [OSC.totpCode(K, 59000), OSC.totpCode(K, 1111111109000), OSC.totpCode(K, 1111111111000), OSC.totpCode(K, 1234567890000), OSC.totpCode(K, 2000000000000), OSC.totpCode(K, 20000000000000)],
+    ['287082', '081804', '050471', '005924', '279037', '353130']);
+  const threw = f => { try { f(); return 'no throw'; } catch (_) { return 'threw'; } };
+  check('Opera scan key setup accepts an otpauth link or messy typing, and refuses bad keys',
+    [OSC.parseOtpKey('otpauth://totp/Accor:staff?secret=' + K + '&issuer=Microsoft'), OSC.parseOtpKey(' gezd gnbv-gy3t qojq gezdgnbvgy3tqojq '), threw(() => OSC.parseOtpKey('')), threw(() => OSC.parseOtpKey('GEZDGNBV!')), threw(() => OSC.parseOtpKey('GEZDG'))],
+    [K, K, 'threw', 'threw', 'threw']);
+  check('Opera scan saved-code timing waits out an about-to-change or already-used code',
+    [JSON.stringify(OSC.freshCode(K, '', 45000)), JSON.stringify(OSC.freshCode(K, '', 59000)), JSON.stringify(OSC.freshCode(K, '287082', 45000))],
+    [JSON.stringify({ code: '287082', waitMs: 0 }), JSON.stringify({ code: '', waitMs: 1200 }), JSON.stringify({ code: '', waitMs: 15200 })]);
+  const oscS = fs.readFileSync(path.join(ROOT, 'opera-scan.js'), 'utf8');
+  check('Opera scan auto-sends the saved-key code through the existing private code path',
+    [/ho_opera_totp_v1/.test(oscS), /async function maybeAutoCode/.test(oscS), /ref\('operaCloudCode'\)\.set\(\{tag:w\.tag,code:f\.code,at:Date\.now\(\)\}\)/.test(oscS)],
+    [true, true, true]);
+  check('Opera scan keeps the key on the device: no Firebase/database write carries the setup key',
+    [/smallSet\(TOTP_KEY,v\)/.test(oscS), !/ref\([^)]*\)\.set\([^)]*secret/.test(oscS), !/fbSet\([^)]*TOTP/.test(oscS)],
+    [true, true, true]);
+}
+
 Promise.all([nhAsync, ogAsync, haAsync, nxAsync]).then(() => {
   console.log(`\n${pass} passed · ${fail} failed`);
   process.exit(fail ? 1 : 0);
