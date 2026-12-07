@@ -35,7 +35,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-check-compat.js"></script>
 
 <!-- App styles -->
-<meta name="ho-version" content="v762"/>
+<meta name="ho-version" content="v763"/>
 <link rel="stylesheet" href="styles.css"/>
 <link rel="stylesheet" href="pro.css"/>
 <link rel="stylesheet" href="immig-page.css"/>
@@ -4665,8 +4665,9 @@ function clearImmig() {
   };
 
   function inInput() {
-    const t = document.activeElement?.tagName;
-    return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT';
+    const a = document.activeElement;
+    const t = a?.tagName;
+    return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || !!a?.isContentEditable;
   }
   function activePanel() {
     return document.querySelector('.panel.active')?.id?.replace('panel-', '') || '';
@@ -4706,8 +4707,8 @@ function clearImmig() {
       return;
     }
 
-    // ── ? — cheat sheet (always, even in input) ─────────
-    if (e.key === '?' && !e.ctrlKey && !e.metaKey) {
+    // ── ? — cheat sheet (only when not typing: in a field, ? is just a question mark) ─────────
+    if (e.key === '?' && !e.ctrlKey && !e.metaKey && !inInput()) {
       e.preventDefault();
       document.getElementById('kbModal').classList.toggle('open');
       return;
