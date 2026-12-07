@@ -287,7 +287,7 @@ document.addEventListener('DOMContentLoaded', () => {
       window.brBuild = function () {
         build.apply(this, arguments);
         const f = document.querySelector('#brSheet .br-ask');
-        if (f && !document.querySelector('#brSheet .bu-quick')) f.insertAdjacentHTML('afterend', buQuickHtml());
+        if (f && !document.querySelector('#brSheet .bu-quick')) f.insertAdjacentHTML('beforebegin', buQuickHtml());
         const q = document.getElementById('brQ'); if (q) q.placeholder = 'Just say it: "Ahmed is not coming tomorrow", "keep Alex away from Ali"…';
       };
       window.brBuild.__bu = true;

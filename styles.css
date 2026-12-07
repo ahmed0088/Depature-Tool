@@ -5991,3 +5991,13 @@ select.adm-input { cursor: pointer; }
 .br-hero-chips button:hover { border-color: var(--accent); transform: translateY(-1px); }
 .br-next { margin-top: 14px; flex: 0 0 auto; }
 .br-next summary { cursor: pointer; font-size: .78rem; font-weight: 700; color: var(--text2); padding: 10px 4px; }
+
+
+/* ── Assistant chat: breathing room (v758) ── */
+.br-close-bar { display: none !important; }
+#brSheet .bu-quick { order: 1; padding: 6px 14px; }
+#brPhotoChip { order: 2; }
+.br-ask { order: 3; }
+.br-pro .br-hit { margin-top: 6px; }
+.br-hero { padding: 18px 18px 12px; }
+.br-hero-ava { width: 64px; height: 64px; font-size: 2rem; }

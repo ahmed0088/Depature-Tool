@@ -516,7 +516,29 @@ function brOpen(tab) {
   document.getElementById('brSheet').classList.add('open');
   if (!wasOpen) try { history.pushState({ brOpen: 1 }, ''); } catch (_) {}   // the phone's back gesture closes Ops Brain
   brTabShow(tab || 'think');
-  if (!tab || tab === 'think') setTimeout(() => document.getElementById('brQ')?.focus({ preventScroll: true }), 60);
+  if (!tab || tab === 'think') setTimeout(() => { const q = document.getElementById('brQ'); if (q) q.value = ''; q?.focus({ preventScroll: true }); brProactive(); }, 300);
+}
+
+/** The assistant speaks first: real things it noticed, and the AI sum-up at most every 30 min. */
+function brProactive() {
+  try {
+    const ans = document.getElementById('brAnswers');
+    if (!ans) return;
+    const s = brSuggestions();
+    if (s.length && (!ans.children.length || document.getElementById('brHero'))) {
+      document.getElementById('brHero')?.remove();
+      const top = s.slice(0, 3);
+      ans.insertAdjacentHTML('beforeend', `<div class="br-card bo-card br-pro"><div class="br-kind">🧠 Your assistant</div>
+        <div class="br-body bo-ans">I kept an eye on the shift. ${top.length} thing${top.length > 1 ? 's' : ''} need${top.length > 1 ? '' : 's'} you:</div>
+        ${top.map(x => `<button class="br-hit" onclick="${x.go.startsWith('tab:') ? `brTabShow('${x.go.slice(4)}')` : `brClose();brGo('${x.go}')`}">${x.icon} ${escapeHtml(x.text)}</button>`).join('')}</div>`);
+      setTimeout(() => ans.lastElementChild?.scrollIntoView({ block: 'start' }), 60);
+    }
+    const last = +(_brLS.get('brain_brief_t', 0) || 0);
+    if (s.length && Date.now() - last > 30 * 60000 && typeof boBrief === 'function') {
+      _brLS.set('brain_brief_t', Date.now());
+      setTimeout(() => boBrief(), 700);
+    }
+  } catch (_) {}
 }
 function brClose(fromBack) {
   const el = document.getElementById('brSheet');
