@@ -14,12 +14,13 @@
 //    { v: 773, date: '2026-12-08', title: 'One-line headline',
 //      groups: { new: [...], improved: [...], fixed: [...] } }
 //  A group item is a plain string, or { ico, title, what, does, try }
-//  where `try` is 'assistant' or a panel name ('roster', 'departures' …).
+//  where `try` is 'assistant', 'aichat' (the dedicated AI Chat window) or a panel name ('roster', 'departures' …).
 //  `coming` is for the next update (labelled "Coming next", never "Fixed").
 //  Old entries ({ v, items: [...] }) still render, ungrouped.
 // ═══════════════════════════════════════════════════════════
 
 const WHATS_NEW = [
+  { v: 773, date: "2026-12-07", title: "AI Chat gets its own window", groups: {new: [{ ico: "💬", title: "AI Chat — a dedicated window, just the chat", what: "The Assistant now has its own full window: tap AI Chat in the menu, or Full chat at the top of the Assistant, and everything else disappears — just the chat thread and the message box. The old side panel still works the same way.", does: "Ask without the rest of the app crowding in. Back returns you to the page you came from.", try: "aichat" }], improved: [{ ico: "🧹", title: "Same chat, no second copy", what: "The full window is the same Assistant underneath — your thread, photo send, mic and quick chips all work exactly as before, in the big window and in the side panel.", does: "Nothing to relearn, and nothing can drift out of step between two chats." }] } },
   { v: 772, date: "2026-12-07", title: "A calmer Assistant — and a smarter What’s new", groups: {new: [{ ico: "📷", title: "Send a photo to the Assistant", what: "Tap the photo button in the Assistant's message box to send a photo from your phone. It shows in the chat as a thumbnail you can remove before sending.", does: "Show the Assistant a roster photo, a room note or a report instead of describing it — the photo stays on this device only and is never sent to any outside AI.", try: "assistant" }, { ico: "📰", title: "What's new, rebuilt", what: "Release notes now look like ChatGPT and Claude's: each update has a headline and a date, its changes grouped as New, Improved and Fixed, and older versions you can open one at a time.", does: "Catch up on an update in seconds, and find an older change without scrolling a long list." }], improved: [{ ico: "💬", title: "Assistant (Ops Brain) is one clean chat thread now", what: "Notices, questions and answers flow in a single conversation, with a tidy needs-you strip and a bigger message box you can type several lines in. You can also send a photo with your message — photos stay on this device and are never sent to any outside AI.", does: "Less scrolling and fewer gaps — the conversation reads top to bottom like a chat.", try: "assistant" }, { ico: "🎛️", title: "Assistant tabs are a proper segmented control", what: "Chat, Health, Fix requests and Learned are one tidy control, and the quick chips — someone is sick, day off, vacation — sit in a scrollable row just above the message box.", does: "Find the right tab and the right quick action without hunting.", try: "assistant" }], fixed: ["Fixed the “not defined” errors reported from Home and Nationality (v399 / v495): the app no longer crashes if a script is still loading or a cached copy is out of step — the version is now shared on window, What is new reads it safely, the shift load and the Nationality buttons only call functions that exist, and a new test locks this in."] } },
   { v: 725, title: "Monthly Check, tidier", groups: {improved: ["Monthly Check now has a shorter overview and three detail tabs: Fix entries, Totals & charts, and Rules & evidence. Booking differences use aligned tables with expandable entry controls; charts and source checks stay organized separately."], fixed: ["Fixed automatic-audit startup for As posted (Gross Revenue). The startup check now verifies the full scan request, including its report amount basis, before dispatch. Your hotel, month, report amounts and package choices are preserved. Concurrent imports share a result only for the same collected scan, hotel, department, account and preparation mode."] } },
   { v: 716, title: "Monthly reports, easier to find", groups: {improved: ["Manual reports are easy to find in Monthly Check: upload the journal, Reservation Detail and both activity logs, then choose Compare my reports. The loaded filenames stay visible.", "Opera report amount is saved per hotel. Choose Net Revenue or As posted (Gross Revenue); automatic collection verifies that exact selection before using the file. A different amount basis cannot start financial corrections.", "Monthly Reservation Detail now uses the selected month with Stay Dates and Departures, which includes overlapping guests without adding an unnecessary 60 days. The console names the report and dates while waiting for its finished file."] } },
@@ -1341,7 +1342,7 @@ function wnSplit(t) {
 //  Entry format (new): { v, date, title, groups: { new, improved, fixed, coming } }
 //  Each group item is a plain string (split like before) or an object:
 //    { ico, title, what, does, try }
-//  `try` is 'assistant' (opens Ops Brain) or a panel name ('roster',
+//  `try` is 'assistant' (opens Ops Brain), 'aichat' (opens the dedicated AI Chat window) or a panel name ('roster',
 //  'departures', 'home', …) — it adds a "Try it" button that closes this
 //  modal and opens that place. Old entries ({ v, items: [...] }) still
 //  work: they render as one ungrouped list, exactly as before.
@@ -1365,12 +1366,13 @@ function wnItem(i) {
 function wnFlatItems(e) { const out = []; wnEntryGroups(e).forEach(g => g.items.forEach(i => out.push(Object.assign({ v: e.v, group: g.key, glabel: g.label }, wnItem(i))))); return out; }
 function wnTryBtn(x) {
   if (!x.try) return '';
-  const label = x.try === 'assistant' ? 'Try it — open Assistant' : 'Try it';
+  const label = x.try === 'assistant' ? 'Try it — open Assistant' : x.try === 'aichat' ? 'Try it — open AI Chat' : 'Try it';
   return `<button class="btn sm wn-try" type="button" data-wn-try="${escapeHtml(x.try)}">${escapeHtml(label)} →</button>`;
 }
 function wnTryGo(t) {
   if (!t) return;
   if (t === 'assistant') { if (typeof brOpen === 'function') { brOpen('think'); return; } }
+  if (t === 'aichat') { if (typeof brOpenFull === 'function') { brOpenFull('think'); return; } }
   if (typeof showPanel === 'function') showPanel(t);
 }
 /** one version → an expandable card: version, date, headline, grouped changes */
@@ -1393,7 +1395,7 @@ function wnSlideHtml(S, k) {
       ${x.title ? `<h3 class="wn-st">${escapeHtml(x.title)}</h3>` : ''}
       ${x.body ? `<div class="wn-sec"><span class="wn-lbl">What changed</span><p>${escapeHtml(x.body)}</p></div>` : ''}
       ${x.does ? `<div class="wn-sec does"><span class="wn-lbl">What it does for you</span><p>${escapeHtml(x.does)}</p></div>` : ''}
-      ${x.try ? `<button class="btn wn-try wn-try-slide" type="button" data-wn-try="${escapeHtml(x.try)}">${x.try === 'assistant' ? 'Try it — open Assistant' : 'Try it'} →</button>` : ''}
+      ${x.try ? `<button class="btn wn-try wn-try-slide" type="button" data-wn-try="${escapeHtml(x.try)}">${x.try === 'assistant' ? 'Try it — open Assistant' : x.try === 'aichat' ? 'Try it — open AI Chat' : 'Try it'} →</button>` : ''}
     </article>
     <div class="wn-nav"><button class="btn ghost wn-back" type="button"${k ? '' : ' disabled'}>← Back</button>
       <button class="btn gold wn-next" type="button">${k < S.length - 1 ? 'Next →' : 'Got it ✓'}</button></div>
