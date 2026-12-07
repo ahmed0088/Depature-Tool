@@ -287,6 +287,13 @@ console.log('\nNationality report');
      /br-full/.test(st) && /brBackBtn/.test(br) && /brFullBtn/.test(br),
      /brOpenFull\(\)/.test(html3) && !/data-panel="aichat"/.test(html3)],
     [true, true, true, true, true]); }
+{ const br = fs.readFileSync(path.join(ROOT, 'brain.js'), 'utf8'), ut = fs.readFileSync(path.join(ROOT, 'utils.js'), 'utf8'), rd = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  check('README version + Assistant accessible names (v776): the README says the same version the app ships, and the Assistant controls a screen reader meets first — the message box, the close button and the sheet itself — all have accessible names (the box used to rely on its placeholder alone, the ✕ had none)',
+    [(rd.match(/\*\*Current version: (v\d+)\*\*/) || [])[1] === (ut.match(/APP_VERSION = '(v\d+)'/) || [])[1],
+     /<textarea id="brQ"[^>]*aria-label="Message your assistant"/.test(br),
+     /class="br-x"[^>]*aria-label="Close Assistant"/.test(br),
+     /role="dialog" aria-modal="true" aria-label="Ops Brain"/.test(br)],
+    [true, true, true, true]); }
 { const ctx = vm.createContext({ window: {}, document: { readyState: 'loading', addEventListener() {} }, localStorage: { getItem() { return null; }, setItem() {} }, console, URL, btoa: s => Buffer.from(s, 'binary').toString('base64'), unescape, encodeURIComponent });
   ctx.window = ctx; vm.runInContext(fs.readFileSync(path.join(ROOT, 'dtcm-fill.js'), 'utf8'), ctx); const K = ctx.hoDtcmFill;
   const P = K.parseLines(['Monday, December 1, 2025 36,859 6,209 1,242 3,025 4,322 2,432 1,080 115 143', 'Thursday, December 4, 2025 41,432 6,291 1,472 3,367 4,810 2,701 -35,810 119 143', 'Total 1,483,529 215,500 45,706.77 119,668.19 170,498 - 73,980.60 1,600.00 4,003 4,433']);

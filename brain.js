@@ -796,7 +796,7 @@ function brBuild() {
   el.className = 'br-overlay';
   el.innerHTML = `
     <div class="br-sheet" role="dialog" aria-modal="true" aria-label="Ops Brain">
-      <div class="br-head"><button id="brBackBtn" class="br-back" type="button" onclick="brCloseFull()" style="display:none" aria-label="Back to the app">←</button><span class="br-ava">🧠</span><div><b>Assistant</b><small>Lives in HotelOps · knows your hotels</small></div><button id="brFullBtn" class="br-full-btn" type="button" onclick="brToggleFull()" title="Open full chat — a dedicated window, just the chat">⛶ Full chat</button><button class="br-x" onclick="brClose()">✕</button></div>
+      <div class="br-head"><button id="brBackBtn" class="br-back" type="button" onclick="brCloseFull()" style="display:none" aria-label="Back to the app">←</button><span class="br-ava">🧠</span><div><b>Assistant</b><small>Lives in HotelOps · knows your hotels</small></div><button id="brFullBtn" class="br-full-btn" type="button" onclick="brToggleFull()" title="Open full chat — a dedicated window, just the chat">⛶ Full chat</button><button class="br-x" onclick="brClose()" aria-label="Close Assistant">✕</button></div>
       <div class="br-tabs">
         <button class="br-tab" data-t="think" onclick="brTabShow('think')"><span class="br-tab-i" aria-hidden="true">💡</span> <span class="br-tab-t">Chat</span></button>
         <button class="br-tab" data-t="health" onclick="brTabShow('health')"><span class="br-tab-i" aria-hidden="true">🩺</span> <span class="br-tab-t">Health</span></button>
@@ -824,7 +824,7 @@ function brBuild() {
         <form class="br-ask" onsubmit="event.preventDefault();brSendQ()">
           <input type="file" id="brPhoto" accept="image/*" hidden onchange="brPhotoChosen(this)">
           <button type="button" class="br-cam" onclick="brPhotoPick()" aria-label="Send a photo" title="Send a photo — it stays on this device, never sent to outside AI">📷</button>
-          <textarea id="brQ" rows="3" autocomplete="off" placeholder="Message your assistant…" oninput="brGrowQ()" onkeydown="brQKey(event)"></textarea>
+          <textarea id="brQ" aria-label="Message your assistant" rows="3" autocomplete="off" placeholder="Message your assistant…" oninput="brGrowQ()" onkeydown="brQKey(event)"></textarea>
           <button class="br-send" type="submit" aria-label="Send">➤</button>
         </form>
         <div class="br-privacy">Photos stay on this device — never sent to external AI.</div>

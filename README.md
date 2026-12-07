@@ -6,7 +6,7 @@ HotelOps is a front-office operations app for daily hotel shift work, built for 
 
 It is a single-page, no-build-step web app: plain HTML, CSS and JavaScript, installable as a PWA, served from GitHub Pages. Data syncs live between colleagues through Firebase, and the app shell keeps working offline.
 
-**Current version: v772** (see `index.html`, `meta name="ho-version"`).
+**Current version: v776** (see `index.html`, `meta name="ho-version"`).
 
 ---
 
@@ -93,6 +93,8 @@ Key rules that matter when using these modules:
 
 `brain*.js` is an on-device assistant. It answers hotel questions (pool, gym, bar…), understands plain requests like “freeze days off from the 1st to the 15th”, and takes you to the right page. It suggests the next step from what is loaded right now and from your own usage habits, and the team can teach it answers (“remember: question = answer”).
 
+Since v773 it also opens as its own full window — **AI Chat** (menu → AI Chat, or **Full chat** at the top of the Assistant) — the same chat, just full-screen, with Back returning you to the page you came from. Sending a message no longer gets stuck: an online answer gives up after 20 seconds with a Try again button, and the message leaves the box the moment you send (v775).
+
 **Privacy boundary (v768):** the assistant sends only allow-listed context (page, date, role) to an external AI — no photos and no guest names. The core Brain runs locally and calls no paid AI services for its on-device answers.
 
 ### Across the whole app
@@ -112,7 +114,7 @@ Key rules that matter when using these modules:
 
 ```
 index.html            Shell: nav, panels, modals, login
-styles.css pro.css themes.css   Styling and themes
+styles.css pro.css themes.css design-system.css   Styling and themes (design-system.css loads last: one card, button, form and type system)
 manifest.json sw.js   PWA install and offline cache
 setup-account.html    First Owner account
 firebase-config.js    Firebase web config (public by design; rules protect data)
@@ -165,7 +167,7 @@ node tests/run-tests.js            # regression tests (also run by GitHub Action
 
 ### Set it up for a hotel
 
-1. Create a Firebase project and enable **Realtime Database** and **Authentication (Email/Password)**. `SETUP.md` has step-by-step instructions, rewritten for the current app (v772).
+1. Create a Firebase project and enable **Realtime Database** and **Authentication (Email/Password)**. `SETUP.md` has step-by-step instructions, rewritten for the current app.
 2. Put your project's web config in **`firebase-config.js`**. A Firebase *web* API key is not a secret: it only identifies the project. Your data is protected by the **database rules** below, not by hiding the key. Do not put passwords or private keys in this file.
 3. Create the first Owner account with `setup-account.html`. After that, add users from the admin panel.
 4. Host the folder on any static host. This repo is served by GitHub Pages from `main`.
@@ -228,7 +230,12 @@ The service worker sees the new version and refreshes users' cached files.
 
 ## Current status & known limitations
 
-- **Actively developed** — v772 at the time of this rewrite, with frequent small version bumps, tests, and “What's new” entries after every update.
+- **Actively developed** — v776 at the time of this rewrite, with frequent small version bumps, tests, and “What's new” entries after every update.
+- **Since v772:**
+  - **v776 — one clean design:** `design-system.css` (loaded last) gives every panel the same cards, buttons, forms and text. Assistant tabs read in full — they size to their words and scroll instead of cutting “Fix requests” to “Fix” — the Departures tray sits above the bottom nav, KPI numbers shrink instead of clipping, modal forms stack to one column, and buttons are 44px tall on phones.
+  - **v775 — the message leaves the box when you send it:** the composer clears the moment you send, before the answer is looked up — including after roster questions, which used to leave the question sitting in the box.
+  - **v774 — a pro loading screen:** a glowing logo, a percent that counts up smoothly, a shimmering progress bar, and live steps (a spinning ring while a step runs, a green tick when it is done, the file count — “70 of 170” — as a chip). It respects reduced-motion settings.
+  - **v773 — AI Chat gets its own window:** the Assistant opens full-screen from the menu (AI Chat) or the Full chat button — the same chat, not a second copy. Sending no longer gets stuck: online answers give up after 20 seconds with a Try again button, and “Who's working today” is answered from the roster instead of looping “Did you mean”.
 - **Tests:** `node tests/run-tests.js` runs the real app code against anonymised fixtures and checks answers verified by hand (DTCM month-end tally, which rooms need fixing, hotel TD settings, nationality spellings). Tests also run on every push via GitHub Actions. When you fix a bug, add a check for it so it cannot come back (`tests/README.md`).
 - **Live sync needs a connection;** offline mode covers the app shell and local data only.
 - **Trend history starts from first use** and cannot be backfilled.
