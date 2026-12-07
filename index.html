@@ -35,7 +35,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-check-compat.js"></script>
 
 <!-- App styles -->
-<meta name="ho-version" content="v772"/>
+<meta name="ho-version" content="v773"/>
 <link rel="stylesheet" href="styles.css"/>
 <link rel="stylesheet" href="pro.css"/>
 <link rel="stylesheet" href="immig-page.css"/>
@@ -497,6 +497,10 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
   <div class="nav-item active" onclick="showPanel('home')" id="nav-home" data-panel="home">
     <div class="nav-icon">🏠</div>Home
     <span class="nav-badge" id="badge-home">—</span>
+  </div>
+  <!-- AI Chat is not a panel: it opens the Assistant in its own full window (brOpenFull in brain.js). No data-panel on purpose, so page-matching code never tries showPanel('aichat'). -->
+  <div class="nav-item" onclick="brOpenFull()" id="nav-aichat">
+    <div class="nav-icon">💬</div>AI Chat
   </div>
   <div class="nav-item" onclick="showPanel('departures')" id="nav-departures" data-panel="departures">
     <div class="nav-icon">🚪</div>Departures
@@ -5325,6 +5329,10 @@ async function appInit() {
 
   <!-- Scrollable panel grid -->
   <div class="mob-more-grid">
+    <button class="mob-more-item" onclick="brOpenFull();closeMobMore()">
+      <span class="mob-item-icon">💬</span>
+      AI Chat
+    </button>
     <button class="mob-more-item" data-panel="shifts" onclick="showPanel('shifts');closeMobMore()">
       <span class="mob-item-icon">⏰</span>
       <span class="mob-more-badge" id="mob-badge-shifts"></span>Shift Tasks
