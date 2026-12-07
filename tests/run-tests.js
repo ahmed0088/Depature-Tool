@@ -272,6 +272,15 @@ console.log('\nNationality report');
      /window\.brAsk = function \(q\) \{[\s\S]{0,600}brClearQ\(\)[\s\S]{0,300}if \(baTry\(q\)\)/.test(ba),
      /window\.brAsk = function \(q\) \{[\s\S]{0,600}brClearQ\(\)[\s\S]{0,700}if \(buRun\(u\.cmd/.test(bu)],
     [true, true, true, true, true]); }
+{ const sa = fs.readFileSync(path.join(ROOT, 'setup-account.html'), 'utf8'), sm = fs.readFileSync(path.join(ROOT, 'SETUP.md'), 'utf8');
+  check('Setup page has no gate password and no copied Firebase config (security): no gate password / gate screen / role picker, it loads firebase-config.js and uses its FIREBASE_CONFIG + HOTEL_ID + hoAppCheck(), the first account is always Owner, and a refused profile write (hotel already set up) deletes the Auth account just created',
+    [!/GATE_PASS|gatePass|checkGate|gateScreen|gateErr|Setup Password/.test(sa),
+     /<script src="firebase-config.js"><\/script>/.test(sa) && !/const FIREBASE_CONFIG/.test(sa) && !/const HOTEL_ID/.test(sa) && !/apiKey/.test(sa),
+     /firebase\.initializeApp\(FIREBASE_CONFIG\)/.test(sa) && /typeof hoAppCheck === 'function'/.test(sa) && /hotels\/\$\{HOTEL_ID\}\/users\/\$\{uid\}/.test(sa),
+     /role:\s*'owner'/.test(sa) && !/selectRole|role-grid|role-opt/.test(sa),
+     /PERMISSION_DENIED/.test(sa) && /cred\.user\.delete\(\)/.test(sa) && /already has its accounts set up/.test(sa),
+     !/gated by a setup password/i.test(sm) && /There is no setup password/.test(sm) && /the very first account/.test(sm)],
+    [true, true, true, true, true, true]); }
 { const br = fs.readFileSync(path.join(ROOT, 'brain.js'), 'utf8'), st = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8'), html3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   check('AI Chat (v773): the dedicated window reuses the one Assistant sheet — brOpenFull/brToggleFull/brCloseFull exist, the sheet gets a .br-full mode with Back and Full-chat buttons, and the menu opens it (no data-panel="aichat", so page-matching never tries showPanel(\'aichat\'))',
     [/function brOpenFull\(/.test(br), /function brToggleFull\(/.test(br), /function brCloseFull\(/.test(br),
