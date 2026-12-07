@@ -249,6 +249,14 @@ console.log('\nNationality report');
      (html2.match(/typeof applyShiftData === 'function'/g) || []).length === 2,
      /typeof natPickFile === 'function'/.test(html2) && /typeof natLoadFile === 'function'/.test(html2) && /typeof processNat === 'function'/.test(html2) && /typeof clearNat === 'function'/.test(html2)],
     [true, true, true, true]); }
+{ const bo = fs.readFileSync(path.join(ROOT, 'brain-online.js'), 'utf8'), bu = fs.readFileSync(path.join(ROOT, 'brain-understand.js'), 'utf8'), br = fs.readFileSync(path.join(ROOT, 'brain.js'), 'utf8');
+  check('AI chat never sticks (v773): the online ask has no undeclared variable, boSearch gives up after 20s, Claude and Wikipedia fetches are aborted, "who is on now" has a run, and the send button / Enter go through one guarded brSendQ',
+    [!/!img &&/.test(bo),
+     /const timer = setTimeout\(\(\) => \{\s*if \(done\) return; done = true;/.test(bo) && /\}, 20000\);/.test(bo),
+     /const ac = new AbortController\(\); const to = setTimeout\(\(\) => ac\.abort\(\), 15000\)/.test(bo) && /const ac2 = new AbortController\(\); const to2 = setTimeout\(\(\) => ac2\.abort\(\), 8000\)/.test(bo),
+     /id: 'whoOn'[\s\S]{0,1200}run:/.test(bu),
+     /function brSendQ\(\)/.test(br) && /onsubmit="event\.preventDefault\(\);brSendQ\(\)"/.test(br) && /function brQKey\(e\)[\s\S]{0,300}brSendQ\(\)/.test(br)],
+    [true, true, true, true, true]); }
 { const br = fs.readFileSync(path.join(ROOT, 'brain.js'), 'utf8'), st = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8'), html3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   check('AI Chat (v773): the dedicated window reuses the one Assistant sheet — brOpenFull/brToggleFull/brCloseFull exist, the sheet gets a .br-full mode with Back and Full-chat buttons, and the menu opens it (no data-panel="aichat", so page-matching never tries showPanel(\'aichat\'))',
     [/function brOpenFull\(/.test(br), /function brToggleFull\(/.test(br), /function brCloseFull\(/.test(br),
