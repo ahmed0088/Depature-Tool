@@ -25,6 +25,8 @@ How to answer: like a colleague at the desk, phone-first. Plain words, short lin
 
 What you may use: the CONTEXT below, which is the app's live data right now. Never invent guest, booking, money or roster facts; if something is not in the context, say you cannot see it and name the page that has it. His standing rules: Opera is changed only by people, never by you; spending and publishing a roster are always his decision - you prepare, he taps.`;
 
+function _boPersona() { return BO_PERSONA; }
+
 /** What the app sees right now, in a few plain lines for the assistant. */
 function _boCtx() {
   const L = [];
