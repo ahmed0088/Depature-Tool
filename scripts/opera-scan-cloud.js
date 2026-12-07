@@ -82,7 +82,7 @@ async function cleanup(FB,tag,status='cancelled'){
   const r={...(old||{}),v:1,tag,hotel:request?.hotel||E.HOTELOPS_HOTEL||'',target:old?.target||request?.target||null,at:old?.at||request?.at||Date.now(),finishedAt:Date.now(),state:status==='cancelled'?'cancelled':'failed',screens:old?.screens||[],reports:old?.reports||[],error:status==='cancelled'?'Stopped. No successful Opera changes are inferred.':'The cloud computer stopped before returning a complete result. Open its run for the startup error.'};
   await FB.put(key+'/result',r);
  }
- for(const p of ['operaCloudWant','operaCloudCode','operaCloudAuthChoice']){const v=await FB.get(p);if(v&&(v.tag===tag||Date.now()-Number(v.at||0)>600000))await FB.del(p);}
+ for(const p of ['operaCloudWant','operaCloudCode','operaCloudAuthChoice']){const v=await FB.get(p);if(v&&(v.tag===tag||(Number(v.at)>0&&Date.now()-Number(v.at)>600000)))await FB.del(p);}
  await FB.del(key+'/request');await FB.del('operaScanCancel/'+tag);
 }
 function storedReport(report){
