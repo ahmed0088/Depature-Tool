@@ -42,6 +42,12 @@ const K='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'; // RFC 6238 Appendix B SHA-1 test se
  await p.waitForFunction(()=>document.getElementById('oscCodeNote').textContent.includes('refused'),null,{timeout:10000});
  await p.waitForFunction(at=>window.store['hotels/h1/operaCloudCode']?.at>at,first.at,{timeout:45000});
  const second=await p.evaluate(()=>window.store['hotels/h1/operaCloudCode']);assert.ok(second.code!==first.code||second.at-first.at>=29000,'a refused challenge gets a fresh later code');
+ // number matching appears: with a saved key the app chooses the code path by itself, no tap needed
+ const a1=Date.now();await p.evaluate(at=>push('hotels/h1/operaCloudWant',{tag:'osctotp012345',at,state:'approval',expiresAt:at+300000,number:'42'}),a1);
+ await p.waitForFunction(()=>window.store['hotels/h1/operaCloudAuthChoice']?.method==='code',null,{timeout:10000});
+ assert.equal(await p.evaluate(()=>window.store['hotels/h1/operaCloudAuthChoice']?.tag),'osctotp012345');
+ assert.match(await p.locator('#oscApprovalNote').innerText(),/Switching to a six-digit code/,'the note shows the switch happening');
+ assert.match(await p.locator('#oscApprovalBox h3').innerText(),/Approve sign-in/);
  // Remove: no more automatic codes, typing works again
  await p.locator('[data-osc-action="key-remove"]').click();
  await p.waitForFunction(()=>document.getElementById('oscAuthLine').textContent.includes('type the code each run'));
