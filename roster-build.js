@@ -572,7 +572,7 @@ function rbDeskRescue(I, res) {
             if ((I.rules || {}).offWorked !== true) return;                                     // ⚙ "work a day off" off: nobody loses a day off
             if (/^PH/i.test(String(v).trim())) return;                                            // a PH day is owed leave: never taken
             const offsLeft = dates.filter(dt => { const w = (res.cells[q.key] || {})[dt] || ''; return !rbParse(w) && w !== '\u2014' && !leaveRe.test(String(w).trim()); }).length;
-            if (offsLeft < 2) { if (tier < 2 || offsLeft < 1) return; bend.push('onlyOff'); }     // tier 2 last resort: their only day off
+            if (offsLeft < 2) return;                                                              // never their only day off, not even as a last resort: one day off a week is guaranteed
             else bend.push('off');
           }
           if (away && !rbMovable(q)) bend.push('move');
