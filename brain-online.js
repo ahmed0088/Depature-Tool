@@ -106,6 +106,9 @@ function brPhotoPicked(inp) {
 }
 function brClearPhoto() { _boPhoto = null; const c = document.getElementById('brPhotoChip'); if (c) c.innerHTML = ''; }
 
+/** Called by brAsk: the waiting photo without clearing it. */
+function brPeekPhoto() { return _boPhoto; }
+
 /** Called by brAsk: takes (and clears) the waiting photo. */
 function brTakePhoto() { const p = _boPhoto; brClearPhoto(); return p; }
 

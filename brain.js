@@ -221,9 +221,14 @@ function brLookup(q) {
 }
 
 function brAsk(raw) {
-  const q = String(raw || '').trim();
+  let q = String(raw || '').trim();
   const box = document.getElementById('brAnswers');
-  if (!box || !q) return;
+  if (!box) return;
+  if (!q) {   // a photo alone is a question too
+    const waiting = typeof brPeekPhoto === 'function' ? brPeekPhoto() : null;
+    if (!waiting) return;
+    q = 'Look at this photo from the hotel: what do you see, and what should I do next?';
+  }
   // commands
   let m;
   if ((m = q.match(/^(?:fix|bug|broken|change)\s*[:\-]\s*(.+)$/i))) { brTabShow('fix'); document.getElementById('brFixText').value = m[1]; return; }
