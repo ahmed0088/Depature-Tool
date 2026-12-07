@@ -4367,3 +4367,21 @@ button,a,summary,select,input,label,[role="button"],[onclick]{touch-action:manip
 .wn-later { display: block; margin: 6px auto 2px; background: none; border: 0; color: var(--text2); font: 600 .8rem var(--font); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .wn-item[hidden], .wn-card[hidden] { display: none; }
 @media (max-width: 600px) { .wn-hero { padding: 12px; } .wn-hero-h { font-size: 1.05rem; } }
+
+/* ══════════════════════════════════════════════════════════════════
+   Workstream C — mobile layout / overflow / spacing (2026-12-07)
+   ══════════════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  /* KPI numbers shrink to their tile instead of clipping (tiles hide
+     overflow) — the same container-query pattern already used for the
+     Nationality / Purpose / Arrivals / In-House / No-show panels, applied
+     system-wide so Immigration, IT, TDA and the rest get it too. */
+  .kpi { min-width: 0; container-type: inline-size; }
+  .kpi-val { font-size: min(26px, 24cqi) !important; overflow-wrap: anywhere; }
+  .kpi-label { overflow-wrap: anywhere; }
+}
+@media (max-width: 480px) {
+  /* Roster person sheet: one field per line on small phones — two ~140px
+     columns squeeze times and names. (Beats the !important 2-col rule.) */
+  .rt-sheet .rt-form { grid-template-columns: 1fr !important; }
+}

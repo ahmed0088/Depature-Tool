@@ -6073,3 +6073,32 @@ select.adm-input { cursor: pointer; }
 @media (max-width: 700px) {
   .br-overlay.br-full .br-sheet { max-width: 100%; }
 }
+
+/* ══════════════════════════════════════════════════════════════════
+   Workstream C — mobile layout / overflow / spacing (2026-12-07)
+   Appended as one block so the rest of the file stays untouched.
+   ══════════════════════════════════════════════════════════════════ */
+@media (max-width: 768px) {
+  /* Departures selection tray: sit above the floating bottom nav (64px tall,
+     10px off the bottom) instead of hiding behind it at bottom:22px, and
+     never grow wider than the screen — min-width:340px used to beat
+     max-width:92vw on viewports below ~370px. */
+  .dep-sel-tray { left: 12px; right: 12px; transform: none; min-width: 0; max-width: none; flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+  .dep-sel-tray.visible { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  .dep-sel-tray-left { flex: 1 1 auto; min-width: 0; }
+  .dep-sel-tray-right { flex-wrap: wrap; }
+  .dep-sel-tray-btn { min-height: 40px; padding: 8px 12px; }
+
+  /* Touch targets: main buttons reach ~44px tall on phones (was 40px).
+     Scoped to .panel/.modal so the 36px page-header swipeable row keeps
+     its own size (pro.css, later file, same specificity) — and so this
+     still wins over the .btn rule in design-system.css when it is linked. */
+  .panel .btn, .modal .btn { min-height: 44px; }
+  .fchip { padding: 10px 14px; }
+}
+@media (max-width: 560px) {
+  /* Modal two-column forms stack: two ~140px columns are unreadable. */
+  .two-col { grid-template-columns: 1fr; }
+  /* Modals keep more of the screen for their content. */
+  .modal { padding: 20px 18px; }
+}
