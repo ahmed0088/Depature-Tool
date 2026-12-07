@@ -798,10 +798,10 @@ function brBuild() {
     <div class="br-sheet" role="dialog" aria-modal="true" aria-label="Ops Brain">
       <div class="br-head"><button id="brBackBtn" class="br-back" type="button" onclick="brCloseFull()" style="display:none" aria-label="Back to the app">←</button><span class="br-ava">🧠</span><div><b>Assistant</b><small>Lives in HotelOps · knows your hotels</small></div><button id="brFullBtn" class="br-full-btn" type="button" onclick="brToggleFull()" title="Open full chat — a dedicated window, just the chat">⛶ Full chat</button><button class="br-x" onclick="brClose()">✕</button></div>
       <div class="br-tabs">
-        <button class="br-tab" data-t="think" onclick="brTabShow('think')">💡 Chat</button>
-        <button class="br-tab" data-t="health" onclick="brTabShow('health')">🩺 Health</button>
-        <button class="br-tab" data-t="fix" onclick="brTabShow('fix')">🛠 Fix requests</button>
-        <button class="br-tab" data-t="learned" onclick="brTabShow('learned')">🧠 Learned</button>
+        <button class="br-tab" data-t="think" onclick="brTabShow('think')"><span class="br-tab-i" aria-hidden="true">💡</span> <span class="br-tab-t">Chat</span></button>
+        <button class="br-tab" data-t="health" onclick="brTabShow('health')"><span class="br-tab-i" aria-hidden="true">🩺</span> <span class="br-tab-t">Health</span></button>
+        <button class="br-tab" data-t="fix" onclick="brTabShow('fix')"><span class="br-tab-i" aria-hidden="true">🛠</span> <span class="br-tab-t">Fix requests</span></button>
+        <button class="br-tab" data-t="learned" onclick="brTabShow('learned')"><span class="br-tab-i" aria-hidden="true">🧠</span> <span class="br-tab-t">Learned</span></button>
       </div>
       <div class="br-scroll">
         <div class="br-pane br-chat" data-t="think"><div id="brAnswers"></div><details class="br-next" open><summary>💡 What I'd do next</summary><div id="brThink"></div></details></div>
