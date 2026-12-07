@@ -89,6 +89,7 @@ jobs:
           node tests/opera-scan-recovery.browser.test.js
           node tests/opera-scan-storage.browser.test.js
           node tests/opera-scan-totp.browser.test.js
+          node tests/opera-scan-session.browser.test.js
           node tests/opera-audit-bridge.browser.test.js
           node --test tests/opera-auth-window.test.js
           node tests/opera-auth-code.browser.test.js
