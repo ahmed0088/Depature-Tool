@@ -255,76 +255,166 @@ textarea {
    no-wrap rule, so on a phone "🛠 Fix requests" (~100px of label
    in a ~76px slot) wrapped onto two lines, grew taller than its
    siblings and clipped — uneven pills, cramped bar.
-   Now: ONE pattern for every tab bar / segmented control in the
-   app, built from the theme variables only:
-     equal widths   flex: 1 1 0 + min-width: 0 (every tab the
-                    same size, whatever its label)
-     one line       white-space: nowrap (a label never wraps)
-     never clips    overflow: hidden + text-overflow: ellipsis
-                    (a too-long label ends in … instead of
-                    breaking the row — the row keeps its height)
-     one height     min-height on the tab, so all tabs in a bar
-                    are the same height with or without an icon
-     one active     the active tab gets the card background and
-                    accent text — the same active treatment as
-                    .nav-item and .btn
+   Round 1 tried equal widths (flex: 1 1 0 + min-width: 0) with
+   ellipsis — and "Fix requests" came out as "Fix" on a phone.
+   Truncating a tab label is not a fix: it loses the meaning and
+   looks broken. So the pattern now is:
+     size to content  flex: 0 0 auto + min-width: max-content
+                      (every tab is exactly as wide as its own
+                      label + icon — nothing is squeezed)
+     one line         white-space: nowrap (a label never wraps)
+     never truncate   NO overflow: hidden, NO text-overflow:
+                      ellipsis on a tab or its label, ever — a
+                      control label is not free text
+     scrolls instead  the bar is overflow-x: auto with a hidden
+                      scrollbar, so a narrow phone scrolls the
+                      row cleanly rather than clipping a label
+     one height       min-height on the tab, so all tabs in a bar
+                      are the same height with or without an icon
+     one active       the active tab gets the card background and
+                      accent text — the same active treatment as
+                      .nav-item and .btn
+   Widths at 360px (sheet 360, bar inner ~324px, icons hidden):
+   Chat ~38 + Health ~50 + "Fix requests" ~89 + Learned ~55 =
+   ~232px + gaps — every label fits with ~80px to spare, no
+   scroll needed. At 320px the same row is ~244px in a ~296px
+   bar — still fits. From ~361px up the icons come back and the
+   row is ~343px; if it ever runs long it scrolls, never clips.
    Audited 2026-12-07 and already following this pattern, so
-   left alone: .adm-seg (settings), .shift-tab (shift tasks),
-   .rk-seg (roster), .dep-ftab (departure filters), .fchip
-   (filter chips), .bu-chip (assistant quick chips). The rules
+   left alone: .shift-tab (scroll row, flex-shrink: 0),
+   .rk-seg (scroll row), .dep-ftab (flex-shrink: 0),
+   .fchip (wrap / scroll row), .bu-chip (scroll row),
+   .ba-chips and .dpn-cat/.dpn-tpl (scroll rows, auto-width
+   buttons — nowrap only, no ellipsis anywhere). The rules
    below fix the ones that did not. */
 
 /* Assistant tabs: the pill bar in the sheet (and in full chat).
    brain.js wraps the icon in .br-tab-i and the label in
-   .br-tab-t so phones can drop the icon and keep the label. */
+   .br-tab-t so narrow phones can drop the icon and keep the label.
+   This overrides styles.css #brSheet .br-tab { flex: 1 } — equal
+   widths are what squeezed "Fix requests" down to "Fix". */
 #brSheet .br-tabs {
-  gap: var(--ho-s1);
-  overflow: hidden;
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
   align-items: stretch;
 }
+#brSheet .br-tabs::-webkit-scrollbar { display: none; }
 #brSheet .br-tab {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 0 0 auto;
+  min-width: max-content;
   min-height: 34px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--ho-s1);
-  padding: 7px 6px;
+  padding: 7px 10px;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   line-height: 1.2;
 }
 #brSheet .br-tab .br-tab-i { flex: none; font-size: .9em; line-height: 1; }
-#brSheet .br-tab .br-tab-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#brSheet .br-tab .br-tab-t { flex: none; white-space: nowrap; }
 #brSheet .br-tab:focus-visible { outline: none; box-shadow: var(--ho-ring); }
 /* The base .br-tab (styles.css) had no no-wrap rule at all. */
 .br-tab { white-space: nowrap; }
-/* Phones: the icon goes, the label stays — "Fix requests" on its
-   own fits a 320px phone; with the icon it does not. */
+/* Phones: the icon goes on the narrowest screens, the label
+   always stays — labels alone fit a 320px phone with room to
+   spare; with the icon they fit from ~361px up, and the row
+   scrolls cleanly below that rather than clipping anything. */
 @media (max-width: 480px) {
-  #brSheet .br-tab .br-tab-i { display: none; }
   #brSheet .br-tab { font-size: .74rem; }
 }
 @media (max-width: 360px) {
-  #brSheet .br-tabs { margin: 0 8px 10px; gap: 2px; }
-  #brSheet .br-tab { font-size: .7rem; padding: 7px 3px; }
+  #brSheet .br-tab .br-tab-i { display: none; }
+  #brSheet .br-tabs { margin: 0 8px 10px; gap: 4px; }
+  #brSheet .br-tab { font-size: .7rem; padding: 7px 8px; }
 }
 
-/* Other segmented controls: same pattern, same properties. */
+/* Assistant header: avatar, title + subtitle + Autopilot, Full
+   chat, ✕. Before: the title column had no min-width: 0 so it
+   could not shrink, and the ✕ had no flex: none so it could
+   squash — on a phone the subtitle wrapped into a cramped
+   column and the buttons crowded it. Now the title shrinks,
+   the buttons never squash, and on phones the avatar and gaps
+   shrink to give the title room. */
+#brSheet .br-head div { min-width: 0; }
+#brSheet .br-head small { line-height: 1.35; }
+#brSheet .br-x { flex: none; }
+#brSheet .br-full-btn, #brSheet .br-back { flex: none; }
+/* Autopilot switch lives inside the title column (brain-agent.js):
+   it never wraps mid-label and never forces the column wide. */
+#brSheet .bl-auto { white-space: nowrap; }
+@media (max-width: 480px) {
+  #brSheet .br-head { gap: 8px; padding: 12px 12px 10px; }
+  #brSheet .br-ava { width: 36px; height: 36px; font-size: 1.15rem; }
+}
+
+/* ── 8b · "Noticed for you": the cards under the tabs ──────────
+   brain-live.js blRenderNow renders these .bl-now cards at the
+   top of the Chat pane (the same words also feed the "needs you"
+   strip in the composer, .br-pro). A card's text is the whole
+   point — "11 arrivals have no nationality. The AI can read
+   the names and fill them." — so nothing here may ever cut it:
+   no line-clamp, no max-height, no overflow: hidden, no
+   ellipsis on the card or its title / why / buttons. The text
+   wraps naturally (overflow-wrap: anywhere stays) and the
+   cards keep their 8px rhythm. (Checked: no line-clamp exists
+   anywhere in the repo's CSS except a guest-name rule in
+   qr-maker.js, which is genuinely long free text.)
+   The strip in the composer (.br-pro-body) used to cap itself
+   at 32vh/38vh with its own scrollbar, which sliced a card
+   mid-sentence at the fold — the AI brief card included. That
+   cap is gone: the strip now grows to its content. It is
+   collapsed by default; the thread shrinks while it is open
+   and comes back when it is closed. */
+#brSheet #blNow .bl-now,
+.bl-now {
+  height: auto;
+  max-height: none;
+  overflow: visible;
+}
+.bl-now-t,
+.bl-now-t b,
+.bl-now-t small,
+.br-sug-t,
+.br-sug-t b,
+.br-sug-t small {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  max-height: none;
+  -webkit-line-clamp: unset;
+}
+.br-pro-body { max-height: none; overflow: visible; }
+#brSheet .br-composer .br-pro-body { max-height: none; overflow: visible; }
+
+/* Other segmented controls: same pattern, same properties.
+   .ba-chips and .dpn-cat/.dpn-tpl were already scroll rows with
+   auto-width buttons — nowrap only, no ellipsis anywhere — so
+   they stay exactly as they are. */
 .ba-chips button { white-space: nowrap; }
 .dpn-cat, .dpn-tpl { white-space: nowrap; }
+/* .pc-seg is a 3-way grid (Business / Leisure / Flight): its
+   labels fit their columns, so the phone rule's ellipsis goes —
+   a label that does not fit gets tighter padding, never "…". */
 @media (max-width: 768px) {
   .pc-seg button {
     min-width: 0;
     padding: 8px 4px;
     line-height: 1.2;
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow: visible;
+    text-overflow: clip;
   }
 }
+/* .adm-seg (admin modal: Users / Roles & access / Activity) had
+   the same ellipsis on its buttons in styles.css — removed here;
+   the labels fit their columns at both font sizes. */
+#adminModal .adm-seg .admin-tab-btn { overflow: visible; text-overflow: clip; }
 
 /* ── Navigation: sidebar + mobile bottom bar + More drawer ────
    Before: the sidebar item relied on pro.css for its no-wrap
@@ -337,7 +427,11 @@ textarea {
 .nav-item { white-space: nowrap; }
 .nav-item .nav-badge { flex-shrink: 0; }
 .mob-nav-btn { min-width: 0; }
-.mob-nav-lbl { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Bottom-bar labels (Home / Depart / Arrivals / Checklist /
+   More) are control labels too: no ellipsis. They are short
+   single words that fit their slots down to 320px, so the
+   label is never clipped — it just does not wrap. */
+.mob-nav-lbl { min-width: 0; white-space: nowrap; }
 .mob-more-item { min-width: 0; }
 .mob-more-item.mob-more-item-active {
   background: var(--accent-bg);
