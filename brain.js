@@ -269,10 +269,10 @@ function brAsk(raw) {
       </div>
     </div>`).join('');
   const isRoom = /^\s*(?:room\s*)?\d{3,4}\s*$/i.test(q);   // a room number got its own card above
-  // nothing in the app answers it: look it up online by itself
-  // (also when the best answer here only matches a word or two of the question: likely not what was asked)
+  // the assistant answers every question first; the app's own answers sit under it
+  // (when the server is unreachable the card below just shows the old online lookup)
   const strong = ranked.length && (() => { const d = new Set(brTokens(ranked[0].k.text + ' ' + ranked[0].k.title)); const w = qt.filter(x => x.length > 3); return !w.length || w.filter(x => d.has(x)).length / w.length >= 0.5; })();
-  const goOnline = !strong && !look.length && !isRoom && typeof boSearch === 'function' && q.length >= 4;
+  const goOnline = !isRoom && typeof boSearch === 'function' && q.length >= 4;
   if (goOnline && ranked.length) html = boCardHtml(q) + html;   // the web answer first, the app's weak guesses after it
   else if (goOnline) html += boCardHtml(q);
   else if (!ranked.length && !look.length && !isRoom) html += `<div class="br-card"><div class="br-title">I don't know this yet.</div><div class="br-body">Teach me and I'll know it next time, for the whole team.</div></div>`;
@@ -529,10 +529,10 @@ function brBuild() {
   el.className = 'br-overlay';
   el.innerHTML = `
     <div class="br-sheet" role="dialog" aria-modal="true" aria-label="Ops Brain">
-      <div class="br-head"><span class="br-logo">🧠</span><div><b>Ops Brain</b><small>Thinks with you · learns how you work</small></div><button class="br-x" onclick="brClose()">✕</button></div>
+      <div class="br-head"><span class="br-ava">🧠</span><div><b>Assistant</b><small>Lives in HotelOps · knows your hotels</small></div><button class="br-x" onclick="brClose()">✕</button></div>
       <form class="br-ask" onsubmit="event.preventDefault();brTabShow('think');brAsk(document.getElementById('brQ').value)">
         <input id="brQ" type="search" autocomplete="off" placeholder="Ask anything… room 512 · how do I post TD · fix: …"/>
-        <button class="btn gold" type="submit">Ask</button>
+        <button class="br-send" type="submit" aria-label="Ask">➤</button>
       </form>
       <div class="br-tabs">
         <button class="br-tab" data-t="think" onclick="brTabShow('think')">💡 Now</button>

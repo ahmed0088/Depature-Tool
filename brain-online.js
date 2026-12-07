@@ -44,7 +44,9 @@ function _boCtx() {
 }
 
 /** The app's own assistant: HotelOps's server asks Gemini (free tier, no key on any device). Returns null when it can't. */
+let _boLastQ = '', _boLastT = 0, _boLastRes = null;
 async function _boAskBrain(q) {
+  if (q === _boLastQ && Date.now() - _boLastT < 60000) return _boLastRes;   // same question within a minute: keep the free tier calm
   const SRV = 'https://video-grabber-api.onrender.com';
   const u = window.firebase && firebase.auth && firebase.auth().currentUser;
   if (!u) return null;
@@ -60,12 +62,13 @@ async function _boAskBrain(q) {
   if (!r.ok) return null;
   const j = await r.json().catch(() => null);
   if (!j || !j.text || !j.text.trim()) return null;
-  return { html: _boFormat(j.text), sources: [], ai: true, mine: true };
+  _boLastQ = q; _boLastT = Date.now(); _boLastRes = { html: _boFormat(j.text), sources: [], ai: true, mine: true };
+  return _boLastRes;
 }
 
 /** The answer card, filled in when the search returns. */
 function boCardHtml(q) {
-  return `<div class="br-card" id="boCard"><div class="br-kind">🌐 Searching online…</div><div class="br-body">Nothing in the app answers "${escapeHtml(q)}", so I'm looking it up.</div>${_boActs(q)}</div>`;
+  return `<div class="br-card bo-card" id="boCard"><div class="br-kind">🧠 Your assistant</div><div class="br-body bo-dots"><i></i><i></i><i></i></div>${_boActs(q)}</div>`;
 }
 function _boActs(q) {
   return `<div class="br-acts"><a class="btn" href="https://www.google.com/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">🔎 Search Google</a></div>`;
@@ -85,7 +88,7 @@ async function boSearch(q) {
     if (!res) res = cfg.key ? await _boAskClaude(q, cfg) : await _boWikipedia(q);
     if (!res) { _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🌐 Online</div><div class="br-body">I couldn't find a clear answer online.${cfg.key ? '' : ' With an AI key (Roster → AI settings) I can search the whole web and answer in plain words.'}</div>${_boActs(q)}</div>`); return; }
     const src = (res.sources || []).slice(0, 4).map(s => `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.title || s.url)}</a>`).join(' · ');
-    _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">${res.mine ? '🧠 Your assistant' : res.ai ? '🌐 Found online (AI web search)' : '🌐 Found online (Wikipedia)'}</div>
+    _boShow(run, `<div class="br-card bo-card" id="boCard"><div class="br-kind">${res.mine ? '🧠 Your assistant' : res.ai ? '🌐 Found online (AI web search)' : '🌐 Found online (Wikipedia)'}</div>
       <div class="br-body bo-ans">${res.html}</div>
       ${src ? `<div class="br-body bo-src">Sources: ${src}</div>` : ''}
       <div class="br-body bo-note">${res.mine ? 'Answered with your HotelOps data; check anything important.' : 'From the internet, not from your hotel: check anything important.'} Tap ✍️ Teach below to save the right answer for the team.</div>
@@ -175,6 +178,6 @@ async function boBrief() {
   const host = document.getElementById('brBrief');
   if (!host) return;
   const q = 'Sum up my shift: what should I do first, then next, and why? Base it only on the context you are given.';
-  host.innerHTML = `<div class="br-card" id="boCard"><div class="br-kind">🧠 Your assistant is reading the app…</div><div class="br-body">One moment.</div></div>`;
+  host.innerHTML = `<div class="br-card bo-card" id="boCard"><div class="br-kind">🧠 Your assistant is reading the app…</div><div class="br-body bo-dots"><i></i><i></i><i></i></div></div>`;
   boSearch(q);
 }

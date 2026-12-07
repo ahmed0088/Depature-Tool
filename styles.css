@@ -5920,3 +5920,40 @@ select.adm-input { cursor: pointer; }
 [data-theme="opera"] .prog-info span[style*="f0a43a"] { color: #a35f00 !important; }
 /* a checklist step's group word ("SCAN", "SEND"…): its coloured dot carries the colour, the word stays readable on every theme */
 .cl-num > span[style*="font-size:0.54rem"] { color: inherit !important; }
+
+
+/* ── Assistant look (v755) ── */
+.br-ava { width: 42px; height: 42px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; flex: 0 0 auto;
+  background: linear-gradient(135deg, var(--accent), #b56cf0); box-shadow: 0 6px 18px rgba(0,0,0,.3); }
+.br-head { padding: 16px 16px 12px; gap: 12px; }
+.br-head b { font-size: .95rem; letter-spacing: .01em; }
+.br-x { border-radius: 12px; transition: background .15s; }
+.br-x:hover { background: var(--card2); }
+.br-ask { padding: 4px 16px 12px; gap: 8px; }
+.br-ask input { border-radius: 999px; padding: 12px 16px; background: var(--card); border-color: var(--border); box-shadow: 0 2px 10px rgba(0,0,0,.12); transition: border-color .15s, box-shadow .15s; }
+.br-ask input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(240,164,58,.22); }
+.br-send { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; border: 0; background: linear-gradient(135deg, var(--accent), #d9822b); color: #141414; font-size: 1rem; cursor: pointer; box-shadow: 0 6px 16px rgba(0,0,0,.3); transition: transform .15s; }
+.br-send:hover { transform: scale(1.06); }
+.br-send:active { transform: scale(.94); }
+.br-tabs { gap: 6px; padding: 2px 14px 10px; }
+.br-tab { border-radius: 999px; padding: 7px 12px; }
+.br-tab.on { background: rgba(240,164,58,.16); color: var(--accent); }
+.br-scroll { padding: 14px 16px 90px; }
+.br-card { border-radius: 16px; padding: 14px; box-shadow: 0 2px 12px rgba(0,0,0,.10); animation: brCardIn .25s ease; }
+@keyframes brCardIn { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+.bo-card { border: 1px solid transparent; background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(135deg, rgba(240,164,58,.55), rgba(181,108,240,.45)) border-box; }
+.bo-card .br-kind { color: var(--accent); font-weight: 700; }
+.bo-ans { font-size: .86rem; }
+.bo-ans p { margin: 0 0 6px; }
+.bo-ans p:last-child { margin-bottom: 0; }
+.bo-src a { color: var(--accent); }
+.bo-note { color: var(--text3); font-size: .68rem; margin-top: 8px; }
+.bo-dots { display: flex; gap: 5px; padding: 6px 0; }
+.bo-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: boBlink 1s infinite; }
+.bo-dots i:nth-child(2) { animation-delay: .15s; }
+.bo-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes boBlink { 0%,100% { opacity: .25; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-2px); } }
+.br-sug { border-radius: 14px; padding: 12px 14px; transition: transform .12s, background .15s; }
+.br-sug:hover { transform: translateX(2px); background: var(--card2); }
+.br-sug:active { transform: scale(.99); }
+.br-empty { padding: 34px 18px; font-size: .84rem; }
