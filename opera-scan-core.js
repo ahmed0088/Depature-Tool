@@ -178,5 +178,49 @@ function findings(screens,board=[]){
  if(snaps.departures)for(const b of board.filter(b=>['due','late','na','dnd'].includes(b.status)))if(b.conf&&!departures.has(String(b.conf))&&!inhouse.has(String(b.conf)))add('check',b,'Not on the complete daily Departures list. Absence alone does not confirm checkout or extension.','departures');
  return out;
 }
-return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,scanPlan,reportHeaderContext,activityPeriod,auditReadiness,savedResultIssue,mergeKnowledge,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings};
+// ── saved authenticator key (RFC 6238 TOTP: SHA-1, 6 digits, 30 s) ──
+// The setup key stays on the device; only the current six-digit code is ever sent to a run.
+function b32dec(s){const A='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';let bits='';const out=[];for(const c of String(s).toUpperCase().replace(/[\s=-]/g,'')){const v=A.indexOf(c);if(v<0)throw Error('bad key');bits+=v.toString(2).padStart(5,'0');}for(let i=0;i+8<=bits.length;i+=8)out.push(parseInt(bits.slice(i,i+8),2));return out;}
+function sha1(bytes){
+ let h0=0x67452301,h1=0xEFCDAB89,h2=0x98BADCFE,h3=0x10325476,h4=0xC3D2E1F0;
+ const msg=bytes.slice(),ml=bytes.length*8;msg.push(0x80);
+ while(msg.length%64!==56)msg.push(0);
+ msg.push(0,0,0,0,(ml>>>24)&255,(ml>>>16)&255,(ml>>>8)&255,ml&255);
+ const w=new Array(80);
+ for(let b=0;b<msg.length;b+=64){
+  for(let i=0;i<16;i++)w[i]=(msg[b+i*4]<<24)|(msg[b+i*4+1]<<16)|(msg[b+i*4+2]<<8)|msg[b+i*4+3];
+  for(let i=16;i<80;i++){const x=w[i-3]^w[i-8]^w[i-14]^w[i-16];w[i]=(x<<1)|(x>>>31);}
+  let a=h0,b1=h1,c=h2,d=h3,e=h4;
+  for(let i=0;i<80;i++){
+   let f,k;
+   if(i<20){f=(b1&c)|(~b1&d);k=0x5A827999;}else if(i<40){f=b1^c^d;k=0x6ED9EBA1;}else if(i<60){f=(b1&c)|(b1&d)|(c&d);k=0x8F1BBCDC;}else{f=b1^c^d;k=0xCA62C1D6;}
+   const t=(((a<<5)|(a>>>27))+f+e+k+w[i])|0;e=d;d=c;c=(b1<<30)|(b1>>>2);b1=a;a=t;
+  }
+  h0=(h0+a)|0;h1=(h1+b1)|0;h2=(h2+c)|0;h3=(h3+d)|0;h4=(h4+e)|0;
+ }
+ const out=[];for(const h of [h0,h1,h2,h3,h4])out.push((h>>>24)&255,(h>>>16)&255,(h>>>8)&255,h&255);return out;
+}
+function hmacSha1(key,msg){let k=key.length>64?sha1(key):key.slice();while(k.length<64)k.push(0);const o=k.map(x=>x^0x5c),i=k.map(x=>x^0x36);return sha1(o.concat(sha1(i.concat(msg))));}
+function totpCode(secret,nowMs=Date.now()){
+ const key=b32dec(secret),ctr=Math.floor(nowMs/30000),msg=[0,0,0,0,(ctr>>>24)&255,(ctr>>>16)&255,(ctr>>>8)&255,ctr&255];
+ const h=hmacSha1(key,msg),o=h[19]&15;
+ return String((((h[o]&0x7f)<<24)|(h[o+1]<<16)|(h[o+2]<<8)|h[o+3])%1000000).padStart(6,'0');
+}
+function parseOtpKey(input){
+ let s=String(input||'').trim();
+ const uri=s.match(/^otpauth:\/\/totp\/[^?]*(\?.*)?$/i);
+ if(uri)s=new URLSearchParams(uri[1]||'').get('secret')||'';
+ s=s.toUpperCase().replace(/[\s=-]/g,'');
+ if(!s)throw Error('Paste the authenticator setup key first.');
+ if(/[^A-Z2-7]/.test(s))throw Error('This is not an authenticator setup key. Copy the letters Microsoft shows (A to Z and 2 to 7 only).');
+ if(b32dec(s).length<10)throw Error('This key looks too short. Copy the full setup key from Microsoft.');
+ return s;
+}
+// Never send a code in its last 10 seconds, and never the same code twice: wait for the next one.
+function freshCode(secret,previous,nowMs=Date.now()){
+ const remaining=30000-(nowMs%30000),code=totpCode(secret,nowMs);
+ if(remaining<=10000||code===previous)return {code:'',waitMs:remaining+200};
+ return {code,waitMs:0};
+}
+return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,scanPlan,reportHeaderContext,activityPeriod,auditReadiness,savedResultIssue,mergeKnowledge,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings,b32dec,sha1,hmacSha1,totpCode,parseOtpKey,freshCode};
 });
