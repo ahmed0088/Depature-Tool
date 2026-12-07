@@ -569,7 +569,7 @@ const BR_PAGE_TIPS = {
 };
 function _brPanelLabel(id) {
   const n = id && document.querySelector(`.nav-item[data-panel="${id}"]`);
-  return n ? n.textContent.replace(/[\d—✓]+\s*$/, '').trim() : (id || '');
+  return n ? n.textContent.replace(/[\d—✓☆★\s]+$/g, '').trim() : (id || '');
 }
 function brRenderProStrip() {
   const el = document.getElementById('brPro');
