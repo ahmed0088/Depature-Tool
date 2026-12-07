@@ -238,7 +238,12 @@ function brAsk(raw) {
   if (page) { brClose(); showPanel(page.dataset.panel); return; }
   // "search online …", "google …", "look up …": straight to the web
   if ((m = q.match(/^(?:search(?: online| the web| internet)?(?: for)?|google|look up|web)\s*[:\-]?\s+(.+)$/i)) && typeof boSearch === 'function') {
-    brCurrentQ = m[1]; box.innerHTML = boCardHtml(m[1]); boSearch(m[1]); return;
+    brCurrentQ = m[1];
+    document.getElementById('brHero')?.remove();
+    box.insertAdjacentHTML('beforeend', `<div class="br-you">${escapeHtml(m[1])}</div>` + boCardHtml(m[1]));
+    while (box.children.length > 16) box.firstElementChild.remove();
+    setTimeout(() => box.lastElementChild?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 40);
+    boSearch(m[1]); return;
   }
 
   const qt = brTokens(q);
@@ -263,7 +268,7 @@ function brAsk(raw) {
         + `<button class="btn ghost" onclick="brAsk('history ${r}')">📜 Who did what to ${r}</button></div></div>`;
     }
   }
-  html += ranked.map((x, i) => `
+  const rankedHtml = ranked.map((x, i) => `
     <div class="br-card">
       <div class="br-kind">${x.k.kind}</div>
       <div class="br-title">${escapeHtml(x.k.title)}</div>
@@ -275,14 +280,17 @@ function brAsk(raw) {
       </div>
     </div>`).join('');
   const isRoom = /^\s*(?:room\s*)?\d{3,4}\s*$/i.test(q);   // a room number got its own card above
-  // the assistant answers every question first; the app's own answers sit under it
-  // (when the server is unreachable the card below just shows the old online lookup)
-  const strong = ranked.length && (() => { const d = new Set(brTokens(ranked[0].k.text + ' ' + ranked[0].k.title)); const w = qt.filter(x => x.length > 3); return !w.length || w.filter(x => d.has(x)).length / w.length >= 0.5; })();
   const goOnline = !isRoom && typeof boSearch === 'function' && q.length >= 4;
-  if (goOnline && ranked.length) html = boCardHtml(q) + html;   // the web answer first, the app's weak guesses after it
-  else if (goOnline) html += boCardHtml(q);
-  else if (!ranked.length && !look.length && !isRoom) html += `<div class="br-card"><div class="br-title">I don't know this yet.</div><div class="br-body">Teach me and I'll know it next time, for the whole team.</div></div>`;
-  else if (!isRoom && !goOnline && typeof boSearch === 'function') html += `<div class="br-acts bo-more"><button class="btn ghost" onclick="this.parentElement.outerHTML=boCardHtml(brCurrentQ);boSearch(brCurrentQ)">🌐 Not it? Search online</button></div>`;
+  // the assistant's answer sits directly under the question; the app's own answer
+  // cards wait one tap away under "more from the app" instead of burying it
+  if (goOnline) html = boCardHtml(q) + html;
+  if (ranked.length) html += goOnline
+    ? `<details class="br-more"><summary>📚 ${ranked.length} more answer${ranked.length > 1 ? 's' : ''} from the app</summary>${rankedHtml}</details>`
+    : rankedHtml;
+  if (!goOnline) {
+    if (!ranked.length && !look.length && !isRoom) html += `<div class="br-card"><div class="br-title">I don't know this yet.</div><div class="br-body">Teach me and I'll know it next time, for the whole team.</div></div>`;
+    else if (!isRoom && typeof boSearch === 'function') html += `<div class="br-acts bo-more"><button class="btn ghost" onclick="this.parentElement.outerHTML=boCardHtml(brCurrentQ);boSearch(brCurrentQ)">🌐 Not it? Search online</button></div>`;
+  }
   html += `<details class="br-teach"${!ranked.length && !look.length && !isRoom ? ' open' : ''}><summary>✍️ Teach the answer to "${escapeHtml(q)}"</summary>
     <textarea id="brTeachA" class="tt-textarea" placeholder="Write the answer the way you'd explain it to a new colleague…"></textarea>
     <button class="btn gold" onclick="brTeach(brCurrentQ, document.getElementById('brTeachA').value)">Save for the team</button></details>`;
@@ -290,9 +298,11 @@ function brAsk(raw) {
   const photo = typeof brTakePhoto === 'function' ? brTakePhoto() : null;
   document.getElementById('brHero')?.remove();
   const you = `<div class="br-you">${escapeHtml(q)}${photo ? `<img src="${photo.thumb}" alt="">` : ''}</div>`;
-  box.insertAdjacentHTML('beforeend', you + html);
+  box.insertAdjacentHTML('beforeend', you);
+  const youEl = box.lastElementChild;
+  box.insertAdjacentHTML('beforeend', html);
   while (box.children.length > 16) box.firstElementChild.remove();
-  setTimeout(() => box.lastElementChild?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 40);
+  setTimeout(() => { try { (youEl.isConnected ? youEl : box.lastElementChild)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (_) {} }, 40);
   box.dataset.q = vkey;
   if (goOnline) boSearch(q, photo && photo.data);
   else if (photo && typeof boSearch === 'function') boSearch(q, photo.data);
@@ -505,7 +515,7 @@ function brTabShow(t) {
   brTab = t;
   document.querySelectorAll('.br-tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   document.querySelectorAll('.br-pane').forEach(p => p.style.display = p.dataset.t === t ? '' : 'none');
-  if (t === 'think') brRenderThink();
+  if (t === 'think') { brRenderThink(); brRenderProStrip(); }
   if (t === 'health') brHealth();
   if (t === 'fix') { brRenderFixes(); const s = document.getElementById('brFixPage'); if (s && !s.value) s.value = document.querySelector('.panel.active')?.id.slice(6) || ''; }
   if (t === 'learned') brRenderLearned();
@@ -520,27 +530,110 @@ function brOpen(tab) {
   if (!tab || tab === 'think') setTimeout(() => { const q = document.getElementById('brQ'); if (q) q.value = ''; q?.focus({ preventScroll: true }); brProactive(); }, 300);
 }
 
-/** The assistant speaks first: real things it noticed, and the AI sum-up at most every 30 min. */
+/** The assistant speaks first: the strip under the chat shows what it noticed; the AI sum-up at most every 30 min. */
 function brProactive() {
   try {
-    const ans = document.getElementById('brAnswers');
-    if (!ans) return;
-    const s = brSuggestions();
-    if (s.length && (!ans.children.length || document.getElementById('brHero'))) {
-      document.getElementById('brHero')?.remove();
-      const top = s.slice(0, 3);
-      ans.insertAdjacentHTML('beforeend', `<div class="br-card bo-card br-pro"><div class="br-kind">🧠 Your assistant</div>
-        <div class="br-body bo-ans">I kept an eye on the shift. ${top.length} thing${top.length > 1 ? 's' : ''} need${top.length > 1 ? '' : 's'} you:</div>
-        ${top.map(x => `<button class="br-hit" onclick="${x.go.startsWith('tab:') ? `brTabShow('${x.go.slice(4)}')` : `brClose();brGo('${x.go}')`}">${x.icon} ${escapeHtml(x.text)}</button>`).join('')}</div>`);
-      setTimeout(() => ans.lastElementChild?.scrollIntoView({ block: 'start' }), 60);
-    }
+    brRenderProStrip();
     const last = +(_brLS.get('brain_brief_t', 0) || 0);
+    const s = brSuggestions();
     if (s.length && Date.now() - last > 30 * 60000 && typeof boBrief === 'function') {
       _brLS.set('brain_brief_t', Date.now());
       setTimeout(() => boBrief(), 700);
     }
   } catch (_) {}
 }
+
+// ── The strip under the chat: what it noticed + tips for the page he is on.
+//    Proactive content lives here, never between his questions and the answers. ──
+const BR_PAGE_TIPS = {
+  home: ['Load today\'s arrivals and departures first — everything else builds on them'],
+  arrivals: ['Load today\'s arrivals report first', '✦ AI Nat fills empty nationalities with the real AI — amber means check the passport', 'Walk-ins need a payment method before you save'],
+  'arrivals-proc': ['Purpose of stay feeds DTCM — fill it for every arrival', 'When unsure Business or Leisure, check the booking remarks'],
+  departures: ['Rooms still due after 12:00: call, then mark no answer or extend', 'Settle or transfer balances in Opera before the night audit', 'Late check-outs: agree the time with the guest and mark it'],
+  purpose: ['Load both XMLs: guests, then nationality', '⚠️ amber nationality means check the passport', 'Export to DTCM before 6 pm'],
+  dtcm: ['Run Analyze only after the Purpose export', 'Red rows block the file — fix them first', 'Upload before 6 pm to avoid the fine'],
+  'td-audit': ['Tourism Dirham stops after the cap nights — long stays are the usual suspects'],
+  'package-audit': ['Import today\'s package report first', 'Pinned rows are your usual suspects', 'A denied perk needs a reason on the card'],
+  nationality: ['Paste stat_countrybymon to fill the report', 'Blank rows are arrivals without nationality — fix them on Arrivals'],
+  noshow: ['Copy the no-shows for the Excel log after the night audit'],
+  'opera-scan': ['Scanning is read-only: nothing here writes to Opera'],
+  roster: ['Run the fairness check before publishing', 'Publishing is your call — I prepare, you tap'],
+  shifts: ['Write the handover before you leave — the next shift reads it'],
+  trends: ['Trends need a few weeks of reports loaded'],
+  history: ['Search here when a guest disputes what happened'],
+  'inhouse-tally': ['Tally against Opera before you trust the count'],
+  audit: ['Work top to bottom; export the evidence when it is clean'],
+  tourism: ['Tourism Dirham rows must match the DTCM receipt before close'],
+  wakeups: ['Confirm every wake-up call has a room and a time'],
+  rates: ['Check the rate against the booking source before quoting'],
+};
+function _brPanelLabel(id) {
+  const n = id && document.querySelector(`.nav-item[data-panel="${id}"]`);
+  return n ? n.textContent.replace(/[\d—✓]+\s*$/, '').trim() : (id || '');
+}
+function brRenderProStrip() {
+  const el = document.getElementById('brPro');
+  if (!el) return;
+  const oldBrief = document.getElementById('brProBrief');
+  const briefHtml = oldBrief ? oldBrief.innerHTML : '';
+  const det = el.querySelector('details');
+  const wasOpen = !!(det && det.open);
+  let s = [];
+  try { s = brSuggestions(); } catch (_) {}
+  const panel = (document.querySelector('.panel.active')?.id || '').replace(/^panel-/, '');
+  const tips = BR_PAGE_TIPS[panel] || [];
+  const page = _brPanelLabel(panel);
+  const sum = s.length ? `🧠 ${s.length} thing${s.length > 1 ? 's' : ''} need${s.length > 1 ? '' : 's'} you` : '🧠 All clear';
+  el.innerHTML = `<details class="br-pro-det"${wasOpen ? ' open' : ''}><summary>${sum}${page ? ` · 📍 ${escapeHtml(page)}` : ''}</summary>
+    <div class="br-pro-body">${
+      s.slice(0, 4).map(x => `<button class="br-hit" onclick="${x.go.startsWith('tab:') ? `brTabShow('${x.go.slice(4)}')` : `brClose();brGo('${x.go}')`}">${x.icon} ${escapeHtml(x.text)}</button>`).join('')
+    }${tips.length ? `<div class="br-pro-tips"><b>On this page</b><ul>${tips.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul></div>` : ''}
+    <div id="brProBrief">${briefHtml}</div></div></details>`;
+}
+
+// ── Living assistant: while he works it watches, pops up with what it noticed,
+//    and does things only after his tap. Quiet for 10 min after each pop. ──
+const BR_POP_KEY = 'brain_pop_snooze_v1';
+let _brPopLast = 0;
+function _brPopSnoozeMap() { try { return _brLS.get(BR_POP_KEY, {}) || {}; } catch (_) { return {}; } }
+function brPopSnooze(id, ms) { const s = _brPopSnoozeMap(); s[id] = Date.now() + ms; try { _brLS.set(BR_POP_KEY, s); } catch (_) {} }
+function _brPopTick() {
+  try {
+    if (typeof hoPref === 'function' && !hoPref('brainOn')) return;
+    if (typeof blMode === 'function' && blMode() === 'off') return;
+    if (typeof blThink !== 'function') return;
+    if (document.hidden) return;
+    if (!document.querySelector('.panel.active')) return;   // not signed in
+    if (document.querySelector('.br-overlay.open, .modal.open')) return;   // a dialog already has him
+    if (document.getElementById('brPop')) return;
+    if (Date.now() - _brPopLast < 10 * 60000) return;
+    const sn = _brPopSnoozeMap();
+    const c = blThink()
+      .filter(x => x && x.id && (x.tone === 'bad' || x.tone === 'warn') && (sn[x.id] || 0) < Date.now())
+      .sort((a, b) => (b.tone === 'bad') - (a.tone === 'bad'))[0];
+    if (!c) return;
+    _brPopLast = Date.now();
+    const act = (c.acts && c.acts.length) ? c.acts[c.safe != null ? c.safe : 0] : null;
+    const el = document.createElement('div');
+    el.id = 'brPop';
+    el.className = 'br-pop ' + (c.tone === 'bad' ? 'bad' : 'warn');
+    el.innerHTML = `<div class="br-pop-i">${c.icon || '🧠'}</div>
+      <div class="br-pop-t"><b>${escapeHtml(c.text)}</b>${c.why ? `<small>${escapeHtml(c.why)}</small>` : ''}</div>
+      <div class="br-pop-a">
+        <button type="button" class="br-pop-yes">${escapeHtml(act ? act[0] : 'Ask the assistant')}</button>
+        <button type="button" class="br-pop-no">Not now</button>
+      </div>`;
+    el.querySelector('.br-pop-yes').onclick = () => {
+      brPopSnooze(c.id, 6 * 3600e3);
+      el.remove();
+      try { if (act) act[1](); else brOpen(); } catch (_) {}
+    };
+    el.querySelector('.br-pop-no').onclick = () => { brPopSnooze(c.id, 2 * 3600e3); el.remove(); };
+    document.body.appendChild(el);
+    setTimeout(() => { if (el.isConnected) { el.classList.add('out'); setTimeout(() => el.remove(), 500); } }, 30000);   // untouched: it steps aside by itself
+  } catch (_) {}
+}
+
 function brClose(fromBack) {
   const el = document.getElementById('brSheet');
   if (!el || !el.classList.contains('open')) return;
@@ -595,6 +688,7 @@ function brBuild() {
         </div>
         <div class="br-pane" data-t="learned"><div id="brLearned"></div></div>
       </div>
+      <div id="brPro" class="br-pro"></div>
       <div id="brPhotoChip"></div>
       <form class="br-ask" onsubmit="event.preventDefault();brTabShow('think');brAsk(document.getElementById('brQ').value)">
         <button class="br-cam" type="button" aria-label="Send a photo" onclick="document.getElementById('brPhoto').click()">📷</button>
@@ -642,4 +736,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     brTrackPanel(document.querySelector('.panel.active')?.id.slice(6));
   }, 1500);
+  setInterval(_brPopTick, 4 * 60000);
+  setTimeout(_brPopTick, 90000);   // the first pop waits until he has settled in
 });

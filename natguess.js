@@ -205,3 +205,45 @@ function guessGender(givenName) {
   return '';
 }
 
+
+// ── AI nationality: the real brain (the same Gemini path the assistant uses) reads
+//    the names and answers as JSON. Only confident answers may be written. ──
+async function aiNatBatch(names) {
+  const u = window.firebase && firebase.auth && firebase.auth().currentUser;
+  if (!u) return null;
+  const tok = await u.getIdToken().catch(() => '');
+  if (!tok) return null;
+  const sys = 'You sort hotel guest names by the nationality the name most likely belongs to. '
+    + 'Reply with ONLY a JSON array, no other text: [{"name":"<name>","nationality":"<country in English>","sure":true|false}]. '
+    + 'sure=true only when the name clearly points to one country. When the name is common in several countries or you are not certain, sure=false and nationality is your best guess. '
+    + 'Never answer UAE or the United Arab Emirates unless the name is clearly Emirati.';
+  const q = 'Guest names:\n' + names.map((n, i) => `${i + 1}. ${n}`).join('\n');
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), 45000);
+  let r;
+  try {
+    r = await fetch('https://video-grabber-api.onrender.com/brain/ask', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'X-HO-Token': tok },
+      body: JSON.stringify({ q, ctx: '', system: sys, image: '' }),
+      signal: ac.signal,
+    });
+  } catch (e) { clearTimeout(t); return null; }
+  clearTimeout(t);
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => null);
+  const txt = String((j && j.text) || '').trim();
+  const a = txt.indexOf('['), b = txt.lastIndexOf(']');
+  if (a < 0 || b <= a) return null;
+  let arr;
+  try { arr = JSON.parse(txt.slice(a, b + 1)); } catch (e) { return null; }
+  if (!Array.isArray(arr)) return null;
+  const out = {};
+  arr.forEach(x => {
+    if (!x || !x.name) return;
+    const key = String(x.name).trim().toUpperCase();
+    const nat = String(x.nationality || '').trim();
+    out[key] = { nat, sure: !!x.sure && !!nat };
+  });
+  return out;
+}

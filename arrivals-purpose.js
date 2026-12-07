@@ -410,6 +410,7 @@ function _applyOriginToGuestList(list) {
         g.nat = rawNat;
         g._natFromXML = true;
         g._natFromAI  = false;
+        g._natAIUnsure = false;
         g._fromMemory = false;
         filledNat++;
         if (typeof gmOnEdit === 'function') gmOnEdit(g.name, 'nat', rawNat);
@@ -736,18 +737,43 @@ function arrFilterSrc(f, el) {
   arrRender();
 }
 
+/** Fills EMPTY nationality fields only: the real AI brain reads the names and only
+ *  confident answers are written; the rest stay blank and amber-flagged for the
+ *  passport check. Offline it falls back to the old name lists. Never overwrites. */
+async function _aiNatFill(guests) {
+  const miss = guests.filter(g => !g.nat);
+  if (!miss.length) return { filled: 0, unsure: 0, offline: false, none: true };
+  let filled = 0, unsure = 0, offline = false;
+  let ai = null;
+  if (typeof aiNatBatch === 'function') {
+    try { ai = await aiNatBatch(miss.slice(0, 60).map(g => g.name)); } catch (_) { ai = null; }
+  }
+  if (ai) {
+    miss.forEach(g => {
+      const hit = ai[String(g.name || '').trim().toUpperCase()];
+      if (hit && hit.sure && hit.nat) { g.nat = hit.nat; g._natFromAI = true; g._natAIUnsure = false; filled++; }
+      else { g._natAIUnsure = true; unsure++; }
+    });
+  } else {
+    offline = true;
+    miss.forEach(g => {
+      const guessed = guessNat(g.name);
+      if (guessed) { g.nat = guessed; g._natFromAI = true; g._natAIUnsure = false; filled++; }
+      else { g._natAIUnsure = true; unsure++; }
+    });
+  }
+  return { filled, unsure, offline, none: false };
+}
+
 async function runAINat_arr() {
   setSpinner('aiSpinArr', true);
-  arrGuests.forEach(g => {
-    if (!g.nat) {
-      const guessed = guessNat(g.name);
-      if (guessed) { g.nat = guessed; g._natFromAI = true; }
-    }
-  });
+  const r = await _aiNatFill(arrGuests);
   arrRender();
   setSpinner('aiSpinArr', false);
   saveArrivals(arrGuests);
-  addArrLog('AI Nat', `Nationality guessed for ${arrGuests.filter(g=>g.nat).length} guests`);
+  if (r.none) { addArrLog('AI Nat', 'Every arrival already has a nationality'); return r; }
+  addArrLog('AI Nat', `AI filled ${r.filled} nationalit${r.filled === 1 ? 'y' : 'ies'}${r.unsure ? ` · ${r.unsure} left blank for the passport check` : ''}${r.offline ? ' · offline name lists' : ' · real AI brain'}`);
+  return r;
 }
 
 async function aiOneGuest(i, list) {
@@ -1044,7 +1070,7 @@ function purposeRender() {
         style="width:42px;"/></td>
       <td><div style="display:flex;gap:3px;align-items:center;">
         <input value="${escapeHtml(g.nat)}"
-          oninput="purposeGuests[${i}].nat=this.value;purposeGuests[${i}]._natFromXML=false;purposeGuests[${i}]._natFromAI=false;purposeGuests[${i}]._natUserEdited=true;purposeGuests[${i}]._natSuspect=false;purposeGuests[${i}]._natWasUae='';"
+          oninput="purposeGuests[${i}].nat=this.value;purposeGuests[${i}]._natFromXML=false;purposeGuests[${i}]._natFromAI=false;purposeGuests[${i}]._natUserEdited=true;purposeGuests[${i}]._natSuspect=false;purposeGuests[${i}]._natAIUnsure=false;purposeGuests[${i}]._natWasUae='';"
           onblur="gmOnEdit(purposeGuests[${i}].name,'nat',this.value);debounceSavePurpose()"
           title="${_purposeNatTitle(g)}"
           style="width:86px;${_purposeNatBorder(g)}"/>
@@ -1105,9 +1131,9 @@ function purposeRenderCards(list) {
       <div class="pc-seg">${['Business', 'Leisure', 'Flight'].map(p =>
         `<button class="${g.purpose === p ? 'on' : ''}" onclick="purposeChangePurpose(${i},'${p}')">${p}</button>`).join('')}</div>
       <div class="pc-grid">
-        <label class="pc-f"><span>Nationality ${g._natSuspect ? '⚠️' : ''}</span>
+        <label class="pc-f"><span>Nationality ${(g._natSuspect || g._natAIUnsure) ? '⚠️' : ''}</span>
           <div style="display:flex;gap:6px;"><input value="${escapeHtml(g.nat || '')}" style="flex:1;${_purposeNatBorder(g)}"
-            oninput="purposeGuests[${i}].nat=this.value;purposeGuests[${i}]._natFromXML=false;purposeGuests[${i}]._natFromAI=false;purposeGuests[${i}]._natUserEdited=true;purposeGuests[${i}]._natSuspect=false;purposeGuests[${i}]._natWasUae='';"
+            oninput="purposeGuests[${i}].nat=this.value;purposeGuests[${i}]._natFromXML=false;purposeGuests[${i}]._natFromAI=false;purposeGuests[${i}]._natUserEdited=true;purposeGuests[${i}]._natSuspect=false;purposeGuests[${i}]._natAIUnsure=false;purposeGuests[${i}]._natWasUae='';"
             onblur="gmOnEdit(purposeGuests[${i}].name,'nat',this.value);debounceSavePurpose()">
           <button class="pc-ai" onclick="aiOneGuest(${i},'purpose')" title="Guess with AI">✦</button></div></label>
         ${f(i, 'nights', 'Nights', '', 'number')}
@@ -1331,6 +1357,7 @@ function _purposeNatTitle(g) {
   if (g._natSuspect)  return '⚠ The booking said UAE and nothing else confirms it — the guest may have picked the wrong country. Verify against the passport.';
   if (g._natConfirmed)return 'UAE from the booking, and the name agrees — looks genuine';
   if (g._fromMemory)  return 'Nationality — remembered from a previous stay';
+  if (g._natAIUnsure) return '⚠ The AI could not place this name — left blank on purpose. Check the passport.';
   return 'Nationality';
 }
 
@@ -1339,6 +1366,7 @@ function _purposeNatBorder(g) {
   if (g._natWasUae)  return 'border-color:var(--sky);';    // corrected, needs a look
   if (g._natSuspect) return 'border-color:var(--amber);';  // unverified UAE
   if (g._fromMemory) return 'border-color:var(--sky);';
+  if (g._natAIUnsure) return 'border-color:var(--amber);';   // the AI was not sure
   return '';
 }
 
@@ -1436,16 +1464,13 @@ function loadPurpose() {
 
 async function runAINat_purpose() {
   setSpinner('aiSpinPurpose', true);
-  purposeGuests.forEach(g => {
-    if (!g.nat) {
-      const guessed = guessNat(g.name);
-      if (guessed) { g.nat = guessed; g._natFromAI = true; }
-    }
-  });
+  const r = await _aiNatFill(purposeGuests);
   purposeRender();
   setSpinner('aiSpinPurpose', false);
   savePurpose(purposeGuests);
-  addPurposeLog('AI Nat', `Nationality guessed for ${purposeGuests.filter(g=>g.nat).length} guests`);
+  if (r.none) { addPurposeLog('AI Nat', 'Every guest already has a nationality'); return r; }
+  addPurposeLog('AI Nat', `AI filled ${r.filled} nationalit${r.filled === 1 ? 'y' : 'ies'}${r.unsure ? ` · ${r.unsure} left blank for the passport check` : ''}${r.offline ? ' · offline name lists' : ' · real AI brain'}`);
+  return r;
 }
 
 // Archives the day's guest mix. Counts only — no names, no confirmations —

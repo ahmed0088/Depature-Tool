@@ -231,11 +231,10 @@ function blThink() {
     if (typeof arrGuests === 'undefined' || !arrGuests.length) return;
     const miss = arrGuests.filter(g => !g.nat);
     if (!miss.length) return;
-    const can = miss.filter(g => guessNat(g.name)).length;
-    add({ id: 'arrNat:' + miss.length, type: 'arrNat', icon: '🌍', tone: 'warn', safe: can ? 0 : undefined,
-      text: `${miss.length} arrival${miss.length > 1 ? 's have' : ' has'} no nationality. I can guess ${can ? can : 'none'} of them from the names${can ? '' : ' yet'}.`,
-      why: can ? 'Uses what the team corrected before, then the name lists. Check the passport at check-in.' : 'Fill one in and I\'ll learn the surname.',
-      acts: can ? [['Guess them now', () => { const snap = arrGuests.map(g => g.nat); const before = arrGuests.filter(g => !g.nat).length; runAINat_arr(); setTimeout(() => { const after = arrGuests.filter(g => !g.nat).length; blDid('🌍', `Filled ${before - after} nationalit${before - after === 1 ? 'y' : 'ies'} on Arrivals${after ? `; ${after} I couldn't guess` : ''}. They're guesses: check the passport.`, () => { arrGuests.forEach((g, i) => { if (i < snap.length) g.nat = snap[i]; }); arrRender(); saveArrivals(arrGuests); }); }, 300); }], ['Show me', () => showPanel('arrivals')]] : [['Show me', () => showPanel('arrivals')]] });
+    add({ id: 'arrNat:' + miss.length, type: 'arrNat', icon: '🌍', tone: 'warn', safe: 0,
+      text: `${miss.length} arrival${miss.length > 1 ? 's have' : ' has'} no nationality. The AI can read the names and fill them.`,
+      why: 'The real AI fills only the ones it is sure about and flags the rest for a passport check.',
+      acts: [['Fill with AI', () => { const snap = arrGuests.map(g => g.nat); const before = miss.length; runAINat_arr().then(() => { const after = arrGuests.filter(g => !g.nat).length; blDid('🌍', `AI filled ${before - after} nationalit${before - after === 1 ? 'y' : 'ies'} on Arrivals${after ? `; ${after} left for the passport check` : ''}.`, () => { arrGuests.forEach((g, i) => { if (i < snap.length) { g.nat = snap[i]; g._natAIUnsure = false; } }); arrRender(); saveArrivals(arrGuests); }); }); }], ['Show me', () => showPanel('arrivals')]] });
   });
   safe(() => {   // purpose: empty while arrivals are loaded
     if (typeof arrGuests === 'undefined' || typeof purposeGuests === 'undefined') return;
@@ -246,10 +245,9 @@ function blThink() {
   safe(() => {   // purpose: nationalities
     if (typeof purposeGuests === 'undefined' || !purposeGuests.length) return;
     const miss = purposeGuests.filter(g => !g.nat);
-    const can = miss.filter(g => guessNat(g.name)).length;
-    if (can) add({ id: 'purNat:' + miss.length, type: 'purNat', icon: '🌍', tone: 'warn', safe: 0,
-      text: `Purpose of Stay: ${miss.length} without nationality, I can guess ${can}.`, why: 'Based on names and the team\'s corrections.',
-      acts: [['Guess them now', () => { runAINat_purpose(); blDid('🌍', `Guessed nationalities on Purpose of Stay.`); }]] });
+    if (miss.length) add({ id: 'purNat:' + miss.length, type: 'purNat', icon: '🌍', tone: 'warn', safe: 0,
+      text: `Purpose of Stay: ${miss.length} without nationality. The AI can read the names and fill them.`, why: 'The real AI fills only the ones it is sure about; the rest stay flagged for a passport check.',
+      acts: [['Fill with AI', () => { runAINat_purpose().then(() => blDid('🌍', `AI filled nationalities on Purpose of Stay.`)); }]] });
   });
   safe(() => {   // duplicates on arrivals
     if (typeof arrGuests === 'undefined' || arrGuests.length < 2) return;

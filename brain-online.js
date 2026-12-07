@@ -219,11 +219,13 @@ async function _boWikipedia(q) {
 
 /** One tap on Now: the assistant reads what the app notices and says what to do first. */
 async function boBrief() {
-  const ans = document.getElementById('brAnswers');
-  if (!ans) return;
+  // the brief lives in the strip under the chat, never between his questions and answers
+  const host = document.getElementById('brProBrief') || document.getElementById('brAnswers');
+  if (!host) return;
+  const det = document.querySelector('#brPro details'); if (det) det.open = true;
   document.getElementById('brHero')?.remove();
   const q = 'Sum up my shift: what should I do first, then next, and why? Base it only on the context you are given.';
-  ans.insertAdjacentHTML('beforeend', `<div class="br-card bo-card" id="boCard"><div class="br-kind">🧠 Your assistant is reading the app…</div><div class="br-body bo-dots"><i></i><i></i><i></i></div></div>`);
-  setTimeout(() => ans.lastElementChild?.scrollIntoView({ block: 'start' }), 60);
+  host.insertAdjacentHTML('beforeend', `<div class="br-card bo-card" id="boCard"><div class="br-kind">🧠 Your assistant is reading the app…</div><div class="br-body bo-dots"><i></i><i></i><i></i></div></div>`);
+  setTimeout(() => host.lastElementChild?.scrollIntoView({ block: 'start' }), 60);
   boSearch(q);
 }

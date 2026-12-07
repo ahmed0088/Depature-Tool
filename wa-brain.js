@@ -960,9 +960,9 @@ function paintChatCard(q, tries) {
     box.querySelectorAll('[data-wab]').forEach(n => n.remove());
     if (res.length) {
       const html = chatCardHtml(Q, res, pending);
-      const first = box.firstElementChild;
-      if (first && /In the app right now|Room \d/.test(first.textContent || '')) first.insertAdjacentHTML('afterend', html);
-      else if (first && (tries || 0) === 0 && box.children.length > 1) first.insertAdjacentHTML('afterend', html);
+      const yous = box.querySelectorAll('.br-you');
+      const anchor = yous[yous.length - 1];
+      if (anchor) anchor.insertAdjacentHTML('afterend', html);   // part of the answer to the latest question, never up top
       else box.insertAdjacentHTML('afterbegin', html);
     }
     if (pending && (tries || 0) < 3) ensure30().then(() => { if (brCurrentQOf() === q) paintChatCard(q, (tries || 0) + 1); });
