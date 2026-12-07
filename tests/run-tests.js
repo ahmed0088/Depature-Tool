@@ -242,6 +242,13 @@ console.log('\nNationality report');
   const css = (fs.readFileSync(path.join(ROOT, 'pro.css'), 'utf8').match(/--ho-css: "(v\d+)"/) || [])[1];
   const page = (html.match(/<meta name="ho-version" content="(v\d+)"/) || [])[1], js = (ut.match(/APP_VERSION = '(v\d+)'/) || [])[1], cache = (sw.match(/ibis-ops-shell-(v\d+)/) || [])[1];
   check('one version everywhere: the page (meta ho-version), the scripts (APP_VERSION), the stylesheet (pro.css --ho-css) and the offline cache (sw.js) — a mismatch heals itself, but it must not ship', [page === js, js === cache, css === page, !!page], [true, true, true, true]); }
+{ const html2 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), ut2 = fs.readFileSync(path.join(ROOT, 'utils.js'), 'utf8'), wn = fs.readFileSync(path.join(ROOT, 'whats-new.js'), 'utf8');
+  check('Home / Nationality "not defined" errors (v399, v495): APP_VERSION is on window, whats-new reads it through _wnVer(), the shift load only calls applyShiftData if it exists, and the Nationality buttons only call functions that exist',
+    [/window\.APP_VERSION\s*=\s*APP_VERSION/.test(ut2),
+     /function _wnVer\(\)/.test(wn) && !/escapeHtml\(APP_VERSION\)/.test(wn) && !/setItem\(WN_KEY, APP_VERSION\)/.test(wn) && !/_wnNum\(APP_VERSION\)/.test(wn) && !/: APP_VERSION;/.test(wn),
+     (html2.match(/typeof applyShiftData === 'function'/g) || []).length === 2,
+     /typeof natPickFile === 'function'/.test(html2) && /typeof natLoadFile === 'function'/.test(html2) && /typeof processNat === 'function'/.test(html2) && /typeof clearNat === 'function'/.test(html2)],
+    [true, true, true, true]); }
 { const ctx = vm.createContext({ window: {}, document: { readyState: 'loading', addEventListener() {} }, localStorage: { getItem() { return null; }, setItem() {} }, console, URL, btoa: s => Buffer.from(s, 'binary').toString('base64'), unescape, encodeURIComponent });
   ctx.window = ctx; vm.runInContext(fs.readFileSync(path.join(ROOT, 'dtcm-fill.js'), 'utf8'), ctx); const K = ctx.hoDtcmFill;
   const P = K.parseLines(['Monday, December 1, 2025 36,859 6,209 1,242 3,025 4,322 2,432 1,080 115 143', 'Thursday, December 4, 2025 41,432 6,291 1,472 3,367 4,810 2,701 -35,810 119 143', 'Total 1,483,529 215,500 45,706.77 119,668.19 170,498 - 73,980.60 1,600.00 4,003 4,433']);

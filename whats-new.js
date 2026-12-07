@@ -9,7 +9,7 @@
 // ═══════════════════════════════════════════════════════════
 
 const WHATS_NEW = [
-  { v: 772, items: ['Assistant (Ops Brain) is one clean chat thread now: notices, questions and answers flow in a single conversation, with a tidy needs-you strip and a bigger message box you can type several lines in. You can also send a photo with your message — photos stay on this device and are never sent to any outside AI.', 'The Assistant tabs (Chat, Health, Fix requests, Learned) are a proper segmented control, and the quick chips — someone is sick, day off, vacation — sit in a scrollable row just above the message box.'] },
+  { v: 772, items: ['Assistant (Ops Brain) is one clean chat thread now: notices, questions and answers flow in a single conversation, with a tidy needs-you strip and a bigger message box you can type several lines in. You can also send a photo with your message — photos stay on this device and are never sent to any outside AI.', 'The Assistant tabs (Chat, Health, Fix requests, Learned) are a proper segmented control, and the quick chips — someone is sick, day off, vacation — sit in a scrollable row just above the message box.', 'Fixed the “not defined” errors reported from Home and Nationality (v399 / v495): the app no longer crashes if a script is still loading or a cached copy is out of step — the version is now shared on window, What is new reads it safely, the shift load and the Nationality buttons only call functions that exist, and a new test locks this in.'] },
   { v: 725, items: ['Monthly Check now has a shorter overview and three detail tabs: Fix entries, Totals & charts, and Rules & evidence. Booking differences use aligned tables with expandable entry controls; charts and source checks stay organized separately.', 'Fixed automatic-audit startup for As posted (Gross Revenue). The startup check now verifies the full scan request, including its report amount basis, before dispatch. Your hotel, month, report amounts and package choices are preserved. Concurrent imports share a result only for the same collected scan, hotel, department, account and preparation mode.'] },
   { v: 716, items: ['Manual reports are easy to find in Monthly Check: upload the journal, Reservation Detail and both activity logs, then choose Compare my reports. The loaded filenames stay visible.', 'Opera report amount is saved per hotel. Choose Net Revenue or As posted (Gross Revenue); automatic collection verifies that exact selection before using the file. A different amount basis cannot start financial corrections.', 'Monthly Reservation Detail now uses the selected month with Stay Dates and Departures, which includes overlapping guests without adding an unnecessary 60 days. The console names the report and dates while waiting for its finished file.'] },
   { v: 715, items: ['Package Audit now opens with the current difference, Run automatic audit and verified results. Detailed review, package settings, seller tools and source breakdowns stay available under Details. Manual Done ticks cannot change the displayed gap.', 'Run automatic audit authorizes one cloud workflow for the selected hotel and month: collect Opera reports, read IN-Gauge, apply corrections proved by the source evidence and read again. It keeps running after the app closes, supports Stop, and keeps uncertain submissions or unresolved identities held with the real remaining gap.', 'The shared late-checkout mapping includes 1009 in automatic report requests. Newer reservation-coverage, booking suggestions and journal tie-out improvements are retained. Tests use synthetic financial submissions; no live corrections are sent as tests.'] },
@@ -1306,6 +1306,12 @@ const WHATS_NEW = [
 const WN_KEY = 'whats_new_seen_v1';
 const _wnNum = v => parseInt(String(v || '').replace(/\D/g, ''), 10) || 0;
 
+// APP_VERSION is a 'const' in utils.js: a lexical global, not a window
+// property, so a script that runs before utils.js (or a stale cached copy
+// without it) used to throw "APP_VERSION is not defined" here. Read it
+// through this helper instead of naming it bare.
+function _wnVer() { return (typeof APP_VERSION !== 'undefined' ? APP_VERSION : (typeof window !== 'undefined' && window.APP_VERSION) || ''); }
+
 function wnEntriesSince(seen) {
   return WHATS_NEW.filter(e => e.v > seen).sort((a, b) => b.v - a.v);   // newest first, always
 }
@@ -1367,7 +1373,7 @@ function wnOpen(all) {
   if (S.length && !wnOpen.asList) {
     let k = 0;
     m.innerHTML = `<div class="fr-sheet wn-sheet wn-story" role="dialog" aria-modal="true" aria-label="What's new">
-      <div class="wn-top"><div class="fr-h">✨ What's new <small class="wn-cnt">${S.length} update${S.length === 1 ? '' : 's'} · you are on ${escapeHtml(APP_VERSION)}</small></div><button class="wn-x" type="button" aria-label="Close" title="Close">✕</button></div>
+      <div class="wn-top"><div class="fr-h">✨ What's new <small class="wn-cnt">${S.length} update${S.length === 1 ? '' : 's'} · you are on ${escapeHtml(_wnVer())}</small></div><button class="wn-x" type="button" aria-label="Close" title="Close">✕</button></div>
       <div class="wn-stage"></div></div>`;
     const stage = m.querySelector('.wn-stage'), go = j => { k = Math.max(0, Math.min(S.length - 1, j)); stage.innerHTML = wnSlideHtml(S, k); };
     go(0);
@@ -1385,13 +1391,13 @@ function wnOpen(all) {
     new MutationObserver((_, o) => { if (!m.isConnected) { document.removeEventListener('keydown', key); o.disconnect(); } }).observe(document.body, { childList: true });
     document.body.appendChild(m);
     try { m.querySelector('.wn-next')?.focus({ preventScroll: true }); } catch (_) {}
-    try { localStorage.setItem(WN_KEY, APP_VERSION); } catch (_) {}
+    try { localStorage.setItem(WN_KEY, _wnVer()); } catch (_) {}
     return true;
   }
   m.innerHTML = `
     <div class="fr-sheet wn-sheet" role="dialog" aria-modal="true" aria-label="What's new">
       <div class="wn-top"><div class="fr-h">✨ What's new</div><button class="wn-x" type="button" aria-label="Close" title="Close">✕</button></div>
-      <div class="fr-file">You are on ${escapeHtml(APP_VERSION)}</div>
+      <div class="fr-file">You are on ${escapeHtml(_wnVer())}</div>
       <div class="wn-body">${list.slice(0, FIRST).map((e, k) => wnCard(e, k === 0 && e.v === WHATS_NEW.reduce((mx, x) => Math.max(mx, x.v), 0))).join('')}
       <div class="wn-more" hidden>${list.slice(FIRST).map(e => wnCard(e, false)).join('')}</div></div>
       ${list.length > FIRST ? `<button class="btn ghost wn-more-btn" type="button" style="width:100%;margin-bottom:6px;">Show ${list.length - FIRST} more</button>` : ''}
@@ -1410,7 +1416,7 @@ function wnOpen(all) {
   document.body.appendChild(m);
   try { m.querySelector('.fr-cancel')?.focus({ preventScroll: true }); } catch (_) {}
   const sh = m.querySelector('.wn-sheet'); if (sh) sh.scrollTop = 0;   // open at the newest update
-  try { localStorage.setItem(WN_KEY, APP_VERSION); } catch (_) {}
+  try { localStorage.setItem(WN_KEY, _wnVer()); } catch (_) {}
   return true;
 }
 
@@ -1422,11 +1428,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // updates once; a brand-new browser just starts counting from now
     let used = false;
     try { used = localStorage.length > 3; } catch (_) {}
-    seen = used ? 'v110' : APP_VERSION;
+    seen = used ? 'v110' : _wnVer();
     try { localStorage.setItem(WN_KEY, seen); } catch (_) {}
   }
-  if (_wnNum(seen) >= _wnNum(APP_VERSION)) return;
-  if (typeof hoPref === 'function' && !hoPref('whatsNew')) { try { localStorage.setItem(WN_KEY, APP_VERSION); } catch (_) {} return; }
+  if (_wnNum(seen) >= _wnNum(_wnVer())) return;
+  if (typeof hoPref === 'function' && !hoPref('whatsNew')) { try { localStorage.setItem(WN_KEY, _wnVer()); } catch (_) {} return; }
   // wait until the person is signed in and the app is on screen
   const t = setInterval(() => {
     const app = document.getElementById('appWrapper');

@@ -1183,7 +1183,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
   <div style="max-width:1200px;">
     <div class="page-hd">
       <div class="page-hd-left"><h1>Nationality Report</h1><p>How many guests came from each country this month · needs the Opera report <b>stat_countrybymon</b> (Delimited Data)</p></div>
-      <div class="page-hd-actions"><button class="btn rose" onclick="clearNat()">✕ Clear</button></div>
+      <div class="page-hd-actions"><button class="btn rose" onclick="if(typeof clearNat === 'function'){clearNat()}else if(typeof showToast === 'function'){showToast('Nationality is still loading — reload the app and try again','err')}">✕ Clear</button></div>
     </div>
     <details class="howto"><summary>❔ How to use this</summary><ol><li>In Opera, run <code>stat_countrybymon</code> and export as <b>Delimited Data</b></li><li>Drop the file or press <b>📂 Browse</b> (or paste it and press <b>⚡ Process</b>)</li><li>Choose the columns, press <b>📋 Copy</b>, click <b>B8</b> in your sheet and paste</li></ol></details>
     <div class="card">
@@ -1203,13 +1203,13 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
         <div class="nat-drop" id="natDrop">
           <div class="nat-drop-ic" aria-hidden="true">📄</div>
           <div class="nat-drop-t"><b>Drop the Opera file here</b><span>stat_countrybymon_….txt · it is read at once</span><i id="natFileName"></i></div>
-          <button type="button" class="btn gold" onclick="natPickFile()">📂 Browse…</button>
-          <input type="file" id="natFile" accept=".txt,.csv,.tsv,text/plain" hidden onchange="natLoadFile(this.files[0])">
+          <button type="button" class="btn gold" onclick="if(typeof natPickFile === 'function'){natPickFile()}else if(typeof showToast === 'function'){showToast('Nationality is still loading — reload the app and try again','err')}">📂 Browse…</button>
+          <input type="file" id="natFile" accept=".txt,.csv,.tsv,text/plain" hidden onchange="if(typeof natLoadFile === 'function'){natLoadFile(this.files[0])}else if(typeof showToast === 'function'){showToast('Nationality is still loading — reload the app and try again','err')}">
         </div>
         <details class="nat-paste"><summary>or paste the text</summary><textarea id="natInput" placeholder="Paste stat_countrybymon_….txt here…"></textarea></details>
       </div>
       <div class="error-box" id="natError"><span>⚠</span><span id="natErrorMsg"></span></div>
-      <div style="display:flex;gap:8px;margin-top:10px;"><button class="btn gold" onclick="processNat()">⚡ Process</button><button class="btn" onclick="clearNat()">✕ Clear</button></div>
+      <div style="display:flex;gap:8px;margin-top:10px;"><button class="btn gold" onclick="if(typeof processNat === 'function'){processNat()}else if(typeof showToast === 'function'){showToast('Nationality is still loading — reload the app and try again','err')}">⚡ Process</button><button class="btn" onclick="if(typeof clearNat === 'function'){clearNat()}else if(typeof showToast === 'function'){showToast('Nationality is still loading — reload the app and try again','err')}">✕ Clear</button></div>
     </div>
     <div id="natResults" style="display:none;">
       <div id="natMonthLabel" style="display:none;margin-top:16px;font-family:var(--mono);font-size:0.68rem;color:var(--gold);"></div>
@@ -4851,8 +4851,12 @@ async function appInit() {
   // the node was missing is what left the board empty with no way back.
   // A failed read returns the same "nothing saved" shape as an empty
   // database, so writing stays locked unless the read genuinely succeeded.
-  applyShiftData(data.shifts && data.shifts.data,
-                 typeof dbError !== 'function' || !dbError());
+  // Guarded like the calls around it: if shifts.js failed to load, the
+  // shift board keeps its defaults instead of this breaking the whole load.
+  if (typeof applyShiftData === 'function') {
+    applyShiftData(data.shifts && data.shifts.data,
+                   typeof dbError !== 'function' || !dbError());
+  }
 
   // 4a — Apply Adagio Pro. Called even when nothing is stored, so the write
   // gate opens once we know the node is genuinely empty rather than unread.
@@ -5029,8 +5033,10 @@ async function appInit() {
   listenShifts(snap => {
     // fbListen also calls back on error with the localStorage copy, and
     // that must not unlock writing either — dbError() is already set by then.
-    applyShiftData(snap && snap.data,
-                   typeof dbError !== 'function' || !dbError());
+    if (typeof applyShiftData === 'function') {
+      applyShiftData(snap && snap.data,
+                     typeof dbError !== 'function' || !dbError());
+    }
     // Render only the currently active tab — never jump to morning
     if (typeof _renderShiftContent !== 'undefined') _renderShiftContent(activeShift);
   });

@@ -669,6 +669,7 @@ document.addEventListener('DOMContentLoaded', () => {
 //
 //  Keep in step with CACHE_NAME in sw.js.
 const APP_VERSION = 'v772';
+window.APP_VERSION = APP_VERSION;   // 'const' is a lexical global, not a window property — expose it so late scripts and guards can read it
 
 async function appForceUpdate() {
   if (!confirm('Reload the app and fetch the newest version?')) return;
