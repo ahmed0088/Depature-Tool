@@ -276,8 +276,31 @@ function brGrowQ() {
  *  the Enter when its list is open — defaultPrevented says so. */
 function brQKey(e) {
   if (e.defaultPrevented) return;
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); brTabShow('think'); brAsk(e.target.value); }
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); brSendQ(); }
 }
+/** One guarded funnel for sending (v773): the send button and Enter both come here.
+ *  If anything in the send chain throws before the question reaches the thread, the
+ *  text used to sit in the composer forever with nothing happening. Now the composer
+ *  is cleared and a plain-words card with Try again is shown instead — a send always
+ *  completes, one way or the other. */
+let _brLastSendQ = '';
+window._brLastSendQ = _brLastSendQ;
+function brSendQ() {
+  const qi = document.getElementById('brQ'); const q = qi ? qi.value : '';
+  if (String(q || '').trim()) { _brLastSendQ = String(q); window._brLastSendQ = _brLastSendQ; }
+  try { brTabShow('think'); brAsk(q); }
+  catch (e) {
+    if (qi) { qi.value = ''; try { brGrowQ(); } catch (_) {} }
+    const box = document.getElementById('brAnswers');
+    if (box) {
+      document.getElementById('brHero')?.remove();
+      box.insertAdjacentHTML('beforeend', `<div class="br-card"><div class="br-kind">🧠 Your assistant</div><div class="br-body">That didn't go through${e && e.message ? ' — ' + escapeHtml(e.message) : ''}. Tap ↻ and try again.</div><div class="br-acts"><button class="btn" onclick="if(window._brLastSendQ){const q=window._brLastSendQ;document.getElementById('brQ').value=q;brSendQ();}">↻ Try again</button></div></div>`);
+      setTimeout(() => box.lastElementChild?.scrollIntoView({ block: 'start' }), 40);
+    }
+    console.warn('brain send', e);
+  }
+}
+window._brLastSendQ = '';
 
 function brAsk(raw) {
   let q = String(raw || '').trim();
@@ -785,7 +808,7 @@ function brBuild() {
       <div class="br-composer">
         <div id="brPro" class="br-pro"></div>
         <div id="brPhotoChip"></div>
-        <form class="br-ask" onsubmit="event.preventDefault();brTabShow('think');brAsk(document.getElementById('brQ').value)">
+        <form class="br-ask" onsubmit="event.preventDefault();brSendQ()">
           <input type="file" id="brPhoto" accept="image/*" hidden onchange="brPhotoChosen(this)">
           <button type="button" class="br-cam" onclick="brPhotoPick()" aria-label="Send a photo" title="Send a photo — it stays on this device, never sent to outside AI">📷</button>
           <textarea id="brQ" rows="3" autocomplete="off" placeholder="Message your assistant…" oninput="brGrowQ()" onkeydown="brQKey(event)"></textarea>
