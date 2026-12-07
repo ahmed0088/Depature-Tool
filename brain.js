@@ -220,12 +220,82 @@ function brLookup(q) {
   return hits.slice(0, 12);
 }
 
+
+/** ── Composer photos (v772) ──────────────────────────────────
+ *  A photo picked in the composer stays on THIS DEVICE only: it is
+ *  downscaled and shown in the chat thread as a local data URL. It is
+ *  NEVER sent to any outside AI, to Firebase, or to any server — the
+ *  v768 privacy boundary (photos and guest names stay local). */
+let _brPhoto = null;   // { src, name } — local data URL, downscaled
+function _brYouHtml(q, photo) {
+  const img = photo ? `<img src="${photo.src}" alt="Photo you sent">` : '';
+  const txt = q ? escapeHtml(q) : '';
+  return `<div class="br-you">${txt}${img}</div>`;
+}
+function brPhotoPick() { document.getElementById('brPhoto')?.click(); }
+function brPhotoChosen(input) {
+  const f = input && input.files && input.files[0]; if (!f) return;
+  if (!/^image\//.test(f.type || '')) { showToast('That is not a photo', 'err'); input.value = ''; return; }
+  const rd = new FileReader();
+  rd.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const MAX = 1024, sc = Math.min(1, MAX / Math.max(img.width, img.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(img.width * sc)); cv.height = Math.max(1, Math.round(img.height * sc));
+        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+        _brPhoto = { src: cv.toDataURL('image/jpeg', 0.82), name: f.name || 'photo' };
+        _brPhotoShow();
+      } catch (e) { showToast('Could not read that photo', 'err'); }
+    };
+    img.onerror = () => showToast('Could not read that photo', 'err');
+    img.src = String(rd.result || '');
+  };
+  rd.onerror = () => showToast('Could not read that photo', 'err');
+  rd.readAsDataURL(f);
+}
+function _brPhotoShow() {
+  const host = document.getElementById('brPhotoChip'); if (!host) return;
+  if (!_brPhoto) { host.innerHTML = ''; return; }
+  host.innerHTML = `<span class="br-chip"><img src="${_brPhoto.src}" alt=""><span>📷 ${escapeHtml(_brPhoto.name)} · on this device only</span><button type="button" onclick="brPhotoClear()" aria-label="Remove photo">✕</button></span>`;
+}
+function brPhotoClear() { _brPhotoClear(); }
+function _brPhotoClear() {
+  _brPhoto = null;
+  const host = document.getElementById('brPhotoChip'); if (host) host.innerHTML = '';
+  const inp = document.getElementById('brPhoto'); if (inp) inp.value = '';
+}
+/** Auto-growing composer: about 3 lines to start, up to about 6, then it scrolls. */
+function brGrowQ() {
+  const q = document.getElementById('brQ'); if (!q) return;
+  q.style.height = 'auto';
+  q.style.height = Math.min(q.scrollHeight, 132) + 'px';
+}
+/** Enter sends (Shift+Enter is a new line). Autocomplete already took
+ *  the Enter when its list is open — defaultPrevented says so. */
+function brQKey(e) {
+  if (e.defaultPrevented) return;
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); brTabShow('think'); brAsk(e.target.value); }
+}
+
 function brAsk(raw) {
   let q = String(raw || '').trim();
   const box = document.getElementById('brAnswers');
   if (!box) return;
   const qi = document.getElementById('brQ'); if (qi) qi.value = '';   // sent means sent: don't leave the question sitting in the bar
-  if (!q) return;
+  if (typeof brGrowQ === 'function') try { brGrowQ(); } catch (_) {}
+  const photo = _brPhoto || null;   // composer photo: local only, never sent anywhere (v768 boundary)
+  if (!q && !photo) return;
+  if (!q && photo) {   // photo on its own: show it in the thread and say plainly it can't be analysed
+    document.getElementById('brHero')?.remove();
+    box.insertAdjacentHTML('beforeend', _brYouHtml('', photo));
+    box.insertAdjacentHTML('beforeend', `<div class="br-card"><div class="br-kind">📷 Photo — on this device only</div><div class="br-body">I can see your photo here, but I never send photos to any outside AI, so I can't analyse it. Tell me in words what you need about it — a room, a name, what to do — and I'll take it from there.</div></div>`);
+    _brPhotoClear();
+    while (box.children.length > 16) box.firstElementChild.remove();
+    setTimeout(() => box.lastElementChild?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 40);
+    return;
+  }
   // commands
   let m;
   if ((m = q.match(/^(?:fix|bug|broken|change)\s*[:\-]\s*(.+)$/i))) { brTabShow('fix'); document.getElementById('brFixText').value = m[1]; return; }
@@ -236,9 +306,10 @@ function brAsk(raw) {
   if ((m = q.match(/^(?:search(?: online| the web| internet)?(?: for)?|google|look up|web)\s*[:\-]?\s+(.+)$/i)) && typeof boSearch === 'function') {
     brCurrentQ = m[1];
     document.getElementById('brHero')?.remove();
-    box.insertAdjacentHTML('beforeend', `<div class="br-you">${escapeHtml(m[1])}</div>` + boCardHtml(m[1]));
+    box.insertAdjacentHTML('beforeend', _brYouHtml(m[1], photo) + boCardHtml(m[1]));
     while (box.children.length > 16) box.firstElementChild.remove();
     setTimeout(() => box.lastElementChild?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 40);
+    if (photo) _brPhotoClear();
     boSearch(m[1]); return;
   }
 
@@ -292,8 +363,9 @@ function brAsk(raw) {
     <button class="btn gold" onclick="brTeach(brCurrentQ, document.getElementById('brTeachA').value)">Save for the team</button></details>`;
   brCurrentQ = q;
   document.getElementById('brHero')?.remove();
-  const you = `<div class="br-you">${escapeHtml(q)}</div>`;
+  const you = _brYouHtml(q, photo);
   box.insertAdjacentHTML('beforeend', you);
+  if (photo) _brPhotoClear();   // the photo is in the thread now; its data URL goes nowhere else
   const youEl = box.lastElementChild;
   box.insertAdjacentHTML('beforeend', html);
   while (box.children.length > 16) box.firstElementChild.remove();
@@ -522,7 +594,7 @@ function brOpen(tab) {
   document.getElementById('brSheet').classList.add('open');
   if (!wasOpen) try { history.pushState({ brOpen: 1 }, ''); } catch (_) {}   // the phone's back gesture closes Ops Brain
   brTabShow(tab || 'think');
-  if (!tab || tab === 'think') setTimeout(() => { const q = document.getElementById('brQ'); if (q) q.value = ''; q?.focus({ preventScroll: true }); brProactive(); }, 300);
+  if (!tab || tab === 'think') setTimeout(() => { const q = document.getElementById('brQ'); if (q) q.value = ''; q?.focus({ preventScroll: true }); if (typeof brGrowQ === 'function') try { brGrowQ(); } catch (_) {} brProactive(); }, 300);
 }
 
 /** The assistant speaks first: the strip under the chat shows what it noticed; the AI sum-up at most every 30 min. */
@@ -580,9 +652,7 @@ function brRenderProStrip() {
   const page = _brPanelLabel(panel);
   const sum = s.length ? `🧠 ${s.length} thing${s.length > 1 ? 's' : ''} need${s.length > 1 ? '' : 's'} you` : '🧠 All clear';
   el.innerHTML = `<details class="br-pro-det"${wasOpen ? ' open' : ''}><summary>${sum}${page ? ` · 📍 ${escapeHtml(page)}` : ''}</summary>
-    <div class="br-pro-body">${
-      s.slice(0, 4).map(x => `<button class="br-hit" onclick="${x.go.startsWith('tab:') ? `brTabShow('${x.go.slice(4)}')` : `brClose();brGo('${x.go}')`}">${x.icon} ${escapeHtml(x.text)}</button>`).join('')
-    }${tips.length ? `<div class="br-pro-tips"><b>On this page</b><ul>${tips.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul></div>` : ''}
+    <div class="br-pro-body">${tips.length ? `<div class="br-pro-tips"><b>On this page</b><ul>${tips.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul></div>` : ''}
     <div id="brProBrief">${briefHtml}</div></div></details>`;
 }
 
@@ -669,7 +739,7 @@ function brBuild() {
         <button class="br-tab" data-t="learned" onclick="brTabShow('learned')">🧠 Learned</button>
       </div>
       <div class="br-scroll">
-        <div class="br-pane br-chat" data-t="think"><div id="brAnswers"></div><details class="br-next"><summary>💡 What I'd do next</summary><div id="brThink"></div></details></div>
+        <div class="br-pane br-chat" data-t="think"><div id="brAnswers"></div><details class="br-next" open><summary>💡 What I'd do next</summary><div id="brThink"></div></details></div>
         <div class="br-pane" data-t="health"><div id="brHealth"></div></div>
         <div class="br-pane" data-t="fix">
           <div class="br-card">
@@ -683,11 +753,17 @@ function brBuild() {
         </div>
         <div class="br-pane" data-t="learned"><div id="brLearned"></div></div>
       </div>
-      <div id="brPro" class="br-pro"></div>
-      <form class="br-ask" onsubmit="event.preventDefault();brTabShow('think');brAsk(document.getElementById('brQ').value)">
-        <input id="brQ" type="search" autocomplete="off" placeholder="Message your assistant…"/>
-        <button class="br-send" type="submit" aria-label="Send">➤</button>
-      </form>
+      <div class="br-composer">
+        <div id="brPro" class="br-pro"></div>
+        <div id="brPhotoChip"></div>
+        <form class="br-ask" onsubmit="event.preventDefault();brTabShow('think');brAsk(document.getElementById('brQ').value)">
+          <input type="file" id="brPhoto" accept="image/*" hidden onchange="brPhotoChosen(this)">
+          <button type="button" class="br-cam" onclick="brPhotoPick()" aria-label="Send a photo" title="Send a photo — it stays on this device, never sent to outside AI">📷</button>
+          <textarea id="brQ" rows="3" autocomplete="off" placeholder="Message your assistant…" oninput="brGrowQ()" onkeydown="brQKey(event)"></textarea>
+          <button class="br-send" type="submit" aria-label="Send">➤</button>
+        </form>
+        <div class="br-privacy">Photos stay on this device — never sent to external AI.</div>
+      </div>
     </div>`;
   el.addEventListener('click', e => { if (e.target === el) brClose(); });
   document.body.appendChild(el);
