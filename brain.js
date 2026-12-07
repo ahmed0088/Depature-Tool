@@ -287,9 +287,11 @@ function brAsk(raw) {
     <button class="btn gold" onclick="brTeach(brCurrentQ, document.getElementById('brTeachA').value)">Save for the team</button></details>`;
   brCurrentQ = q;
   const photo = typeof brTakePhoto === 'function' ? brTakePhoto() : null;
+  document.getElementById('brHero')?.remove();
   const you = `<div class="br-you">${escapeHtml(q)}${photo ? `<img src="${photo.thumb}" alt="">` : ''}</div>`;
-  box.insertAdjacentHTML('afterbegin', you + html);
-  while (box.children.length > 14) box.lastElementChild.remove();
+  box.insertAdjacentHTML('beforeend', you + html);
+  while (box.children.length > 16) box.firstElementChild.remove();
+  setTimeout(() => box.lastElementChild?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 40);
   box.dataset.q = vkey;
   if (goOnline) boSearch(q, photo && photo.data);
   else if (photo && typeof boSearch === 'function') boSearch(q, photo.data);
@@ -481,6 +483,16 @@ function brRenderThink() {
   const box = document.getElementById('brThink');
   if (!box) return;
   if (typeof blRenderNow === 'function') try { blRenderNow(); } catch (_) {}
+  const ans = document.getElementById('brAnswers');
+  if (ans && !ans.children.length) ans.innerHTML = `<div class="br-hero" id="brHero">
+    <div class="br-hero-ava">🧠</div>
+    <b>Your assistant</b>
+    <p>Ask me anything about the shift, the guests or the app. Snap a photo of a screen, a document or a room problem and I'll read it.</p>
+    <div class="br-hero-chips">
+      <button onclick="brAsk('Sum up my shift: what first, what next?')">✨ Sum up my shift</button>
+      <button onclick="brAsk('What is most urgent right now?')">🔥 What is urgent now?</button>
+      <button onclick="brAsk('How many check-outs are left today?')">🚪 Check-outs left?</button>
+    </div></div>`;
   const s = brSuggestions();
   const brief = typeof boBrief === 'function' ? `<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="btn sm gold" onclick="boBrief()">✨ Sum up my shift</button></div><div id="brBrief"></div>` : '';
   box.innerHTML = brief + (s.length ? s.map(x => `<button class="br-sug ${x.tone}" onclick="${x.go.startsWith('tab:') ? `brTabShow('${x.go.slice(4)}')` : `brClose();brGo('${x.go}')`}">
@@ -539,21 +551,14 @@ function brBuild() {
   el.innerHTML = `
     <div class="br-sheet" role="dialog" aria-modal="true" aria-label="Ops Brain">
       <div class="br-head"><span class="br-ava">🧠</span><div><b>Assistant</b><small>Lives in HotelOps · knows your hotels</small></div><button class="br-x" onclick="brClose()">✕</button></div>
-      <form class="br-ask" onsubmit="event.preventDefault();brTabShow('think');brAsk(document.getElementById('brQ').value)">
-        <input id="brQ" type="search" autocomplete="off" placeholder="Ask anything, or snap a photo…"/>
-        <button class="br-cam" type="button" aria-label="Send a photo" onclick="document.getElementById('brPhoto').click()">📷</button>
-        <button class="br-send" type="submit" aria-label="Ask">➤</button>
-        <input id="brPhoto" type="file" accept="image/*" capture="environment" style="display:none" onchange="brPhotoPicked(this)">
-      </form>
-      <div id="brPhotoChip"></div>
       <div class="br-tabs">
-        <button class="br-tab" data-t="think" onclick="brTabShow('think')">💡 Now</button>
+        <button class="br-tab" data-t="think" onclick="brTabShow('think')">💡 Chat</button>
         <button class="br-tab" data-t="health" onclick="brTabShow('health')">🩺 Health</button>
         <button class="br-tab" data-t="fix" onclick="brTabShow('fix')">🛠 Fix requests</button>
         <button class="br-tab" data-t="learned" onclick="brTabShow('learned')">🧠 Learned</button>
       </div>
       <div class="br-scroll">
-        <div class="br-pane" data-t="think"><div id="brAnswers"></div><div class="br-sec">What I'd do next</div><div id="brThink"></div></div>
+        <div class="br-pane br-chat" data-t="think"><div id="brAnswers"></div><details class="br-next"><summary>💡 What I'd do next</summary><div id="brThink"></div></details></div>
         <div class="br-pane" data-t="health"><div id="brHealth"></div></div>
         <div class="br-pane" data-t="fix">
           <div class="br-card">
@@ -567,6 +572,13 @@ function brBuild() {
         </div>
         <div class="br-pane" data-t="learned"><div id="brLearned"></div></div>
       </div>
+      <div id="brPhotoChip"></div>
+      <form class="br-ask" onsubmit="event.preventDefault();brTabShow('think');brAsk(document.getElementById('brQ').value)">
+        <button class="br-cam" type="button" aria-label="Send a photo" onclick="document.getElementById('brPhoto').click()">📷</button>
+        <input id="brQ" type="search" autocomplete="off" placeholder="Message your assistant…"/>
+        <button class="br-send" type="submit" aria-label="Send">➤</button>
+        <input id="brPhoto" type="file" accept="image/*" capture="environment" style="display:none" onchange="brPhotoPicked(this)">
+      </form>
     </div>`;
   el.addEventListener('click', e => { if (e.target === el) brClose(); });
   document.body.appendChild(el);
