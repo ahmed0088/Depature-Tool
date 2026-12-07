@@ -9,6 +9,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-check-compat.js"></script>
+<script src="firebase-config.js"></script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=DM+Serif+Display:ital@0;1&display=swap');
 
@@ -79,20 +80,6 @@
     max-width: 440px;
   }
 
-  /* ── Gate screen ── */
-  #gateScreen, #setupScreen {
-    transition: opacity 0.4s, transform 0.4s;
-  }
-  #setupScreen {
-    display: none;
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  #setupScreen.visible {
-    display: block;
-    opacity: 1;
-    transform: translateY(0);
-  }
 
   .header {
     margin-bottom: 32px;
@@ -174,30 +161,6 @@
   input::placeholder { color: var(--text3); }
   select option { background: #0e1118; }
 
-  .role-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-  .role-opt {
-    border: 1px solid var(--border2);
-    border-radius: 8px;
-    padding: 10px 12px;
-    cursor: pointer;
-    transition: all 0.15s;
-    background: #080a0f;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .role-opt:hover { border-color: var(--border2); background: #0d1018; }
-  .role-opt.selected { border-color: var(--mint); background: rgba(62,207,142,0.06); }
-  .role-opt input[type=radio] { display: none; }
-  .role-icon { font-size: 1rem; }
-  .role-info { flex: 1; }
-  .role-name { font-size: 0.7rem; font-weight: 600; color: var(--text); }
-  .role-desc { font-size: 0.55rem; color: var(--text3); margin-top: 1px; }
-
   .btn {
     width: 100%;
     padding: 13px;
@@ -219,17 +182,17 @@
   .btn:active { transform: scale(0.99); }
   .btn:disabled { opacity: 0.35; cursor: not-allowed; }
 
-  .btn-gate {
-    background: transparent;
-    border: 1px solid var(--mint);
-    color: var(--mint);
-  }
-  .btn-gate:hover { background: rgba(62,207,142,0.08); opacity: 1; }
-
   .divider {
     border: none;
     border-top: 1px solid var(--border);
     margin: 22px 0;
+  }
+
+  .setup-note {
+    font-size: 0.68rem;
+    line-height: 1.6;
+    color: var(--text2);
+    margin-top: 10px;
   }
 
   .msg {
@@ -243,13 +206,6 @@
   .msg.ok   { background: rgba(62,207,142,0.1);  border: 1px solid rgba(62,207,142,0.25); color: var(--mint); }
   .msg.err  { background: rgba(240,107,122,0.1); border: 1px solid rgba(240,107,122,0.25); color: var(--rose); }
   .msg.info { background: rgba(90,180,232,0.1);  border: 1px solid rgba(90,180,232,0.25);  color: var(--sky); }
-
-  .gate-lock {
-    text-align: center;
-    font-size: 2.5rem;
-    margin-bottom: 20px;
-    filter: drop-shadow(0 0 12px rgba(62,207,142,0.3));
-  }
 
   .debug-box {
     background: #080a0f;
@@ -297,31 +253,13 @@
 <body>
 <div class="wrap">
 
-  <!-- ── GATE SCREEN ── -->
-  <div id="gateScreen">
-    <div class="header">
-      <div class="header-eyebrow"><span>🔐</span> HotelOps · Restricted</div>
-      <h1>Setup <em>Access</em></h1>
-      <p>Enter the setup password to continue</p>
-    </div>
-    <div class="card">
-      <div class="gate-lock">🔒</div>
-      <div class="field">
-        <label>Setup Password</label>
-        <input id="gatePass" type="password" placeholder="Enter setup password…"
-          onkeydown="if(event.key==='Enter')checkGate()"/>
-      </div>
-      <button class="btn btn-gate" onclick="checkGate()">Unlock →</button>
-      <div id="gateErr" class="msg err"></div>
-    </div>
-  </div>
-
   <!-- ── SETUP SCREEN ── -->
   <div id="setupScreen">
     <div class="header">
       <div class="header-eyebrow"><span>⚙️</span> HotelOps · Account Setup</div>
       <h1>Create <em>Account</em></h1>
-      <p>Creates the Firebase Auth account + DB profile in one step</p>
+      <p>Creates the first account of a new hotel — the Owner — in one step</p>
+      <p class="setup-note">Only for a hotel with no accounts yet. If this hotel already has an Owner, this page will not create another account: the database rules only let the very first account create itself.</p>
     </div>
     <div class="card">
 
@@ -346,44 +284,7 @@
       </div>
 
       <hr class="divider">
-      <div class="step-pill"><div class="step-dot"></div> Role</div>
-
-      <div class="field">
-        <div class="role-grid" id="roleGrid">
-          <label class="role-opt selected" onclick="selectRole('owner',this)">
-            <input type="radio" name="role" value="owner" checked>
-            <span class="role-icon">👑</span>
-            <div class="role-info">
-              <div class="role-name">Owner</div>
-              <div class="role-desc">Full access</div>
-            </div>
-          </label>
-          <label class="role-opt" onclick="selectRole('manager',this)">
-            <input type="radio" name="role" value="manager">
-            <span class="role-icon">🏅</span>
-            <div class="role-info">
-              <div class="role-name">Manager</div>
-              <div class="role-desc">All modules</div>
-            </div>
-          </label>
-          <label class="role-opt" onclick="selectRole('supervisor',this)">
-            <input type="radio" name="role" value="supervisor">
-            <span class="role-icon">⭐</span>
-            <div class="role-info">
-              <div class="role-name">Supervisor</div>
-              <div class="role-desc">Ops + reports</div>
-            </div>
-          </label>
-          <label class="role-opt" onclick="selectRole('agent',this)">
-            <input type="radio" name="role" value="agent">
-            <span class="role-icon">🛎️</span>
-            <div class="role-info">
-              <div class="role-name">Agent</div>
-              <div class="role-desc">Ops only</div>
-            </div>
-          </label>
-        </div>
-      </div>
+      <p class="setup-note">Role: <strong>Owner</strong> — the first account of a hotel is always its Owner. Add everyone else (managers, supervisors, agents) from the Owner’s admin panel in the main app.</p>
 
       <button class="btn" id="createBtn" onclick="createAccount()">Create Account →</button>
       <div id="createMsg" class="msg"></div>
@@ -404,57 +305,25 @@
 
 <script>
 // ── Firebase config ───────────────────────────────────────
-const FIREBASE_CONFIG = {
-  apiKey:            "AIzaSyC0EEgikhcpPKqIe4B4qeL4lbPRbxrHJjc",
-  authDomain:        "ibis-ops-dubai.firebaseapp.com",
-  databaseURL:       "https://ibis-ops-dubai-default-rtdb.europe-west1.firebasedatabase.app",
-  projectId:         "ibis-ops-dubai",
-  storageBucket:     "ibis-ops-dubai.firebasestorage.app",
-  messagingSenderId: "707337551887",
-  appId:             "1:707337551887:web:aaba944d6f1ae9c05ca37a"
-};
-const APP_CHECK_SITE_KEY = '';   // keep the same as firebase-config.js
-const HOTEL_ID   = "ibis_dubai";
-const GATE_PASS  = "Kazokuyktsha@31";
+// The Firebase project and hotel come from firebase-config.js, loaded
+// above — this page keeps no copy of its own, so a project or hotel
+// change is made in that one file only.
+// There is no setup password any more: the old gate password was in
+// plaintext in this public repo, so it protected nothing. What protects
+// this page now is the database rules (database.rules.json): only the
+// very first account of a hotel can create its own profile, and only as
+// Owner. Once any account exists, the profile write below is refused
+// and the Auth account just created is deleted again.
 
 let _app = null;
-let _selectedRole = 'owner';
-
-// ── Gate ─────────────────────────────────────────────────
-function checkGate() {
-  const val  = document.getElementById('gatePass').value;
-  const errEl = document.getElementById('gateErr');
-  if (val === GATE_PASS) {
-    document.getElementById('gateScreen').style.opacity = '0';
-    document.getElementById('gateScreen').style.transform = 'translateY(-10px)';
-    setTimeout(() => {
-      document.getElementById('gateScreen').style.display = 'none';
-      const s = document.getElementById('setupScreen');
-      s.style.display = 'block';
-      requestAnimationFrame(() => s.classList.add('visible'));
-      initFirebase();
-    }, 300);
-  } else {
-    errEl.textContent = 'Incorrect password.';
-    errEl.style.display = 'block';
-    document.getElementById('gatePass').value = '';
-    document.getElementById('gatePass').focus();
-  }
-}
-
-// ── Role select ───────────────────────────────────────────
-function selectRole(role, el) {
-  _selectedRole = role;
-  document.querySelectorAll('.role-opt').forEach(r => r.classList.remove('selected'));
-  el.classList.add('selected');
-}
 
 // ── Init Firebase ─────────────────────────────────────────
+// FIREBASE_CONFIG, HOTEL_ID and hoAppCheck() all come from firebase-config.js.
 function initFirebase() {
   try {
     if (!firebase.apps.length) {
       _app = firebase.initializeApp(FIREBASE_CONFIG);
-      try { if (typeof APP_CHECK_SITE_KEY === 'string' && APP_CHECK_SITE_KEY && firebase.appCheck) firebase.appCheck(_app).activate(APP_CHECK_SITE_KEY, true); } catch (e) { console.warn('App Check:', e); }
+      if (typeof hoAppCheck === 'function') hoAppCheck();
     } else {
       _app = firebase.app();
     }
@@ -463,6 +332,10 @@ function initFirebase() {
     dbg('Status', 'Firebase init failed: ' + e.message, true);
   }
 }
+
+// The form is shown straight away — there is no gate screen — so
+// start Firebase as soon as this script runs.
+initFirebase();
 
 // ── Debug helper ──────────────────────────────────────────
 function dbg(field, val, isErr) {
@@ -548,7 +421,7 @@ async function createAccount() {
         uid,
         name,
         email,
-        role:      _selectedRole,
+        role:      'owner',
         active:    true,
         createdAt: new Date().toISOString(),
         createdBy: 'setup-page',
@@ -563,7 +436,19 @@ async function createAccount() {
       dbg('Error Code', dbErr.code || 'none', true);
       dbg('Error Msg',  dbErr.message, true);
       console.error('DB error:', dbErr);
+      if (/PERMISSION_DENIED/i.test(dbErr.code || dbErr.message || '')) {
+        // The database rules refused the write, which means this hotel
+        // already has accounts: only the very first account of a hotel may
+        // create its own profile. Delete the Auth account just created so
+        // it does not linger with no profile, then point at the main app.
+        try { await cred.user.delete(); } catch (_) {}
+        try { await firebase.auth().signOut(); } catch (_) {}
+        show(msgEl, 'This hotel already has its accounts set up. This page only creates the very first account of a new hotel — sign in to the main app, or ask the Owner to add you.', 'err');
+        btn.disabled = false; btn.textContent = 'Create Account →';
+        return;
+      }
       // Auth account was created but DB write failed
+      try { await firebase.auth().signOut(); } catch (_) {}
       show(msgEl, `Auth account created (UID: ${uid.slice(0,12)}…) but DB write failed: ${dbErr.message} — you can manually add the profile in Firebase Console.`, 'err');
       btn.disabled = false; btn.textContent = 'Try Again →';
       return;
@@ -580,7 +465,7 @@ async function createAccount() {
         <div class="success-icon">✅</div>
         <div class="success-title">Account Created</div>
         <div class="success-sub">
-          <strong>${name}</strong> · ${_selectedRole}<br>
+          <strong>${name}</strong> · Owner<br>
           ${email}<br><br>
           You can now log in to the main app with these credentials.<br>
           Close this page — it's no longer needed.
