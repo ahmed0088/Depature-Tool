@@ -1,18 +1,29 @@
 // ═══════════════════════════════════════════════════════════
-//  whats-new.js — "What's new" after an update
+//  whats-new.js — "What's new" after an update (v772: ChatGPT / Claude style)
 //  The first time the app opens on a new version it shows, in plain
-//  words, what changed since the version this browser last saw. Shown
-//  once per version; the ✨ button opens it again any time.
+//  words, what changed since the version this browser last saw.
+//  Each update is a headline card: version, date, and its changes
+//  grouped as New / Improved / Fixed, with a "Try it" button on the
+//  ones you can open straight away. Older versions are expandable
+//  cards, newest first; the ✨ button opens the whole history any time.
+//  Shown once per version ("Got it" or closing marks it seen);
+//  "Remind me later" leaves it unseen, so it shows again next time.
 //
 //  When you ship: add one entry at the TOP of WHATS_NEW for the new
-//  version (same number as APP_VERSION). Small fixes can share a line.
+//  version (same number as APP_VERSION, same date as the ship day):
+//    { v: 773, date: '2026-12-08', title: 'One-line headline',
+//      groups: { new: [...], improved: [...], fixed: [...] } }
+//  A group item is a plain string, or { ico, title, what, does, try }
+//  where `try` is 'assistant' or a panel name ('roster', 'departures' …).
+//  `coming` is for the next update (labelled "Coming next", never "Fixed").
+//  Old entries ({ v, items: [...] }) still render, ungrouped.
 // ═══════════════════════════════════════════════════════════
 
 const WHATS_NEW = [
-  { v: 772, items: ['Assistant (Ops Brain) is one clean chat thread now: notices, questions and answers flow in a single conversation, with a tidy needs-you strip and a bigger message box you can type several lines in. You can also send a photo with your message — photos stay on this device and are never sent to any outside AI.', 'The Assistant tabs (Chat, Health, Fix requests, Learned) are a proper segmented control, and the quick chips — someone is sick, day off, vacation — sit in a scrollable row just above the message box.', 'Fixed the “not defined” errors reported from Home and Nationality (v399 / v495): the app no longer crashes if a script is still loading or a cached copy is out of step — the version is now shared on window, What is new reads it safely, the shift load and the Nationality buttons only call functions that exist, and a new test locks this in.'] },
-  { v: 725, items: ['Monthly Check now has a shorter overview and three detail tabs: Fix entries, Totals & charts, and Rules & evidence. Booking differences use aligned tables with expandable entry controls; charts and source checks stay organized separately.', 'Fixed automatic-audit startup for As posted (Gross Revenue). The startup check now verifies the full scan request, including its report amount basis, before dispatch. Your hotel, month, report amounts and package choices are preserved. Concurrent imports share a result only for the same collected scan, hotel, department, account and preparation mode.'] },
-  { v: 716, items: ['Manual reports are easy to find in Monthly Check: upload the journal, Reservation Detail and both activity logs, then choose Compare my reports. The loaded filenames stay visible.', 'Opera report amount is saved per hotel. Choose Net Revenue or As posted (Gross Revenue); automatic collection verifies that exact selection before using the file. A different amount basis cannot start financial corrections.', 'Monthly Reservation Detail now uses the selected month with Stay Dates and Departures, which includes overlapping guests without adding an unnecessary 60 days. The console names the report and dates while waiting for its finished file.'] },
-  { v: 715, items: ['Package Audit now opens with the current difference, Run automatic audit and verified results. Detailed review, package settings, seller tools and source breakdowns stay available under Details. Manual Done ticks cannot change the displayed gap.', 'Run automatic audit authorizes one cloud workflow for the selected hotel and month: collect Opera reports, read IN-Gauge, apply corrections proved by the source evidence and read again. It keeps running after the app closes, supports Stop, and keeps uncertain submissions or unresolved identities held with the real remaining gap.', 'The shared late-checkout mapping includes 1009 in automatic report requests. Newer reservation-coverage, booking suggestions and journal tie-out improvements are retained. Tests use synthetic financial submissions; no live corrections are sent as tests.'] },
+  { v: 772, date: "2026-12-07", title: "A calmer Assistant — and a smarter What’s new", groups: {new: [{ ico: "📷", title: "Send a photo to the Assistant", what: "Tap the photo button in the Assistant's message box to send a photo from your phone. It shows in the chat as a thumbnail you can remove before sending.", does: "Show the Assistant a roster photo, a room note or a report instead of describing it — the photo stays on this device only and is never sent to any outside AI.", try: "assistant" }, { ico: "📰", title: "What's new, rebuilt", what: "Release notes now look like ChatGPT and Claude's: each update has a headline and a date, its changes grouped as New, Improved and Fixed, and older versions you can open one at a time.", does: "Catch up on an update in seconds, and find an older change without scrolling a long list." }], improved: [{ ico: "💬", title: "Assistant (Ops Brain) is one clean chat thread now", what: "Notices, questions and answers flow in a single conversation, with a tidy needs-you strip and a bigger message box you can type several lines in. You can also send a photo with your message — photos stay on this device and are never sent to any outside AI.", does: "Less scrolling and fewer gaps — the conversation reads top to bottom like a chat.", try: "assistant" }, { ico: "🎛️", title: "Assistant tabs are a proper segmented control", what: "Chat, Health, Fix requests and Learned are one tidy control, and the quick chips — someone is sick, day off, vacation — sit in a scrollable row just above the message box.", does: "Find the right tab and the right quick action without hunting.", try: "assistant" }], fixed: ["Fixed the “not defined” errors reported from Home and Nationality (v399 / v495): the app no longer crashes if a script is still loading or a cached copy is out of step — the version is now shared on window, What is new reads it safely, the shift load and the Nationality buttons only call functions that exist, and a new test locks this in."] } },
+  { v: 725, title: "Monthly Check, tidier", groups: {improved: ["Monthly Check now has a shorter overview and three detail tabs: Fix entries, Totals & charts, and Rules & evidence. Booking differences use aligned tables with expandable entry controls; charts and source checks stay organized separately."], fixed: ["Fixed automatic-audit startup for As posted (Gross Revenue). The startup check now verifies the full scan request, including its report amount basis, before dispatch. Your hotel, month, report amounts and package choices are preserved. Concurrent imports share a result only for the same collected scan, hotel, department, account and preparation mode."] } },
+  { v: 716, title: "Monthly reports, easier to find", groups: {improved: ["Manual reports are easy to find in Monthly Check: upload the journal, Reservation Detail and both activity logs, then choose Compare my reports. The loaded filenames stay visible.", "Opera report amount is saved per hotel. Choose Net Revenue or As posted (Gross Revenue); automatic collection verifies that exact selection before using the file. A different amount basis cannot start financial corrections.", "Monthly Reservation Detail now uses the selected month with Stay Dates and Departures, which includes overlapping guests without adding an unnecessary 60 days. The console names the report and dates while waiting for its finished file."] } },
+  { v: 715, title: "Package Audit, clearer at a glance", groups: {new: ["The shared late-checkout mapping includes 1009 in automatic report requests. Newer reservation-coverage, booking suggestions and journal tie-out improvements are retained. Tests use synthetic financial submissions; no live corrections are sent as tests."], improved: ["Package Audit now opens with the current difference, Run automatic audit and verified results. Detailed review, package settings, seller tools and source breakdowns stay available under Details. Manual Done ticks cannot change the displayed gap.", "Run automatic audit authorizes one cloud workflow for the selected hotel and month: collect Opera reports, read IN-Gauge, apply corrections proved by the source evidence and read again. It keeps running after the app closes, supports Stop, and keeps uncertain submissions or unresolved identities held with the real remaining gap."] } },
   { v: 695, items: ['Reviewed the v683–v694 changes and retained saved report sources, hotel templates, terminal Stop, phone notifications, Fast fix, one-to-one comparison and learned booking choices. Fixed the duplicate review control that broke the audit regression checks.', 'Choosing a monthly comparison now also sets the dates used by Get reports from Opera. Journal, Reservation Detail and both activity logs use the selected period; extra activity history is a separate Opera Scan option. Saved sources restore only for the requested hotel and month, without falling back to another month.', 'Totals and correction suggestions share UPS defaults within the same transaction code and posting period. Verified booking choices require the same hotel and exact guest, room and stay; deleting a choice rechecks the comparison and protects newer changes from another device.', 'Package choices sync by hotel and department across staff accounts, preserve earlier saved choices, and report cloud-save failures honestly. Report waits share a bounded cloud budget; notification counts come from saved outcomes and provider error details stay inside HotelOps.'] },
   { v: 682, items: ['Illustrated How to use guides are inside Opera Scan, Package Audit, seller moves, Neorcha, guest/Excel enrolment, Immigration, Purpose of Stay, rented beds and Tourism Dirham checks. Open a picture to enlarge it; guides stay closed until needed.', 'Move upsells supports full-list search, paged rows and Select first N matching. Past moves restores or redirects selected verified credit with counts, money and before/after totals. Existing financial values stay unchanged; later edits, uncertain outcomes, fixed sellers and inactive original destinations need review.', 'Opera Scan recovers the exact private saved result after GitHub completes, with a manual recovery button when the connection is delayed. The live console shows actual cloud stages, supports Hide, Follow and Copy, and masks long numbers. Missing evidence stays unverified instead of implying successful collection.'] },
   { v: 681, items: ['Large guest enrolment lists are smoother on phones: show 50 guests per page, search the full collection, and update a tick or title without rebuilding every card. Ready totals and Tick all cover all eligible guests across every page. Selections and unsaved details survive paging; changing the recipient still clears agreement.', 'Draft saves are batched during rapid taps and flushed when closing or leaving. The hidden workbench and live result categories are paged too. Neorcha registration previews load only when opened and now allow paging through the whole collection. Tested with 3,000 and 5,000 synthetic guests, including slowed phone CPU, complete cloud payloads, members excluded and unchanged source cards.'] },
@@ -1326,30 +1337,68 @@ function wnSplit(t) {
   if (dot > 0 && dot <= 90 && dot < rest.length - 1) return { ico, title: rest.slice(0, dot + 1), body: rest.slice(dot + 1).trim() };
   return { ico, title: '', body: rest };
 }
-/** an item → {ico, title, body, does}: a plain line is split as above; a written-out one is { ico, title, what, does } */
-function wnItem(i) {
-  if (i && typeof i === 'object') return { ico: i.ico || '✨', title: i.title || '', body: i.what || '', does: i.does || '' };
-  return Object.assign(wnSplit(i), { does: '' });
+// ── Release notes, ChatGPT / Claude style (v772) ────────────────────
+//  Entry format (new): { v, date, title, groups: { new, improved, fixed, coming } }
+//  Each group item is a plain string (split like before) or an object:
+//    { ico, title, what, does, try }
+//  `try` is 'assistant' (opens Ops Brain) or a panel name ('roster',
+//  'departures', 'home', …) — it adds a "Try it" button that closes this
+//  modal and opens that place. Old entries ({ v, items: [...] }) still
+//  work: they render as one ungrouped list, exactly as before.
+const WN_GROUPS = {
+  new: { label: 'New', ico: '✨' },
+  improved: { label: 'Improved', ico: '⬆️' },
+  fixed: { label: 'Fixed', ico: '✅' },
+  coming: { label: 'Coming next', ico: '⏳' },
+};
+const WN_GROUP_ORDER = ['new', 'improved', 'fixed', 'coming'];
+function wnEntryGroups(e) {
+  if (e && e.groups) return WN_GROUP_ORDER.filter(k => (e.groups[k] || []).length).map(k => ({ key: k, label: WN_GROUPS[k].label, ico: WN_GROUPS[k].ico, items: e.groups[k] }));
+  return [{ key: '', label: '', ico: '', items: (e && e.items) || [] }];
 }
+/** an item → {ico, title, body, does, try}: a plain line is split as above; a written-out one is { ico, title, what, does, try } */
+function wnItem(i) {
+  if (i && typeof i === 'object') return { ico: i.ico || '✨', title: i.title || '', body: i.what || '', does: i.does || '', try: i.try || '' };
+  return Object.assign(wnSplit(i), { does: '', try: '' });
+}
+/** a version's items, flattened, each tagged with its group (for the one-by-one story) */
+function wnFlatItems(e) { const out = []; wnEntryGroups(e).forEach(g => g.items.forEach(i => out.push(Object.assign({ v: e.v, group: g.key, glabel: g.label }, wnItem(i))))); return out; }
+function wnTryBtn(x) {
+  if (!x.try) return '';
+  const label = x.try === 'assistant' ? 'Try it — open Assistant' : 'Try it';
+  return `<button class="btn sm wn-try" type="button" data-wn-try="${escapeHtml(x.try)}">${escapeHtml(label)} →</button>`;
+}
+function wnTryGo(t) {
+  if (!t) return;
+  if (t === 'assistant') { if (typeof brOpen === 'function') { brOpen('think'); return; } }
+  if (typeof showPanel === 'function') showPanel(t);
+}
+/** one version → an expandable card: version, date, headline, grouped changes */
 function wnCard(e, latest) {
-  return `<section class="wn-card${latest ? ' latest' : ''}"><div class="wn-chd"><span class="wn-v">v${e.v}</span>${latest ? '<span class="wn-new">Latest</span>' : ''}</div>
-    ${e.items.map(i => { const x = wnItem(i); return `<div class="wn-item"><span class="wn-ico" aria-hidden="true">${escapeHtml(x.ico)}</span><div class="wn-txt">${x.title ? `<b>${escapeHtml(x.title)}</b>` : ''}${x.body ? `<span>${escapeHtml(x.body)}</span>` : ''}${x.does ? `<em class="wn-does">✅ ${escapeHtml(x.does)}</em>` : ''}</div></div>`; }).join('')}</section>`;
+  const groups = wnEntryGroups(e);
+  const count = groups.reduce((n, g) => n + g.items.length, 0);
+  const body = groups.map(g => `${g.label ? `<div class="wn-gh"><span class="wn-badge ${g.key}">${escapeHtml(g.ico)} ${escapeHtml(g.label)}</span></div>` : ''}${g.items.map(i => { const x = wnItem(i); return `<div class="wn-item" data-g="${g.key || 'update'}"><span class="wn-ico" aria-hidden="true">${escapeHtml(x.ico)}</span><div class="wn-txt">${x.title ? `<b>${escapeHtml(x.title)}</b>` : ''}${x.body ? `<span>${escapeHtml(x.body)}</span>` : ''}${x.does ? `<em class="wn-does">✅ ${escapeHtml(x.does)}</em>` : ''}${wnTryBtn(x)}</div></div>`; }).join('')}`).join('');
+  return `<section class="wn-card${latest ? ' latest' : ''}"><details class="wn-ver"${latest ? ' open' : ''}><summary><span class="wn-v">v${e.v}</span>${latest ? '<span class="wn-new">Latest</span>' : ''}${e.date ? `<span class="wn-date">${escapeHtml(e.date)}</span>` : ''}${e.title ? `<span class="wn-ct">${escapeHtml(e.title)}</span>` : ''}<span class="wn-n">${count} change${count === 1 ? '' : 's'}</span><span class="wn-chev" aria-hidden="true">▾</span></summary><div class="wn-ver-body">${body}</div></details></section>`;
 }
 /** the new updates one at a time: a big card each — what changed, and what it does for you — with Back / Next (pure: the slides) */
-function wnSlides(list) { const S = []; (list || []).forEach(e => e.items.forEach(i => S.push(Object.assign({ v: e.v }, wnItem(i))))); return S; }
+function wnSlides(list) { const S = []; (list || []).forEach(e => wnFlatItems(e).forEach(x => S.push(x))); return S; }
 function wnSlideHtml(S, k) {
   const x = S[k];
+  const g = x.group ? WN_GROUPS[x.group] : null;
   return `<div class="wn-prog" aria-hidden="true">${S.map((_, j) => `<i class="${j < k ? 'past' : j === k ? 'now' : ''}"></i>`).join('')}</div>
     <article class="wn-slide" aria-live="polite">
       <div class="wn-sv"><span>v${x.v}</span><span>${k + 1} of ${S.length}</span></div>
+      ${g ? `<span class="wn-badge ${x.group} wn-slide-badge">${escapeHtml(g.ico)} ${escapeHtml(g.label)}</span>` : ''}
       <div class="wn-big" aria-hidden="true">${escapeHtml(x.ico)}</div>
       ${x.title ? `<h3 class="wn-st">${escapeHtml(x.title)}</h3>` : ''}
       ${x.body ? `<div class="wn-sec"><span class="wn-lbl">What changed</span><p>${escapeHtml(x.body)}</p></div>` : ''}
       ${x.does ? `<div class="wn-sec does"><span class="wn-lbl">What it does for you</span><p>${escapeHtml(x.does)}</p></div>` : ''}
+      ${x.try ? `<button class="btn wn-try wn-try-slide" type="button" data-wn-try="${escapeHtml(x.try)}">${x.try === 'assistant' ? 'Try it — open Assistant' : 'Try it'} →</button>` : ''}
     </article>
     <div class="wn-nav"><button class="btn ghost wn-back" type="button"${k ? '' : ' disabled'}>← Back</button>
       <button class="btn gold wn-next" type="button">${k < S.length - 1 ? 'Next →' : 'Got it ✓'}</button></div>
-    <button class="wn-aslist" type="button">See them all as a list</button>`;
+    <button class="wn-aslist" type="button">See all versions</button>
+    <button class="wn-later" type="button">Remind me later</button>`;
 }
 
 /** older notes (before v360) live in whats-new-archive.js and load only when someone asks for them */
@@ -1358,18 +1407,25 @@ function wnLoadOld(then) {
   if (typeof WHATS_NEW_OLD !== 'undefined') return then();
   const sc = document.createElement('script'); sc.src = 'whats-new-archive.js'; sc.onload = then; sc.onerror = then; document.head.appendChild(sc);
 }
+function wnMarkSeen() { try { localStorage.setItem(WN_KEY, _wnVer()); } catch (_) {} }
+// _wnVer() is defined just above wnItem (kept from the v772 crash fix):
+// APP_VERSION is a 'const' in utils.js, a lexical global, not a window
+// property, so a script that runs before utils.js used to throw
+// "APP_VERSION is not defined" here. Always read it via _wnVer().
 function wnOpen(all) {
   if (all && typeof WHATS_NEW_OLD === 'undefined') { wnLoadOld(() => wnOpen(true)); return true; }
   let seen = 0;
   try { seen = _wnNum(localStorage.getItem(WN_KEY)); } catch (_) {}
-  const list = (all ? wnAll() : wnEntriesSince(seen)).sort((a, b) => b.v - a.v);
+  const cur = _wnNum(_wnVer());
+  let list = (all ? wnAll() : wnEntriesSince(seen)).sort((a, b) => b.v - a.v);
+  if (cur) list = list.filter(e => e.v <= cur);   // never show an entry for a version newer than the running app
   const FIRST = all ? 12 : 6;                                     // a few at a time, newest first; the rest one tap away
   if (!list.length) return false;
   document.getElementById('wnModal')?.remove();
   const m = document.createElement('div');
   m.id = 'wnModal';
   m.className = 'fr-overlay';
-  const S = all ? [] : wnSlides(list).slice(0, 15);   // many missed updates: the newest 15 one by one, the rest in the list ("See them all as a list")
+  const S = all ? [] : wnSlides(list).slice(0, 15);   // many missed updates: the newest 15 one by one, the rest in the list ("See all versions")
   if (S.length && !wnOpen.asList) {
     let k = 0;
     m.innerHTML = `<div class="fr-sheet wn-sheet wn-story" role="dialog" aria-modal="true" aria-label="What's new">
@@ -1377,27 +1433,33 @@ function wnOpen(all) {
       <div class="wn-stage"></div></div>`;
     const stage = m.querySelector('.wn-stage'), go = j => { k = Math.max(0, Math.min(S.length - 1, j)); stage.innerHTML = wnSlideHtml(S, k); };
     go(0);
+    const close = mark => { if (mark) wnMarkSeen(); m.remove(); };
     m.addEventListener('click', e => {
+      const tryBtn = e.target.closest('[data-wn-try]');
+      if (tryBtn) { const t = tryBtn.dataset.wnTry; close(true); wnTryGo(t); return; }
       if (e.target.closest('.wn-back')) return go(k - 1);
-      if (e.target.closest('.wn-next')) { if (k < S.length - 1) go(k + 1); else m.remove(); return; }
+      if (e.target.closest('.wn-next')) { if (k < S.length - 1) go(k + 1); else close(true); return; }
       if (e.target.closest('.wn-aslist')) { wnOpen.asList = true; m.remove(); wnOpen(false); wnOpen.asList = false; return; }
-      if (e.target === m || e.target.closest('.wn-x')) m.remove();
+      if (e.target.closest('.wn-later')) return close(false);   // remind me later: seen stays where it was, so it shows again next time the app opens
+      if (e.target === m || e.target.closest('.wn-x')) close(true);
     });
     let x0 = null;
     stage.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
     stage.addEventListener('touchend', e => { if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0; x0 = null; if (Math.abs(dx) > 50) go(k + (dx < 0 ? 1 : -1)); }, { passive: true });
-    const key = e => { if (document.getElementById('wnModal') !== m) return; if (e.key === 'Escape') m.remove(); else if (e.key === 'ArrowRight') go(k + 1); else if (e.key === 'ArrowLeft') go(k - 1); };
+    const key = e => { if (document.getElementById('wnModal') !== m) return; if (e.key === 'Escape') close(true); else if (e.key === 'ArrowRight') go(k + 1); else if (e.key === 'ArrowLeft') go(k - 1); };
     document.addEventListener('keydown', key);
     new MutationObserver((_, o) => { if (!m.isConnected) { document.removeEventListener('keydown', key); o.disconnect(); } }).observe(document.body, { childList: true });
     document.body.appendChild(m);
     try { m.querySelector('.wn-next')?.focus({ preventScroll: true }); } catch (_) {}
-    try { localStorage.setItem(WN_KEY, _wnVer()); } catch (_) {}
     return true;
   }
+  const maxV = list.reduce((mx, e) => Math.max(mx, e.v), 0);
   m.innerHTML = `
     <div class="fr-sheet wn-sheet" role="dialog" aria-modal="true" aria-label="What's new">
       <div class="wn-top"><div class="fr-h">✨ What's new</div><button class="wn-x" type="button" aria-label="Close" title="Close">✕</button></div>
-      <div class="fr-file">You are on ${escapeHtml(_wnVer())}</div>
+      <div class="wn-hero"><span class="wn-hero-v">v${maxV}</span><div class="wn-hero-txt"><h2 class="wn-hero-h">What’s new in HotelOps</h2><p class="wn-hero-p">New features, improvements and fixes — newest first. Tap a version to open it.</p></div></div>
+      <div class="wn-filters" role="group" aria-label="Filter changes"><button class="wn-filter on" type="button" data-f="all">All</button><button class="wn-filter" type="button" data-f="new">✨ New</button><button class="wn-filter" type="button" data-f="improved">⬆️ Improved</button><button class="wn-filter" type="button" data-f="fixed">✅ Fixed</button></div>
+      <div class="fr-file">You are on ${escapeHtml(_wnVer())} · ${list.length} version${list.length === 1 ? '' : 's'}</div>
       <div class="wn-body">${list.slice(0, FIRST).map((e, k) => wnCard(e, k === 0 && e.v === WHATS_NEW.reduce((mx, x) => Math.max(mx, x.v), 0))).join('')}
       <div class="wn-more" hidden>${list.slice(FIRST).map(e => wnCard(e, false)).join('')}</div></div>
       ${list.length > FIRST ? `<button class="btn ghost wn-more-btn" type="button" style="width:100%;margin-bottom:6px;">Show ${list.length - FIRST} more</button>` : ''}
@@ -1405,6 +1467,16 @@ function wnOpen(all) {
       <button class="btn gold fr-cancel">Got it</button>
     </div>`;
   m.addEventListener('click', e => {
+    const tryBtn = e.target.closest('[data-wn-try]');
+    if (tryBtn) { const t = tryBtn.dataset.wnTry; m.remove(); wnTryGo(t); return; }
+    const fil = e.target.closest('.wn-filter');
+    if (fil) {
+      const f = fil.dataset.f;
+      m.querySelectorAll('.wn-filter').forEach(b => b.classList.toggle('on', b === fil));
+      m.querySelectorAll('.wn-item').forEach(it => { it.hidden = f !== 'all' && it.dataset.g !== f; });
+      m.querySelectorAll('.wn-ver').forEach(d => { d.closest('.wn-card').hidden = ![...d.querySelectorAll('.wn-item')].some(it => !it.hidden); });
+      return;
+    }
     if (e.target.closest('.wn-all')) { wnOpen(true); return; }
     if (e.target.closest('.wn-more-btn')) { const mo = m.querySelector('.wn-more'); if (mo) mo.hidden = false; e.target.closest('.wn-more-btn').remove(); return; }
     if (e.target === m || e.target.closest('.fr-cancel') || e.target.closest('.wn-x')) m.remove();
@@ -1416,7 +1488,7 @@ function wnOpen(all) {
   document.body.appendChild(m);
   try { m.querySelector('.fr-cancel')?.focus({ preventScroll: true }); } catch (_) {}
   const sh = m.querySelector('.wn-sheet'); if (sh) sh.scrollTop = 0;   // open at the newest update
-  try { localStorage.setItem(WN_KEY, _wnVer()); } catch (_) {}
+  wnMarkSeen();
   return true;
 }
 
