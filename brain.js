@@ -224,6 +224,7 @@ function brAsk(raw) {
   let q = String(raw || '').trim();
   const box = document.getElementById('brAnswers');
   if (!box) return;
+  const qi = document.getElementById('brQ'); if (qi) qi.value = '';   // sent means sent: don't leave the question sitting in the bar
   if (!q) {   // a photo alone is a question too
     const waiting = typeof brPeekPhoto === 'function' ? brPeekPhoto() : null;
     if (!waiting) return;

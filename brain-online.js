@@ -52,7 +52,11 @@ async function _boAskBrain(q, img) {
   if (!u) return null;
   const tok = await u.getIdToken().catch(() => '');
   if (!tok) return null;
-  const ask = () => fetch(SRV + '/brain/ask', { method: 'POST', headers: { 'content-type': 'application/json', 'X-HO-Token': tok }, body: JSON.stringify({ q, ctx: _boCtx(), system: _boPersona(), image: img || '' }) });
+  const ask = () => {
+    const ac = new AbortController();
+    const t = setTimeout(() => ac.abort(), 40000);   // a sleeping free server can take a minute; never spin the dots forever
+    return fetch(SRV + '/brain/ask', { method: 'POST', headers: { 'content-type': 'application/json', 'X-HO-Token': tok }, body: JSON.stringify({ q, ctx: _boCtx(), system: _boPersona(), image: img || '' }), signal: ac.signal }).finally(() => clearTimeout(t));
+  };
   let r;
   try { r = await ask(); } catch (e) { return null; }
   if (r.status === 502 || r.status === 503 || r.status === 504) {   // the free server sleeps when idle: one retry covers the wake-up
@@ -118,12 +122,13 @@ function brTakePhoto() { const p = _boPhoto; brClearPhoto(); return p; }
 
 async function boSearch(q, img) {
   const run = ++_boRun;
+  window._boLastAskQ = q;
   const cfg = typeof riCfg === 'function' ? riCfg() : {};
   try {
     let res = null;
     try { res = await _boAskBrain(q, img); } catch (_) {}
     if (!res) res = cfg.key ? await _boAskClaude(q, cfg) : await _boWikipedia(q);
-    if (!res) { _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🌐 Online</div><div class="br-body">I couldn't find a clear answer online.${cfg.key ? '' : ' With an AI key (Roster → AI settings) I can search the whole web and answer in plain words.'}</div>${_boActs(q)}</div>`); return; }
+    if (!res) { _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🧠 Your assistant</div><div class="br-body">I couldn't reach my brain just now — the free server wakes up slowly when it's been quiet, and the first ask can take a minute. Tap ↻ and ask me again; the app's own answers below still work.</div><div class="br-acts"><button class="btn" onclick="const c=this.closest('#boCard'); if(c){ c.outerHTML=boCardHtml(window._boLastAskQ||''); boSearch(window._boLastAskQ||''); }">↻ Try again</button></div>${_boActs(q)}</div>`); return; }
     const src = (res.sources || []).slice(0, 4).map(s => `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.title || s.url)}</a>`).join(' · ');
     _boShow(run, `<div class="br-card bo-card" id="boCard"><div class="br-kind">${res.mine ? '🧠 Your assistant' : res.ai ? '🌐 Found online (AI web search)' : '🌐 Found online (Wikipedia)'}</div>
       <div class="br-body bo-ans">${res.html}</div>

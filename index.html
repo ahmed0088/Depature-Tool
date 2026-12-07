@@ -35,7 +35,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-check-compat.js"></script>
 
 <!-- App styles -->
-<meta name="ho-version" content="v761"/>
+<meta name="ho-version" content="v762"/>
 <link rel="stylesheet" href="styles.css"/>
 <link rel="stylesheet" href="pro.css"/>
 <link rel="stylesheet" href="immig-page.css"/>
@@ -5211,7 +5211,7 @@ async function appInit() {
 </div>
 
 <!-- ── Keyboard shortcut cheat sheet ── -->
-<div class="modal-bg" id="kbModal">
+<div class="modal-bg" id="kbModal" onclick="if(event.target===this)this.classList.remove('open')">
   <div class="modal kb-modal">
     <div class="kb-modal-head">
       <h3>⌨ Keyboard Shortcuts</h3>

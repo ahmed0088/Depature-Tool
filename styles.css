@@ -2248,8 +2248,16 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
   width: 92vw;
   padding: 0;
   overflow: hidden;
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
 }
 .kb-modal-head {
+  background: var(--card, #fff);
+  position: relative;
+  z-index: 2;
+  flex: none;
+}
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2278,6 +2286,9 @@ td input:focus, td select:focus { outline: none; border-color: var(--accent); ba
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 0;
   padding: 16px 20px 12px;
+  overflow-y: auto;
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
 }
 .kb-section {
   padding: 8px 12px 16px;
