@@ -3,6 +3,11 @@
 const fs=require('node:fs'),path=require('node:path'),Core=require('../opera-scan-core');
 const RUN_STARTED=Date.now();
 const E=process.env,ROOT=path.join(__dirname,'..'),{fbOpen,NO_PASSKEY,msSignIn,freshTotp,codeFromHotelOps,phoneApprovalFromHotelOps}=require('./opera-cloud');
+const {signedInToOpera}=require('./opera-signin');
+// A completed sign-in is kept as cookies on a private database path so the next run reuses it until Microsoft or Opera expire it. Cookies are as sensitive as a sign-in code: never written to Actions logs, artifacts or git, and a saved session is dropped when it is older than 30 days or fails to open Opera signed in.
+const SESSION_MAX_AGE=30*86400000,SESSION_HOSTS=/(^|\.)(login\.microsoftonline\.com|login\.live\.com|oraclecloud\.com)$/i;
+function sessionForSave(state){const cookies=(state&&state.cookies||[]).filter(c=>c&&typeof c.name==='string'&&c.name.length>0&&typeof c.value==='string'&&SESSION_HOSTS.test(String(c.domain||'')));return cookies.length?{v:1,at:Date.now(),cookies}:null;}
+function sessionForLoad(saved,now=Date.now()){if(!saved||!Array.isArray(saved.cookies)||now-Number(saved.at||0)>SESSION_MAX_AGE)return null;const cookies=saved.cookies.filter(c=>c&&typeof c.name==='string'&&c.name.length>0&&typeof c.value==='string'&&SESSION_HOSTS.test(String(c.domain||'')));return cookies.length?{cookies,origins:[]}:null;}
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 async function install(page){
  await page.evaluate(()=>{window.__hoOp?.stop(true);sessionStorage.removeItem('ho_op_prop');window.__hoOpExt={v:'661',post:()=>true,on:()=>{}};});
@@ -131,11 +136,24 @@ async function main(){
   if(await cancelled())throw Error('SCAN_CANCELLED');
   await write({state:'running',stage:'starting',note:'Opening the selected hotel in Opera.'});
   const {chromium}=require('playwright-core');
+  const sessionKey='operaScanSession/'+job.hotel,savedSession=sessionForLoad(await FB.get(sessionKey).catch(()=>null));
   browser=await chromium.launch({executablePath:[E.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&fs.existsSync(p)),headless:true,args:['--no-sandbox']});
-  const ctx=await browser.newContext({viewport:{width:1400,height:900},acceptDownloads:true});await ctx.addInitScript(NO_PASSKEY);const page=await ctx.newPage();page.setDefaultTimeout(15000);
+  const ctx=await browser.newContext({viewport:{width:1400,height:900},acceptDownloads:true,...(savedSession?{storageState:savedSession}:{})});await ctx.addInitScript(NO_PASSKEY);const page=await ctx.newPage();page.setDefaultTimeout(15000);
   await page.goto(job.target.url,{waitUntil:'domcontentloaded'});
-  const reportApproval=phoneApprovalFromHotelOps(FB,tag);
-  await msSignIn(page,E.OPERA_USER,E.OPERA_PASS,previous=>E.OPERA_TOTP?freshTotp(E.OPERA_TOTP,previous):codeFromHotelOps(FB,previous,tag,{cancel:cancelled}),{authMethod:job.authMethod==='push'?'push':'code',onApproval:async info=>{if(await cancelled())throw Error('SCAN_CANCELLED');return reportApproval(info);},progress:async(stage,note)=>{if(await cancelled())throw Error('SCAN_CANCELLED');await write({stage,note});}});
+  let reused=false;
+  if(savedSession)for(let i=0;i<20&&!reused;i++){
+   if(await signedInToOpera(page).catch(()=>false)){reused=true;break;}
+   let host='';try{host=new URL(page.url()).hostname;}catch(_){}
+   if(/(^|\.)(login\.microsoftonline\.com|login\.live\.com)$/i.test(host)&&await page.locator('input[name="loginfmt"], input[name="passwd"], #i0118, input[name="otc"]').first().isVisible().catch(()=>false))break;
+   await delay(1000);
+  }
+  if(reused){await write({stage:'signin',note:'Reused the saved sign-in session. No approval needed.'});}
+  else{
+   if(savedSession)await FB.del(sessionKey).catch(()=>{});
+   const reportApproval=phoneApprovalFromHotelOps(FB,tag);
+   await msSignIn(page,E.OPERA_USER,E.OPERA_PASS,previous=>E.OPERA_TOTP?freshTotp(E.OPERA_TOTP,previous):codeFromHotelOps(FB,previous,tag,{cancel:cancelled}),{authMethod:job.authMethod==='push'?'push':'code',onApproval:async info=>{if(await cancelled())throw Error('SCAN_CANCELLED');return reportApproval(info);},progress:async(stage,note)=>{if(await cancelled())throw Error('SCAN_CANCELLED');await write({stage,note});}});
+  }
+  try{const keep=sessionForSave(await ctx.storageState());if(keep)await FB.put(sessionKey,keep);}catch(_){/* keeping the session is best effort */}
   const [headers,screens]=await Promise.all([FB.get('operaTeach'),FB.get('operaScreens')]);
   const teach={h:{},s:{}};for(const [key,rows] of [['h',headers],['s',screens]])for(const row of Object.values(rows||{}))if(row&&typeof row.k==='string'&&typeof row.v==='string')teach[key][row.k]=row.v;
   await page.evaluate(t=>localStorage.setItem('ho_op_teach',JSON.stringify(t)),teach);
@@ -216,4 +234,4 @@ async function main(){
  }
 }
 if(require.main===module)main().catch(()=>{console.error('Opera scan could not connect to its private HotelOps state.');process.exitCode=1;});
-module.exports={readList,readReportHeader,install,cleanup,storedReport,createResultPublisher};
+module.exports={readList,readReportHeader,install,cleanup,storedReport,createResultPublisher,sessionForSave,sessionForLoad};

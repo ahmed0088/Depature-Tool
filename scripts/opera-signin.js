@@ -11,6 +11,7 @@ function accountRejection(text,id){
  if(/incorrect.*password|password.*incorrect|wrong.*password|password.*wrong|user(name| id).*password.*incorrect/i.test(text))return prefix+'Microsoft did not accept the saved credentials. Check OPERA_USER and OPERA_PASS in GitHub Secrets. This stopped before an authentication code was requested.';
  return prefix+'Check the Microsoft/Accor credentials or account policy. A cashier PIN cannot be used here.';
 }
+const signedInToOpera=async page=>{const url=page.url();let host='';try{host=new URL(url).hostname;}catch(_){return false;}if(!/(^|\.)oraclecloud\.com$/i.test(host)||/login|signin|sso|idcs/i.test(url))return false;const all=page.locator('a[id*="ode_pg_sdbr_"], [id*="pt1:"]');for(let i=0,n=Math.min(await all.count().catch(()=>0),10);i<n;i++)if(await all.nth(i).isVisible().catch(()=>false))return true;return false;};
 async function msSignIn(page,user,pass,getCode,{progress=async()=>{},tickMs=500,maxSteps=90,authMethod='code',onApproval=async()=>'',approvalWaitMs=300000}={}){
  const visible=async selector=>{const all=page.locator(selector);for(let i=0,n=Math.min(await all.count().catch(()=>0),40);i<n;i++){const e=all.nth(i);if(await e.isVisible().catch(()=>false))return e;}return null;};
  const field=async(selector,password=false)=>{const all=page.locator(selector);for(let i=0,n=Math.min(await all.count().catch(()=>0),40);i<n;i++){const e=all.nth(i);if(!await e.isVisible().catch(()=>false))continue;const allowed=await e.evaluate(e=>e.tagName==='INPUT'&&!e.disabled&&!e.readOnly&&e.type!=='hidden'&&!e.closest('[hidden],[aria-hidden="true"]')).catch(()=>false);if(!allowed)continue;const type=(await e.getAttribute('type').catch(()=>''))||'text';if(password?type.toLowerCase()==='password':type.toLowerCase()!=='password')return e;}return null;};
@@ -33,7 +34,7 @@ async function msSignIn(page,user,pass,getCode,{progress=async()=>{},tickMs=500,
  for(let step=0;step<maxSteps;step++){
   await page.waitForTimeout(tickMs);const url=page.url(),title=await page.title().catch(()=>''),body=await page.locator('body').innerText({timeout:2000}).catch(()=>'');
   let host='';try{host=new URL(url).hostname;}catch(_){}
-  if(/(^|\.)oraclecloud\.com$/i.test(host)&&!/login|signin|sso|idcs/i.test(url)&&await visible('a[id*="ode_pg_sdbr_"], [id*="pt1:"]')){await onApproval(null);await status('signed-in','Signed in to Opera; checking the In House page');return true;}
+  if(await signedInToOpera(page)){await onApproval(null);await status('signed-in','Signed in to Opera; checking the In House page');return true;}
   let codeRejected=false;const error=await visible('#passwordError, #usernameError, #idDiv_SAOTCC_Error');if(error){const text=(await error.innerText().catch(()=>'')).trim();if(text){if((await error.getAttribute('id').catch(()=>''))!=='idDiv_SAOTCC_Error'&&!/code|verification/i.test(text))throw Error(accountRejection(text,await error.getAttribute('id').catch(()=>'')));codeRejected=true;if(codeAttempts>=3)throw Error('Microsoft rejected three authentication codes. Start again with a fresh code.');}}
   let e=await field('input[name="loginfmt"], #i0116');if(e){if(passkeySeen&&(e=await visible(otherSelector))){await choose(e,'sign-in options','Opening the available Microsoft sign-in methods');previous='';continue;}e=await field('input[name="loginfmt"], #i0116');const k='email|'+url;if(previous===k)continue;previous=k;await status('email','Entering the Opera account email securely');await e.fill(user);const b=await visible('#idSIButton9, input[type="submit"], button[type="submit"]');if(b)await tap(b);else await e.press('Enter');continue;}
   e=await field('input[name="passwd"], #i0118',true);if(e){const k='password|'+url;if(previous===k)continue;previous=k;await status('password','Entering the Opera account password securely');await e.fill(pass);const b=await visible('#idSIButton9, input[type="submit"], button[type="submit"]');if(b)await tap(b);else await e.press('Enter');continue;}
@@ -62,10 +63,10 @@ async function msSignIn(page,user,pass,getCode,{progress=async()=>{},tickMs=500,
 
   e=await visible('[data-value="PhoneAppOTP"], button:text-matches("^Use a verification code$", "i"), a:text-matches("^Use a verification code$", "i")');if(e){await choose(e,'verification code','Choosing an authenticator verification code');previous='';continue;}
   e=await visible(otherSelector);if(e){await choose(e,'sign-in options','Opening the available Microsoft verification methods');previous='';continue;}
-  if(/stay signed in/i.test(title+' '+body)||await visible('#KmsiCheckboxField, #KmsiDescription')){e=await visible('#idBtn_Back, button:text-matches("^No$", "i")');if(e){await choose(e,'stay signed in','Finishing Microsoft sign-in without remembering this cloud computer');previous='';continue;}}
+  if(/stay signed in/i.test(title+' '+body)||await visible('#KmsiCheckboxField, #KmsiDescription')){e=await visible('#idSIButton9, button:text-matches("^Yes$", "i"), input[value="Yes"]');if(e){await choose(e,'stay signed in','Staying signed in so later runs reuse this session until Microsoft or Opera expire it');previous='';continue;}}
   e=await visible('button:text-matches("^Sign in with Microsoft$", "i"), a:text-matches("^Sign in with Microsoft$", "i"), button:text-matches("^Microsoft$", "i")');if(e){await choose(e,'Microsoft sign-in','Opening Microsoft sign-in');previous='';continue;}
  }
  const labels=(await page.locator('button, [role="button"]').allTextContents().catch(()=>[])).map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean).slice(0,6).join(' | ');
  throw Error('Microsoft sign-in did not finish. Last page: '+String(await page.title().catch(()=>'Unknown')).slice(0,70)+'; buttons: '+labels.slice(0,160)+'. Use the authentication code prompt in HotelOps or check the account sign-in method.');
 }
-module.exports={NO_PASSKEY,msSignIn,accountRejection};
+module.exports={NO_PASSKEY,msSignIn,accountRejection,signedInToOpera};
