@@ -700,11 +700,40 @@ function _brPopTick() {
 }
 
 function brClose(fromBack) {
+  try { _brSetFull(false); } catch (_) {}   // leaving the sheet also leaves full-window mode
   const el = document.getElementById('brSheet');
   if (!el || !el.classList.contains('open')) return;
   el.classList.remove('open');
   if (!fromBack) try { if (history.state && history.state.brOpen) history.back(); } catch (_) {}
 }
+
+/** ── AI Chat: the Assistant in its own full window (v773) ─────────
+ *  The chat itself is ONE sheet (brBuild): the thread, composer, photo
+ *  and tabs all live there, so there is only one #brAnswers / #brQ to
+ *  keep working — a second copy would break brAsk and the photo logic.
+ *  "Full chat" just stretches that same sheet into a dedicated window:
+ *  full-screen, nothing else showing, with a Back button that returns
+ *  to the panel you came from (which never changed underneath). */
+let _brFull = false, _brReturnPanel = null;
+function _brSetFull(on) {
+  _brFull = !!on;
+  const el = document.getElementById('brSheet'); if (!el) return;
+  el.classList.toggle('br-full', _brFull);
+  const btn = document.getElementById('brFullBtn');
+  if (btn) { btn.textContent = _brFull ? '⤢ Exit full chat' : '⛶ Full chat'; btn.title = _brFull ? 'Back to the side panel' : 'Open full chat — a dedicated window, just the chat'; }
+  const back = document.getElementById('brBackBtn');
+  if (back) { back.style.display = _brFull ? '' : 'none'; back.title = _brReturnPanel ? 'Back to ' + _brPanelLabel(_brReturnPanel) : 'Back'; }
+}
+function brOpenFull(tab) {
+  _brReturnPanel = (document.querySelector('.panel.active')?.id || '').replace(/^panel-/, '') || 'home';
+  brOpen(tab || 'think');
+  _brSetFull(true);
+}
+function brToggleFull() {
+  if (!document.getElementById('brSheet')?.classList.contains('open')) { brOpenFull(); return; }
+  _brSetFull(!_brFull);
+}
+function brCloseFull() { _brSetFull(false); _brReturnPanel = null; brClose(); }
 /** Ways out that never depend on reaching the ✕ at the top: a Close bar at the bottom (phones),
  *  swipe right or down, Escape, and the back gesture. */
 function _brCloseWays() {
@@ -731,7 +760,7 @@ function brBuild() {
   el.className = 'br-overlay';
   el.innerHTML = `
     <div class="br-sheet" role="dialog" aria-modal="true" aria-label="Ops Brain">
-      <div class="br-head"><span class="br-ava">🧠</span><div><b>Assistant</b><small>Lives in HotelOps · knows your hotels</small></div><button class="br-x" onclick="brClose()">✕</button></div>
+      <div class="br-head"><button id="brBackBtn" class="br-back" type="button" onclick="brCloseFull()" style="display:none" aria-label="Back to the app">←</button><span class="br-ava">🧠</span><div><b>Assistant</b><small>Lives in HotelOps · knows your hotels</small></div><button id="brFullBtn" class="br-full-btn" type="button" onclick="brToggleFull()" title="Open full chat — a dedicated window, just the chat">⛶ Full chat</button><button class="br-x" onclick="brClose()">✕</button></div>
       <div class="br-tabs">
         <button class="br-tab" data-t="think" onclick="brTabShow('think')">💡 Chat</button>
         <button class="br-tab" data-t="health" onclick="brTabShow('health')">🩺 Health</button>
