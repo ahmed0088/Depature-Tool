@@ -1,6 +1,6 @@
 'use strict';
 // Mock Microsoft pages (fake user, no network): the Back arrow (#idBtn_Back) on the password page must NOT be clicked;
-// the real "Stay signed in?" page is answered No; sign-in ends on a fake Opera page.
+// the real "Stay signed in?" page is answered Yes, so later runs can reuse the saved session; sign-in ends on a fake Opera page.
 const fs = require('node:fs'), assert = require('node:assert/strict'), { chromium } = require('playwright-core');
 process.env.MODE = 'signin';
 const { msSignIn, NO_PASSKEY } = require('../scripts/opera-cloud.js');
@@ -9,7 +9,7 @@ const pages = {
   email: '<title>Sign in</title><input name="loginfmt"><input type="submit" id="idSIButton9" value="Next"><script>idSIButton9.onclick=e=>{e.preventDefault();location.href="' + MS + 'pw"}</script>',
   // password page: a Back arrow is visible and covered by an overlay that would stall a normal click; the password box appears a moment later
   pw: '<title>Enter password</title><button id="idBtn_Back" style="position:absolute;top:10px;left:10px">Back</button><div style="position:fixed;inset:0;z-index:9"></div><script>setTimeout(()=>{document.body.insertAdjacentHTML("beforeend","<input type=password name=passwd style=\\"position:fixed;z-index:10;top:50px\\"><input type=submit id=idSIButton9 value=\\"Sign in\\" style=\\"position:fixed;z-index:10;top:90px\\">");idSIButton9.onclick=e=>{e.preventDefault();location.href="' + MS + 'kmsi"}},2500)</script>',
-  kmsi: '<title>Stay signed in?</title><div id="KmsiDescription">Do this to reduce the number of times you are asked to sign in.</div><button id="idBtn_Back">No</button><script>idBtn_Back.onclick=()=>{location.href="' + OP + '"}</script>',
+  kmsi: '<title>Stay signed in?</title><div id="KmsiDescription">Do this to reduce the number of times you are asked to sign in.</div><button id="idBtn_Back">No</button><button id="idSIButton9">Yes</button><script>idSIButton9.onclick=()=>{location.href="' + OP + '"}</script>',
   op: '<title>Opera</title><a id="pt1:menu">menu</a>'
 };
 const pages2 = Object.assign({}, pages, {
