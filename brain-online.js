@@ -43,7 +43,7 @@ function _boCtx() {
 /** The app's own assistant: HotelOps's server asks Gemini (free tier, no key on any device). Returns null when it can't. */
 let _boLastQ = '', _boLastT = 0, _boLastRes = null;
 async function _boAskBrain(q) {
-  if (!img && q === _boLastQ && Date.now() - _boLastT < 60000) return _boLastRes;   // same question within a minute: keep the free tier calm
+  if (q === _boLastQ && Date.now() - _boLastT < 60000) return _boLastRes;   // same question within a minute: keep the free tier calm (no image is ever sent: the v768 boundary)
   const SRV = 'https://video-grabber-api.onrender.com';
   const u = window.firebase && firebase.auth && firebase.auth().currentUser;
   if (!u) return null;
@@ -51,7 +51,7 @@ async function _boAskBrain(q) {
   if (!tok) return null;
   const ask = () => {
     const ac = new AbortController();
-    const t = setTimeout(() => ac.abort(), 40000);   // a sleeping free server can take a minute; never spin the dots forever
+    const t = setTimeout(() => ac.abort(), 20000);   // never spin the dots forever: 20s, then the caller shows Try again
     return fetch(SRV + '/brain/ask', { method: 'POST', headers: { 'content-type': 'application/json', 'X-HO-Token': tok }, body: JSON.stringify({ q, ctx: _boCtx(), system: _boPersona(), image: '' }), signal: ac.signal }).finally(() => clearTimeout(t));
   };
   let r;
@@ -89,10 +89,20 @@ async function boSearch(q) {
   const run = ++_boRun;
   window._boLastAskQ = q;
   const cfg = typeof riCfg === 'function' ? riCfg() : {};
+  // Never spin the dots forever (v773: every send used to stick here): 20 seconds for the
+  // whole lookup, then a plain-words card with Try again. A late answer is ignored — it must
+  // not overwrite that card, or another question's card.
+  let done = false;
+  const timer = setTimeout(() => {
+    if (done) return; done = true;
+    _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🧠 Your assistant</div><div class="br-body">That's taking too long — I stopped waiting after 20 seconds. Tap ↻ and ask me again; the app's own answers below still work.</div><div class="br-acts"><button class="btn" onclick="const c=this.closest('#boCard'); if(c){ c.outerHTML=boCardHtml(window._boLastAskQ||''); boSearch(window._boLastAskQ||''); }">↻ Try again</button></div>${_boActs(q)}</div>`);
+  }, 20000);
   try {
     let res = null;
     try { res = await _boAskBrain(q); } catch (_) {}
     if (!res) res = cfg.key ? await _boAskClaude(q, cfg) : await _boWikipedia(q);
+    if (done) return;
+    clearTimeout(timer); done = true;
     if (!res) { _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🧠 Your assistant</div><div class="br-body">I couldn't reach my brain just now — the free server wakes up slowly when it's been quiet, and the first ask can take a minute. Tap ↻ and ask me again; the app's own answers below still work.</div><div class="br-acts"><button class="btn" onclick="const c=this.closest('#boCard'); if(c){ c.outerHTML=boCardHtml(window._boLastAskQ||''); boSearch(window._boLastAskQ||''); }">↻ Try again</button></div>${_boActs(q)}</div>`); return; }
     const src = (res.sources || []).slice(0, 4).map(s => `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.title || s.url)}</a>`).join(' · ');
     _boShow(run, `<div class="br-card bo-card" id="boCard"><div class="br-kind">${res.mine ? '🧠 Your assistant' : res.ai ? '🌐 Found online (AI web search)' : '🌐 Found online (Wikipedia)'}</div>
@@ -101,6 +111,8 @@ async function boSearch(q) {
       <div class="br-body bo-note">${res.mine ? 'Answered with your HotelOps data; check anything important.' : 'From the internet, not from your hotel: check anything important.'} Tap ✍️ Teach below to save the right answer for the team.</div>
       ${_boActs(q)}</div>`);
   } catch (e) {
+    if (done) return;
+    clearTimeout(timer); done = true;
     _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🌐 Online</div><div class="br-body">${escapeHtml(e.message || 'No connection')}.</div>${_boActs(q)}</div>`);
   }
 }
@@ -143,8 +155,10 @@ async function _boAskClaude(q, cfg) {
   const headers = { 'content-type': 'application/json', 'x-api-key': cfg.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' };
   if (/^claude-(sonnet|opus)-5-5$/.test(model)) { body.fallbacks = 'default'; headers['anthropic-beta'] = 'server-side-fallback-2026-07-01'; }   // a declined question is retried on a model that can answer it
   let r;
-  try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body) }); }
-  catch (e) { throw new Error('No internet connection'); }
+  const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 15000);   // never spin the dots forever
+  try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers, body: JSON.stringify(body), signal: ac.signal }); }
+  catch (e) { clearTimeout(to); throw new Error('No internet connection'); }
+  clearTimeout(to);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     if (r.status === 401) throw new Error('The AI key was refused. Check it in Roster → AI settings');
@@ -176,7 +190,9 @@ async function _boWikipedia(q) {
   const hit = ((await r.json().catch(() => ({}))).query || {}).search || [];
   if (!hit.length) return null;
   const title = hit[0].title;
-  const s = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`).then(x => x.json()).catch(() => null);
+  const ac2 = new AbortController(); const to2 = setTimeout(() => ac2.abort(), 8000);   // never spin the dots forever
+  const s = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`, { signal: ac2.signal }).then(x => x.json()).catch(() => null);
+  clearTimeout(to2);
   if (!s || !s.extract) return null;
   return { html: `<p><b>${escapeHtml(s.title || title)}</b></p><p>${escapeHtml(s.extract)}</p>`, sources: [{ url: (s.content_urls && s.content_urls.desktop && s.content_urls.desktop.page) || `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`, title: 'Wikipedia' }], ai: false };
 }
