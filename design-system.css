@@ -216,8 +216,10 @@ textarea {
 .page-hd-actions { gap: var(--ho-s2); }
 
 /* ── 7 · Phones: 40px touch targets, tighter card inset ──────────
-   Buttons already went to 40px on phones (styles.css); inputs did
-   not, so a field next to a button in a toolbar sat shorter.
+   Buttons already went to 40px on phones (styles.css), and to 44px
+   inside panels/modals (Workstream C, styles.css). Inputs did not,
+   so a field next to a button in a toolbar sat shorter — hence 40px
+   generally and 44px inside .panel/.modal to match those buttons.
    Textareas keep their 76px; the 16px input font that stops iOS
    zoom (styles.css, !important) still wins over the 13.5px above. */
 @media (max-width: 768px) {
@@ -230,6 +232,18 @@ textarea {
   input[type=datetime-local], input[type=month], input:not([type]),
   select {
     min-height: 40px;
+  }
+  .panel input[type=text], .panel input[type=search], .panel input[type=email],
+  .panel input[type=number], .panel input[type=password], .panel input[type=tel],
+  .panel input[type=url], .panel input[type=date], .panel input[type=time],
+  .panel input[type=datetime-local], .panel input[type=month], .panel input:not([type]),
+  .panel select,
+  .modal input[type=text], .modal input[type=search], .modal input[type=email],
+  .modal input[type=number], .modal input[type=password], .modal input[type=tel],
+  .modal input[type=url], .modal input[type=date], .modal input[type=time],
+  .modal input[type=datetime-local], .modal input[type=month], .modal input:not([type]),
+  .modal select {
+    min-height: 44px;
   }
   .modal { padding: 20px 16px; }
 }
