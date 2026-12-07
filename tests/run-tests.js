@@ -727,8 +727,9 @@ console.log('\nRoster scenarios');
     const r0 = solve(G, ppl, {}, { morningTwo: false });   // the default: nobody loses their weekly day off, the gaps are left for the manager
     check('by default nobody works their day off to fill a shift (the gap is shown instead)', [r0.problems.filter(p => p.kind === 'offs').length, r0.problems.filter(p => p.kind === 'short').length].join(), '0,3');
     check('no rest rule broken to close them, and only one day off given up a week', r.problems.filter(p => p.kind === 'rest').length, 0);
-    const I = { week: W, groups: G, people: ppl, pre: {}, rules: { minRest: 11, maxHours: 9, allowOne: true } };
-    const o = sb.rtCoverOptions(I, r.cells, 'Ibis DD', gaps[0].date, gaps[0].shift);
+    const IF = { week: sb.roAdd(sb.roToday(), 7), groups: G, people: ppl, pre: {}, rules: { minRest: 11, maxRun: 12, maxHours: 9, allowOne: true, givePh: false, lend: true, morningTwo: false }, seed: 1 };   // cover options exist only for days still to come: run this one on a future week
+    const rF = sb.rbSolve(IF), gapsF = rF.problems.filter(p => p.kind === 'short');
+    const o = sb.rtCoverOptions(IF, rF.cells, 'Ibis DD', gapsF[0].date, gapsF[0].shift);
     check('a gap nobody can fill → "bring in a staff member"', o.length === 1 && o[0].kind === 'bring', true);
   }
   // 3. managers hold a shift only when it would be empty
