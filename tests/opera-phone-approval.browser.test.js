@@ -15,7 +15,9 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
   let codes=0,shown=0;await msSignIn(page,'fake@example.test','fake-password',async()=>{codes++;return '123456';},{authMethod:'push',tickMs:10,maxSteps:20,approvalWaitMs:2000,onApproval:async info=>{if(info)shown++;return info?'code':'';}});assert.equal(page.url(),OP);assert.equal(shown,1);assert.equal(codes,1,'switches explicitly from phone approval to one code request');await page.close();
  }
  {
-  const page=await setup('<h1>Approve sign in</h1><span id="idRichContext_DisplaySign">29</span>');await assert.rejects(()=>msSignIn(page,'fake@example.test','fake-password',async()=>'',{authMethod:'push',tickMs:10,maxSteps:5,approvalWaitMs:80,onApproval:async()=> 'push'}),/Phone approval was not completed/);await page.close();
+  const page=await setup('<h1>Approve sign in</h1><span id="idRichContext_DisplaySign">29</span>');const notes=[];let cleared=0;
+  await assert.rejects(()=>msSignIn(page,'fake@example.test','fake-password',async()=>'',{authMethod:'push',tickMs:10,maxSteps:5,approvalWaitMs:80,progress:async(stage,note)=>notes.push(stage),onApproval:async info=>{if(!info)cleared++;return 'push';}}),(e)=>{assert(!/Phone approval was not completed/.test(String(e)),'a slow approval no longer fails the run');return /did not finish/.test(String(e));});
+  assert(cleared>0,'approval timeout switches to the code path and clears the phone request');assert(notes.includes('code-switch'),'the fallback is announced as a status note');await page.close();
  }
  {const page=await setup('<h1>Sign-in request was denied</h1><a id="signInAnotherWay">Sign in another way</a>');let codes=0;await assert.rejects(()=>msSignIn(page,'fake@example.test','fake-password',async()=>{codes++;return '123456';},{authMethod:'push',tickMs:10,maxSteps:5}),/Phone approval was denied/);assert.equal(codes,0,'denied approval never starts another authentication method');await page.close();}
  console.log('Phone approval passed: visible matching number, no hidden stale number or public-log number, user approval only, code fallback, cleared request and bounded timeout.');
