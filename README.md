@@ -6,7 +6,7 @@ HotelOps is a front-office operations app for daily hotel shift work, built for 
 
 It is a single-page, no-build-step web app: plain HTML, CSS and JavaScript, installable as a PWA, served from GitHub Pages. Data syncs live between colleagues through Firebase, and the app shell keeps working offline.
 
-**Current version: v771** (see `index.html`, `meta name="ho-version"`). The latest commit at the time of this rewrite is `c33315c` — “v771: cleaner day detail — credited vs not counted, short dates”.
+**Current version: v772** (see `index.html`, `meta name="ho-version"`).
 
 ---
 
@@ -165,7 +165,7 @@ node tests/run-tests.js            # regression tests (also run by GitHub Action
 
 ### Set it up for a hotel
 
-1. Create a Firebase project and enable **Realtime Database** and **Authentication (Email/Password)**. `SETUP.md` has step-by-step instructions — note it is older than the current app, so follow the current `README` and `database.rules.json` where they disagree.
+1. Create a Firebase project and enable **Realtime Database** and **Authentication (Email/Password)**. `SETUP.md` has step-by-step instructions, rewritten for the current app (v772).
 2. Put your project's web config in **`firebase-config.js`**. A Firebase *web* API key is not a secret: it only identifies the project. Your data is protected by the **database rules** below, not by hiding the key. Do not put passwords or private keys in this file.
 3. Create the first Owner account with `setup-account.html`. After that, add users from the admin panel.
 4. Host the folder on any static host. This repo is served by GitHub Pages from `main`.
@@ -228,14 +228,13 @@ The service worker sees the new version and refreshes users' cached files.
 
 ## Current status & known limitations
 
-- **Actively developed** — v771 at the time of this rewrite, with frequent small version bumps, tests, and “What's new” entries after every update.
+- **Actively developed** — v772 at the time of this rewrite, with frequent small version bumps, tests, and “What's new” entries after every update.
 - **Tests:** `node tests/run-tests.js` runs the real app code against anonymised fixtures and checks answers verified by hand (DTCM month-end tally, which rooms need fixing, hotel TD settings, nationality spellings). Tests also run on every push via GitHub Actions. When you fix a bug, add a check for it so it cannot come back (`tests/README.md`).
 - **Live sync needs a connection;** offline mode covers the app shell and local data only.
 - **Trend history starts from first use** and cannot be backfilled.
 - **IN-Gauge automation is reviewed-only and account-dependent:** the authenticated workflow must be tested using the configured account before production use; public application structure and synthetic portal scenarios do not establish that the account can sign in or submit. Batches contain at most 100 selected changes; snapshots expire after six hours and reviewed plans after one hour.
 - **Rented-beds reports are only as good as their source exports:** conflicting copies, missing dates and unlabelled / multi-property files are excluded or labelled **Partial / checks required** until corrected.
-- **`SETUP.md` is out of date** relative to the current app (it describes an early 12-file version and permissive example rules). Use `database.rules.json` and this README for setup instead.
-- **No licence file was present** in the repo at the time of this rewrite — add one if you want others to reuse the code.
+- **Licence:** MIT — see `LICENSE`.
 
 ---
 
@@ -243,7 +242,7 @@ The service worker sees the new version and refreshes users' cached files.
 
 - `MANUAL-SALES.md` — manual sales and the reviewed IN-Gauge automation
 - `RENTED-BEDS.md` — rented rooms & beds reports
-- `SETUP.md` — Firebase setup (older; see the note above)
+- `SETUP.md` — Firebase setup
 - `SECURITY.md` — reporting a vulnerability, what protects the data
 - `docs/` — IN-Gauge audit, monthly tally, DTCM, Opera scan, enrolment, Neorcha, purpose of stay, and other guides, including `docs/INGAUGE-AUDIT.md`, `docs/MONTHLY-TALLY.md` and `docs/INGAUGE-RECONCILIATION.md`
 - `tests/README.md` — how the tests and anonymised fixtures work
