@@ -75,7 +75,8 @@ function _boActs(q) {
 }
 function _boShow(run, html) {
   if (run !== _boRun) return;   // a newer question was asked meanwhile
-  const c = document.getElementById('boCard'); if (c) c.outerHTML = html;
+  const cs = document.querySelectorAll('#boCard');   // the thread holds older answered cards: always the newest one
+  const c = cs[cs.length - 1]; if (c) c.outerHTML = html;
 }
 
 /** Look q up online and put the answer into the card. */
@@ -194,9 +195,11 @@ async function _boAskClaude(q, cfg) {
 
 async function _boWikipedia(q) {
   const term = q.replace(/^(what|who|where|when|how|why|is|are|does|do|can|tell me|explain)\b\s*(is|are|does|do|the|a|an|about)?\s*/i, '').replace(/\?+$/, '').trim() || q;
+  const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 8000);
   let r;
-  try { r = await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(term)}&srlimit=1&format=json&origin=*`); }
-  catch (e) { throw new Error('No internet connection'); }
+  try { r = await fetch(`https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(term)}&srlimit=1&format=json&origin=*`, { signal: ac.signal }); }
+  catch (e) { clearTimeout(to); throw new Error('No internet connection'); }
+  clearTimeout(to);
   const hit = ((await r.json().catch(() => ({}))).query || {}).search || [];
   if (!hit.length) return null;
   const title = hit[0].title;
