@@ -180,13 +180,51 @@ function loadSaved(v){
   });
   histNote(); if (R) draw();
 }
+
+// ── No-member marks (guests with no Accor account can never be credited) ──
+// Marked automatically from the sheet note ("no member") or by tapping "No member" on a
+// row. Saved under  hotels/<hotel>/skipClean/noMember/<name-key>  (same db layer as the
+// credit history, local copy as fallback), so next month's sheet flags the guest again.
+// Key = the guest name without the title, so a returning non-member is recognised.
+let noMember = {};
+const NSTORE = 'skipClean/noMember';
+const NM_TITLE = /^(MR|MRS|MS|MISS|DR|MME)$/;
+const nmName = n => String(n || '').toUpperCase().replace(/\./g, ' ').split(',').map(x => x.trim().replace(/\s+/g, ' ')).filter(x => x && !NM_TITLE.test(x.replace(/ /g, ''))).join(',');
+const nmKey = o => safeKey(nmName(o.name));
+function persistNM(key){
+  try { if (typeof lsSave === 'function') lsSave(NSTORE, noMember); } catch (e) { /* local copy is best-effort */ }
+  try { if (typeof fbSet === 'function') fbSet(NSTORE + '/' + safeKey(key), noMember[key] || null); }
+  catch (e) { console.warn('[skip-clean] save failed:', e); toast('Could not save – check the connection'); }
+}
+function loadNM(v){
+  noMember = {};
+  Object.entries(v || {}).forEach(([k, r]) => { if (r) noMember[k] = r; });
+  histNote(); if (R) draw();
+}
+function setNoMember(o, on){
+  const k = nmKey(o);
+  if (on) noMember[k] = { name: o.name, at: new Date().toISOString(), by: who() };
+  else delete noMember[k];
+  persistNM(k);
+  toast(on ? ('Saved: ' + o.name + ' marked as not an Accor member') : ('Cleared: ' + o.name + ' is treated as a member again'));
+  histNote(); draw();
+}
+// every sheet row that says "no member" is remembered, so the guest is flagged again next time
+function rememberSheet(){
+  if (!R) return;
+  R.res.forEach(o => {
+    if (!o.detail.some(d => d.nomember)) return;
+    const k = nmKey(o);
+    if (!noMember[k]) { noMember[k] = { name: o.name, at: new Date().toISOString(), by: who() }; persistNM(k); }
+  });
+}
 function startSync(){
   // Subscribe once the app's Firebase connection exists (it starts after this script loads).
   let tries = 0;
   const go = () => {
     if (typeof fbListen !== 'function') return;
-    if (typeof _ref !== 'undefined' && _ref) { fbListen(STORE, loadSaved); return; }
-    if (++tries > 40) { loadSaved(typeof lsLoad === 'function' ? lsLoad(STORE) : null); return; }   // offline: local copy only
+    if (typeof _ref !== 'undefined' && _ref) { fbListen(STORE, loadSaved); fbListen(NSTORE, loadNM); return; }
+    if (++tries > 40) { loadSaved(typeof lsLoad === 'function' ? lsLoad(STORE) : null); loadNM(typeof lsLoad === 'function' ? lsLoad(NSTORE) : null); return; }   // offline: local copies only
     setTimeout(go, 500);
   };
   go();
@@ -196,13 +234,14 @@ function histNote(){
   const recs = Object.values(credited);
   const pts = recs.reduce((a, r) => a + (r.pts || 0), 0);
   const g = savedGuests();
-  el.textContent = recs.length ? ('Saved credit history: ' + g + ' guest' + (g === 1 ? '' : 's') + ', ' + pts.toLocaleString() + ' points already credited. Ticked guests are never offered twice.') : 'Nothing credited yet. Tick a guest once you have entered the points; it is saved for next month.';
+  const nm = Object.keys(noMember).length;
+  el.textContent = (recs.length ? ('Saved credit history: ' + g + ' guest' + (g === 1 ? '' : 's') + ', ' + pts.toLocaleString() + ' points already credited. Ticked guests are never offered twice.') : 'Nothing credited yet. Tick a guest once you have entered the points; it is saved for next month.') + (nm ? (' ' + nm + ' guest' + (nm === 1 ? '' : 's') + ' remembered as not Accor members.') : '');
 }
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 function fmtDates(ds){const g=[];ds.slice().sort().forEach(d=>{const[y,m,dd]=d.split('-'),k=y+'-'+m;let x=g[g.length-1];if(!x||x.k!==k){x={k,m:MON[+m-1],d:[]};g.push(x)}x.d.push(+dd)});return g.map(x=>x.d.join(', ')+' '+x.m).join('; ')}
 const h = (t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-const TABS = ['Ready','Check first','Credited','Long stay','No PMID','No credit days','All'];
-const CLS = {'Ready':'ok','Check first':'warn','Credited':'ok','No PMID':'bad','No credit days':'idle','Long stay':'idle'};
+const TABS = ['Ready','Check first','Credited','Long stay','No PMID','No credit days','No member','All'];
+const CLS = {'Ready':'ok','Check first':'warn','Credited':'ok','No PMID':'bad','No credit days':'idle','Long stay':'idle','No member':'bad'};
 let tt;
 function toast(m){const t=document.getElementById('stc-toast');if(!t)return;t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),1600)}
 async function copy(text,label,el){
@@ -220,10 +259,13 @@ function list(){for(const[k,a]of[[1,X],[2,T]]){const l=$('l'+k);l.innerHTML='';a
   const s3=$('st3');if(s3)s3.classList.toggle('ready',X.length>0&&T.length>0)}
 function run(){R=null;$('out').hidden=true;badge('—');if(!X.length||!T.length)return;
   try{R=compute(readEntries(XLSX,X),readLoyalty(T.map(t=>t.text)))}catch(e){$('err').textContent=e.message;return}
-  $('out').hidden=false;autoTab=true;draw()}
+  rememberSheet();$('out').hidden=false;autoTab=true;draw()}
 function badge(v){const b=document.getElementById('badge-skip-clean');if(b)b.textContent=v}
 const days=o=>o.detail.filter(d=>d.counts==='Yes').length;
-const ORDER=['Ready','Check first','No credit days','Long stay','No PMID','Credited'];
+const ORDER=['Ready','Check first','No credit days','No member','Long stay','No PMID','Credited'];
+// one place decides the bucket: already credited stays Credited; a guest with no Accor account
+// (sheet note, or remembered from an earlier month / a manual mark) is No member - never creditable.
+const stcStatus=f=>f.fully?'Credited':f.nom?'No member':f.long?'Long stay':!f.pm?'No PMID':f.n===0?'No credit days':(f.matched&&!f.short&&!f.tier)?'Ready':'Check first';
 function rows(){const sel=$('sel').value,p=+$('pts').value||0;
   const lim=+$('lim').value||0;
   return R.res.map(o=>{const raw=rawOf(o,sel),pm=trimPM(raw),short=!!raw&&raw.length<9;
@@ -234,12 +276,14 @@ function rows(){const sel=$('sel').value,p=+$('pts').value||0;
     const n=fresh.length;
     const nights=o.win?diffD(o.win[0],o.win[1]):null,long=lim>0&&nights!=null&&nights>lim;
     const fully=yes.length>0&&n===0&&was.length>0;
-    const st=fully?'Credited':long?'Long stay':!pm?'No PMID':n===0?'No credit days':(o.status==='Matched'&&!short&&!tier)?'Ready':'Check first';
+    const sheetNM=o.detail.some(d=>d.nomember),mem=noMember[nmKey(o)],nom=sheetNM||!!mem;
+    const st=stcStatus({fully,long,pm,n,matched:o.status==='Matched',short,tier,nom});
     const notes=[...(long?['Stay of '+nights+' nights is over the '+lim+'-night limit, so no credit']:[]),...o.notes,...(short?['Card number has fewer than 9 characters, so it was not trimmed']:[])];
+    if(mem&&!sheetNM)notes.unshift('Not an Accor member (remembered from '+new Date(mem.at).toLocaleDateString('en-GB')+(mem.by?', marked by '+mem.by:'')+'). Tap Member if they joined.');
     if(tier)notes.unshift('Only a '+tier.type+' card on file (no ID or A1): PMID worked out the same way, check it before entering');
     if(was.length&&!fully)notes.unshift('Already credited earlier: '+fmtDates(was)+'. Only the new days are counted.');
     if(fully&&rec&&rec.history&&rec.history.length){const l=rec.history[rec.history.length-1];notes.unshift('Credited '+new Date(l.at).toLocaleDateString('en-GB')+(l.by?' by '+l.by:'')+' ('+(rec.pts||0).toLocaleString()+' pts)')}
-    return{o,pm,n,pt:long?0:n*p,st,notes,fresh,yes}})
+    return{o,pm,n,pt:(st==='No member'||long)?0:n*p,st,notes,fresh,yes}})
   .sort((a,b)=>ORDER.indexOf(a.st)-ORDER.indexOf(b.st)||(a.o.detail[0].date<b.o.detail[0].date?-1:1))}
 // ── One line per member ─────────────────────────────────────────────────
 // A guest who stays on under a new confirmation # is a separate stay in rows() (points are
@@ -291,6 +335,7 @@ function draw(){const all=lines(),q=$('q').value.toLowerCase().trim(),rd=all.fil
     if(cnt('No PMID'))bits.push(cnt('No PMID')+' have no card number: not found in the Opera Loyalty export (they may not be members, or the export does not include them)');
     if(cnt('Check first'))bits.push(cnt('Check first')+' need checking first');
     if(cnt('No credit days'))bits.push(cnt('No credit days')+' have no creditable days (arrival or departure day only, or a mandatory clean)');
+    if(cnt('No member'))bits.push(cnt('No member')+' are not Accor members, so no points can be credited');
     if(cnt('Long stay'))bits.push(cnt('Long stay')+' are over the long-stay limit');
     note.textContent='No guest is ready to credit. Of '+all.length+' guest'+(all.length===1?'':'s')+' on the sheet: '+bits.join('; ')+'.';
     note.hidden=false;
@@ -309,7 +354,7 @@ function draw(){const all=lines(),q=$('q').value.toLowerCase().trim(),rd=all.fil
     const tr=h('tr','stc-r'+(r.st==='Credited'?' done':'')),c=()=>h('td'),multi=r.stays.length>1;
     const dt=h('tr','stc-det');dt.hidden=true;
     const t0=c(),cb=h('input');cb.type='checkbox';cb.checked=r.st==='Credited';cb.title=r.st==='Credited'?'Untick to undo (removes it from the saved history)':'Tick when you have entered the points. It is saved so this guest is never credited twice.';cb.setAttribute('aria-label','Credited: '+r.o.name);
-    cb.disabled=!(r.st==='Credited'||r.n>0);
+    cb.disabled=r.st==='No member'||!(r.st==='Credited'||r.n>0);
     cb.onclick=e=>e.stopPropagation();
     cb.onchange=()=>{
       if(cb.checked){
@@ -346,7 +391,10 @@ function draw(){const all=lines(),q=$('q').value.toLowerCase().trim(),rd=all.fil
     const t4c=c();t4c.className='stc-dates';t4c.textContent=r.n?fmtDates(r.o.detail.filter(d=>d.counts==='Yes').map(d=>d.date)):'–';
     const t5=c();t5.className='stc-num';t5.textContent=r.n;
     const t6=c();t6.append(h('span','stc-tag '+CLS[r.st],r.st));
-    const t7=c();if(r.pm&&r.pt>0){const b=h('button','stc-mini','Copy both');b.type='button';b.title='Copy PMID and points, separated by a tab';b.onclick=e=>{e.stopPropagation();copy(r.pm+'\t'+r.pt,'PMID + points',b)};t7.append(b)}
+    const t7=c();if(r.pm&&r.pt>0&&r.st!=='No member'){const b=h('button','stc-mini','Copy both');b.type='button';b.title='Copy PMID and points, separated by a tab';b.onclick=e=>{e.stopPropagation();copy(r.pm+'\t'+r.pt,'PMID + points',b)};t7.append(b)}
+    if(r.st!=='Credited'){const isNM=r.st==='No member',mb=h('button','stc-mini'+(isNM?' nm':''),isNM?'Member':'No member');mb.type='button';
+      mb.title=isNM?'This guest has an Accor account after all: clear the no-member mark (it is remembered across months)':'Mark as not an Accor member. Saved to the history, so the tool flags this guest again next month.';
+      mb.onclick=e=>{e.stopPropagation();r.stays.forEach(sx=>setNoMember(sx.o,!isNM))};t7.append(mb)}
     tr.append(t0,t1,t2,t3,t4,t4b,t4d,t4c,t5,t6,t7);
     const dd=h('td');dd.colSpan=11;
     r.stays.forEach(s=>{
@@ -391,8 +439,8 @@ function summaryPdf(){
   const month = monthOf() || 'This month';
   const now = new Date().toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const kpi = (l, v, sub, cls) => `<div class="kpi"><small>${l}</small><b${cls ? ` class="${cls}"` : ''}>${v}</b>${sub ? `<i>${sub}</i>` : ''}</div>`;
-  const stCls = { 'Ready': 'ok', 'Credited': 'ok', 'Check first': 'warn', 'No PMID': 'bad' };
-  const stTxt = { 'No PMID': 'Not a member' };
+  const stCls = { 'Ready': 'ok', 'Credited': 'ok', 'Check first': 'warn', 'No PMID': 'bad', 'No member': 'bad' };
+  const stTxt = { 'No PMID': 'No card' };
   const tr = all.map((r, i) => `<tr><td class="r">${i + 1}</td><td class="nw">${esc(r.o.room || '–')}</td><td>${esc(r.o.name)}${r.stays.length > 1 ? `<br><span class="muted">${r.stays.length} stays: ${esc(r.o.conf)}</span>` : ''}</td>
     <td class="r">${r.n}</td><td class="mono nw">${esc(r.pm || '–')}</td><td class="r">${r.pt && (r.st === 'Ready' || r.st === 'Check first') ? r.pt.toLocaleString('en-GB') : (r.st === 'Credited' ? esc(credPtsOf(r).toLocaleString('en-GB')) + ' ✓' : '–')}</td>
     <td class="nw"><span class="${stCls[r.st] || ''}">${esc(stTxt[r.st] || r.st)}</span></td><td>${r.yes.length ? esc(fmtDates(r.yes)) : '–'}</td></tr>`).join('');
@@ -405,7 +453,8 @@ function summaryPdf(){
       ${kpi('Points to enter', rd.reduce((a, r) => a + r.pt, 0).toLocaleString('en-GB'), 'for the ready guests', 'ok')}
       ${kpi('To check', cnt('Check first').length, 'check before crediting', cnt('Check first').length ? 'warn' : '')}
       ${kpi('Already credited', cnt('Credited').length, credPts.toLocaleString('en-GB') + ' points (saved)')}
-      ${kpi('Not members', cnt('No PMID').length, 'no card in Opera')}
+      ${kpi('No card in Opera', cnt('No PMID').length, 'no membership card found')}
+      ${kpi('Not Accor members', cnt('No member').length, 'cannot be credited')}
       ${kpi('Guests on sheets', all.length, cnt('No credit days').length + ' no credit days · ' + cnt('Long stay').length + ' long stay')}
     </div>
     <h2>2 · Guests (${all.length})</h2>
@@ -658,7 +707,7 @@ function tkOpen() {
   w.addEventListener('keydown', e => { if (e.key === 'Escape') w.remove(); });
   pv(); setTimeout(() => w.querySelector('.stc-tk-seg button[aria-pressed="true"]')?.focus(), 30);
 }
-window.hoStcTrack = { _load: v => loadSaved(v), tkWhy, tkData, tkRange, tkAoa, tkCols, tkPeriod, tkFile, TK_DEF };
+window.hoStcTrack = { _load: v => loadSaved(v), tkWhy, tkData, tkRange, tkAoa, tkCols, tkPeriod, tkFile, TK_DEF, stcStatus, nmName };
 
 function clearAll(){X=[];T=[];R=null;tab='Ready';$('err').textContent='';list();$('out').hidden=true;badge('—')}
 
@@ -751,6 +800,7 @@ const CSS = `
 #panel-skip-clean .stc-tag.warn{background:var(--stc-warnbg);color:var(--stc-warn)}
 #panel-skip-clean .stc-tag.bad{background:var(--stc-badbg);color:var(--stc-bad)}
 #panel-skip-clean .stc-tag.idle{background:var(--stc-idlebg);color:var(--stc-idle)}
+#panel-skip-clean .stc-mini.nm{border-color:var(--stc-bad);color:var(--stc-bad)}
 #panel-skip-clean .stc-mini{background:transparent;color:var(--stc-acc);border:1px solid var(--stc-line);border-radius:6px;padding:4px 10px;font:inherit;font-size:.78rem;font-weight:600;white-space:nowrap;cursor:pointer}
 #panel-skip-clean .stc-mini:hover{background:var(--stc-accbg)}
 #panel-skip-clean tr.stc-det td{background:rgba(128,128,128,.05);font-size:.8rem;color:var(--text2)}
