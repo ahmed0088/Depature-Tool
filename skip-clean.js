@@ -377,6 +377,10 @@ function draw(){const all=lines(),q=$('q').value.toLowerCase().trim(),rd=all.fil
       }
       histNote();draw();
     };t0.append(cb);
+    if(r.st!=='Credited'){const isNM=r.st==='No member',nb=h('button','stc-nm'+(isNM?' on':''),'NM');nb.type='button';
+      nb.title=isNM?'Not an Accor member (saved). Tap to clear: they joined after all.':'Mark as not an Accor member. Saved, and remembered next month.';
+      nb.setAttribute('aria-label','Not an Accor member: '+r.o.name);
+      nb.onclick=e=>{e.stopPropagation();r.stays.forEach(sx=>setNoMember(sx.o,!isNM))};t0.append(nb)}
     const t1=c();if(r.pm){const b=h('button','stc-cp pm',r.pm);b.type='button';b.title='Click to copy PMID';b.onclick=e=>{e.stopPropagation();copy(r.pm,'PMID '+r.pm,b)};t1.append(b)}else t1.textContent='–';
     const t2=c();t2.className='stc-num';if(r.pt>0){const b=h('button','stc-cp',r.pt.toLocaleString());b.type='button';b.title='Click to copy points';b.onclick=e=>{e.stopPropagation();copy(String(r.pt),r.pt+' points',b)};t2.append(b)}
     const t3=c();t3.append(h('div','stc-name',r.o.name));
@@ -801,6 +805,8 @@ const CSS = `
 #panel-skip-clean .stc-tag.bad{background:var(--stc-badbg);color:var(--stc-bad)}
 #panel-skip-clean .stc-tag.idle{background:var(--stc-idlebg);color:var(--stc-idle)}
 #panel-skip-clean .stc-mini.nm{border-color:var(--stc-bad);color:var(--stc-bad)}
+#panel-skip-clean .stc-nm{display:block;margin:4px auto 0;padding:1px 6px;font-size:.62rem;font-weight:700;line-height:1.5;border:1px solid var(--stc-line);border-radius:6px;background:transparent;color:var(--stc-idle);cursor:pointer}
+#panel-skip-clean .stc-nm.on{border-color:var(--stc-bad);background:var(--stc-bad);color:#fff}
 #panel-skip-clean .stc-mini{background:transparent;color:var(--stc-acc);border:1px solid var(--stc-line);border-radius:6px;padding:4px 10px;font:inherit;font-size:.78rem;font-weight:600;white-space:nowrap;cursor:pointer}
 #panel-skip-clean .stc-mini:hover{background:var(--stc-accbg)}
 #panel-skip-clean tr.stc-det td{background:rgba(128,128,128,.05);font-size:.8rem;color:var(--text2)}
