@@ -99,7 +99,10 @@ const BU_INTENTS = [
   { id: 'titleNo', ico: '🎓', label: 'A title never on a shift', need: { title: 1, band: 1 }, test: c => !c.n.length && !!c.title && !!c.band && BU_NEG.test(c.t), make: c => `${c.title.toLowerCase()}s never on ${c.band}` },
   { id: 'lastweek', ico: '📜', label: 'What someone worked', need: { n: 1 }, test: c => c.n.length === 1 && /\b(last week|worked|history|what did|schedule|shifts)\b/.test(c.t), make: c => `${c.N[0]} last week` },
   { id: 'cover', ico: '🙋', label: 'Who can cover', need: { band: 1, day: 1 }, test: c => /\b(who can|cover|replace|fill|available|free)\b/.test(c.t) && !!c.band, make: c => `who can cover ${c.band === 'day shifts' ? 'mornings' : c.band} on ${(c.day || 'tomorrow').replace(/^on /, '')}` },
-  { id: 'whoOn', ico: '👀', label: 'Who is on now', need: {}, test: c => !c.n.length && /^(who|whos|who's|which)\b/.test(c.t) && /\b(on|working|work|duty|shift|desk|in)\b/.test(c.t), make: c => /tonight|night/.test(c.t) ? 'who is on tonight' : 'who is on now' },
+  { id: 'whoOn', ico: '👀', label: 'Who is on now', need: {}, test: c => !c.n.length && /^(who|whos|who's|which)\b/.test(c.t) && /\b(on|working|work|duty|shift|desk|in)\b/.test(c.t), make: c => /tonight|night/.test(c.t) ? 'who is on tonight' : 'who is on now',
+    // v773: this had no run, so "Whos working today" fell into "Did you mean…" and could never be
+    // answered — the pick ran the same dead end again. Answer it with the roster command itself.
+    run: () => (typeof _buTry0 === 'function' ? _buTry0('who is on now') : false) },
   { id: 'build', ico: '🧩', label: 'Build next week', need: {}, test: c => /\b(build|make|create|prepare|do|plan|generate)\b/.test(c.t) && /\b(roster|rota|schedule|week)\b/.test(c.t) && !c.n.length, make: () => 'build the roster' },
   { id: 'problems', ico: '🩹', label: 'Roster problems', need: {}, test: c => /\b(problems?|gaps?|short|missing|empty|holes?|issues?)\b/.test(c.t) && /\b(roster|shifts?|week|cover)\b/.test(c.t) && !c.n.length, make: () => 'roster problems' },
   { id: 'mine', ico: '🗓', label: 'My shifts', need: {}, test: c => /\bmy\b/.test(c.t) && /\b(shifts?|roster|schedule|days? off)\b/.test(c.t), make: () => 'my shifts' },
