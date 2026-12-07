@@ -1763,7 +1763,14 @@ console.log('\nQuiet when off · shift task times');
       [hdr.length, hdr.includes('Cost (AED)'), A[5][0], A[7][hdr.indexOf('Points')], A[A.length - 1][0], K.tkCols(Object.assign({}, o, { costPer: 1, cols: Object.assign({}, o.cols, { cost: 1 }) })).length], [10, false, '3 Oct 2026', 300, 'Checked / approved by', 11]);
     check('skip the clean track sheet: why each guest was credited (dates, housekeeping sheet, days × points) and a day-by-day list to check',
       [K.tkWhy(['2026-10-01', '2026-10-02'], 100, 200, ['SKIP THE CLEAN OCT']), D.rows[0].why, D.detail.map(x => x.day + ':' + x.pts)],
-      ['Asked to skip housekeeping on 1, 2 Oct (on the housekeeping sheet: SKIP THE CLEAN OCT) → 2 days × 100 = 200 points', 'Asked to skip housekeeping on 1, 2 Oct (on the housekeeping sheet) → 2 days × 100 = 200 points', ['2026-10-01:100', '2026-10-02:100', '2026-10-12:100']]); }
+      ['Asked to skip housekeeping on 1, 2 Oct (on the housekeeping sheet: SKIP THE CLEAN OCT) → 2 days × 100 = 200 points', 'Asked to skip housekeeping on 1, 2 Oct (on the housekeeping sheet) → 2 days × 100 = 200 points', ['2026-10-01:100', '2026-10-02:100', '2026-10-12:100']]);
+    const SS = K.stcStatus, sb0 = { fully: false, nom: false, long: false, pm: 'PM1', n: 2, matched: true, short: false, tier: null }, sg = x => Object.assign({}, sb0, x);
+    check('skip the clean: the No member bucket wins over everything except already-credited, so non-members never show as Ready',
+      [SS(sg()), SS(sg({ nom: true })), SS(sg({ nom: true, long: true })), SS(sg({ nom: true, pm: null })), SS(sg({ nom: true, n: 0 })), SS(sg({ nom: true, fully: true, n: 0 })), SS(sg({ pm: null })), SS(sg({ matched: false }))],
+      ['Ready', 'No member', 'No member', 'No member', 'No member', 'Credited', 'No PMID', 'Check first']);
+    check('skip the clean: the no-member key ignores title, case and punctuation, so a returning guest is recognised',
+      [K.nmName('ADEN,AMINA,Mr.'), K.nmName('aden, amina, MRS'), K.nmName('SHARKEY DAHIR,SULEQA,Ms.'), K.nmName('aden,amina,mr.') === K.nmName('ADEN,AMINA,Mr.')],
+      ['ADEN,AMINA', 'ADEN,AMINA', 'SHARKEY DAHIR,SULEQA', true]); }
   const big = { name: 'Sam', login: 'ACCOREN-SSELLER', from: 20261001, to: 20261031, madeAt: 'x', madeBy: 'Sam', source: '', files: [],
     rows: Array.from({ length: 650 }, (_, i) => ({ date: 20261001 + (i % 28), conf: 'C' + i, room: '1', guest: 'Test Guest', code: 'UPS30BB', kind: 'BB', kindLabel: 'Breakfast', amount: 10, soldOn: '', soldBy: '', why: 'w', evidence: 'e', src: '' })) };
   big.totals = M.totals(big.rows);
