@@ -242,6 +242,13 @@ console.log('\nNationality report');
   const css = (fs.readFileSync(path.join(ROOT, 'pro.css'), 'utf8').match(/--ho-css: "(v\d+)"/) || [])[1];
   const page = (html.match(/<meta name="ho-version" content="(v\d+)"/) || [])[1], js = (ut.match(/APP_VERSION = '(v\d+)'/) || [])[1], cache = (sw.match(/ibis-ops-shell-(v\d+)/) || [])[1];
   check('one version everywhere: the page (meta ho-version), the scripts (APP_VERSION), the stylesheet (pro.css --ho-css) and the offline cache (sw.js) — a mismatch heals itself, but it must not ship', [page === js, js === cache, css === page, !!page], [true, true, true, true]); }
+{ const html4 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  check('Loading screen (v774): the boot overlay keeps its ids and real file-count progress, the step rows are built once so the spinner/check animations can actually play, and the percent counts up smoothly; motion is disabled for reduced-motion users',
+    [/id="hoBootBar"/.test(html4) && /id="hoBootPct"/.test(html4) && /id="hoBootSteps"/.test(html4),
+     /files \/ TOTAL \* 70/.test(html4) && /TOTAL = 170/.test(html4),
+     /var rows = null/.test(html4) && /tweenPct/.test(html4),
+     /@keyframes hoSpin/.test(html4) && /prefers-reduced-motion/.test(html4)],
+    [true, true, true, true]); }
 { const html2 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), ut2 = fs.readFileSync(path.join(ROOT, 'utils.js'), 'utf8'), wn = fs.readFileSync(path.join(ROOT, 'whats-new.js'), 'utf8');
   check('Home / Nationality "not defined" errors (v399, v495): APP_VERSION is on window, whats-new reads it through _wnVer(), the shift load only calls applyShiftData if it exists, and the Nationality buttons only call functions that exist',
     [/window\.APP_VERSION\s*=\s*APP_VERSION/.test(ut2),
