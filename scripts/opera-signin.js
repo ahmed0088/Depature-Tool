@@ -16,7 +16,7 @@ async function msSignIn(page,user,pass,getCode,{progress=async()=>{},tickMs=500,
  const field=async(selector,password=false)=>{const all=page.locator(selector);for(let i=0,n=Math.min(await all.count().catch(()=>0),40);i<n;i++){const e=all.nth(i);if(!await e.isVisible().catch(()=>false))continue;const allowed=await e.evaluate(e=>e.tagName==='INPUT'&&!e.disabled&&!e.readOnly&&e.type!=='hidden'&&!e.closest('[hidden],[aria-hidden="true"]')).catch(()=>false);if(!allowed)continue;const type=(await e.getAttribute('type').catch(()=>''))||'text';if(password?type.toLowerCase()==='password':type.toLowerCase()!=='password')return e;}return null;};
  const tap=async el=>{await el.click({timeout:5000});};
  const status=async(stage,note)=>{await progress(stage,note);};
- let usedCode='',codeAttempts=0,codePending=false,passkeySeen=false,cancelCount=0,passwordChoices=0,previous='',method=authMethod==='push'?'push':'code',approvalStarted=0;const repeats=new Map();
+ let usedCode='',codeAttempts=0,codePending=false,passkeySeen=false,cancelCount=0,passwordChoices=0,previous='',switchMissed=false,method=authMethod==='push'?'push':'code',approvalStarted=0;const repeats=new Map();
  const choose=async(el,kind,note)=>{
   const k=kind+'|'+page.url(),n=(repeats.get(k)||0)+1;repeats.set(k,n);if(n>3)throw Error('Microsoft is repeating the '+kind+' screen. Use a password and authenticator-code method for this account, then start again.');
   await status('signin',note);
@@ -48,9 +48,9 @@ async function msSignIn(page,user,pass,getCode,{progress=async()=>{},tickMs=500,
    if(active){
     const values=[],display=page.locator('#idRichContext_DisplaySign,#idDiv_SAOTCAS_Number,.displaySign');for(let i=0,n=Math.min(await display.count(),10);i<n;i++)if(await display.nth(i).isVisible())values.push((await display.nth(i).innerText()).trim());const numbers=[...new Set(values.filter(s=>/^\d{1,3}$/.test(s)))],number=numbers.length===1?numbers[0]:'';
     if(!approvalStarted){approvalStarted=Date.now();await status('approval','Waiting for approval in Microsoft Authenticator');}
-    if(Date.now()-approvalStarted>=approvalWaitMs)throw Error('Phone approval was not completed before the waiting window ended. Start a fresh run or choose the six-digit authenticator-code method.');
+    if(Date.now()-approvalStarted>=approvalWaitMs){method='code';approvalStarted=0;await onApproval(null);await status('code-switch','Phone approval took too long; switching to the six-digit code');const other=await visible(otherSelector);if(other)await choose(other,'sign-in options','Opening the available Microsoft verification methods');previous='';continue;}
     const choice=await onApproval({number,expiresAt:approvalStarted+approvalWaitMs});
-    if(choice==='code'){method='code';approvalStarted=0;await onApproval(null);const other=await visible(otherSelector);if(other)await choose(other,'sign-in options','Opening the available Microsoft verification methods');previous='';continue;}
+    if(choice==='code'){method='code';approvalStarted=0;await onApproval(null);await status('code-switch','Switching to the six-digit code screen');const other=await visible(otherSelector);if(other)await choose(other,'sign-in options','Opening the available Microsoft verification methods');else{const direct=await visible('[data-value="PhoneAppOTP"], button:text-matches("^Use a verification code$", "i"), a:text-matches("^Use a verification code$", "i")');if(direct)await choose(direct,'verification code','Choosing an authenticator verification code');else if(!switchMissed){switchMissed=true;await status('code-switch','No switch link on this screen; watching the next screens for the code option');}}previous='';continue;}
     step--;continue; // Bounded by approvalWaitMs, not by the shorter navigation-step allowance.
    }
   }
