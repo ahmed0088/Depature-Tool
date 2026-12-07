@@ -1,0 +1,235 @@
+/* ═══════════════════════════════════════════════════════════
+   design-system.css — HotelOps card / button / form / type system
+   Loaded LAST (after enrolment-excel.css) on purpose: this file
+   normalises the four layers every panel shares, on top of the
+   existing themes. It introduces NO new colours and NO new fonts —
+   everything below is built from the theme variables (--card,
+   --border, --accent, --r/--r2/--r3, --ho-shadow, --ho-ring,
+   --ctl-h) so Night Ops / Opera / Midnight and the skins in
+   themes-pro.css keep working. Skin rules (html[data-skin] …)
+   are more specific than the rules here, so skins still win.
+
+   What it does NOT touch:
+   - the loading / splash screens (#hoSplash, #hoBoot) — another
+     workstream owns those; no selector here targets them.
+   - Assistant tabs (.br-tabs / .br-tab) — another workstream.
+   - login controls (.login-*) — deliberately large auth controls.
+   - version markers (--ho-css, ho-version, APP_VERSION).
+   - bare .card padding: .card is also used as a full-bleed
+     wrapper (tables, details, headers that run edge to edge),
+     so only leaf content cards get a set padding; use .card-pad
+     when a plain .card needs the standard inset.
+   ═══════════════════════════════════════════════════════════ */
+
+/* ── 1 · Tokens: one spacing scale, one control scale, one type scale ── */
+:root {
+  --ho-s1: 4px;
+  --ho-s2: 8px;
+  --ho-s3: 12px;
+  --ho-s4: 16px;
+  --ho-s5: 24px;
+  --ho-s6: 32px;
+  --ho-ctl: var(--ctl-h, 36px);   /* standard control height (36px) */
+  --ho-ctl-sm: 30px;
+  --ho-ctl-lg: 44px;
+  --ho-card-pad: 16px;
+  --ho-fs-h1: 26px;
+  --ho-fs-h2: 20px;
+  --ho-fs-h3: 16px;
+  --ho-fs-h4: 14px;
+  --ho-fs-body: 13.5px;
+  --ho-fs-small: 12px;
+  --ho-fs-eyebrow: 11px;
+}
+
+/* Muted text that stays readable: the old --text3 sat at ~3.6–3.9:1
+   on card backgrounds. These clear 4.5:1 on their theme's card. */
+[data-theme="night-ops"], :root { --text3: #7d8ca3 !important; }
+[data-theme="midnight"]          { --text3: #7f8cb5 !important; }
+[data-theme="opera"]             { --text3: #667085 !important; }
+
+/* ── 2 · Cards: one radius, one border, one shadow ───────────────
+   Before: radii of 9/10/12/14/16px were hardcoded per component,
+   and shadows ranged from none to 0 2px 12px. Now every content
+   card uses the theme radius (--r2) and the shared --ho-shadow. */
+.card, .br-card, .pc-card, .dtc-card, .dep-card, .kpi, .home-tile,
+.hs-card, .rk-panel, .rk-kpi, .rk-allc, .rb-show, .ln-lesson,
+.upload-zone, .rk-bar {
+  border-radius: var(--r2) !important;
+}
+.card, .kpi, .home-tile, .hs-card, .rk-panel, .rk-kpi, .rk-allc,
+.rb-show, .br-card, .dep-card {
+  box-shadow: var(--ho-shadow);
+}
+/* Status tints on departure cards keep working: only the base
+   shadow is unified; :hover lift and status borders are untouched. */
+
+/* ── 2b · Card padding: one inset for leaf content cards ──────────
+   Before: .kpi 16px 18px, .home-tile 18px, .rk-panel 18px 20px 16px,
+   .rk-kpi 16px 18px, .br-card 12px, then 14px, then 16px across
+   three separate rules. Now: 16px everywhere (14px on phones). */
+.kpi, .rk-kpi, .rk-allc { padding: var(--ho-card-pad) !important; }
+.home-tile { padding: var(--ho-card-pad) !important; }
+.rk-panel { padding: var(--ho-card-pad) !important; }
+.rb-show { padding: var(--ho-card-pad); }
+.br-card { padding: var(--ho-card-pad); }
+.card-pad { padding: var(--ho-card-pad); }
+
+/* Dialogs: one padding (the task modal keeps its edge-to-edge header). */
+.modal { padding: 24px; }
+.modal.modal-task { padding: 0; }
+
+/* ── 3 · Buttons: one system ─────────────────────────────────────
+   Before: styles.css .btn (padding 6px 13px, .77rem, no height,
+   --surface bg) fought pro.css .btn (36px, 0 14px, 12.5px); .btn.sm
+   meant two different sizes; there was no danger / large / block /
+   icon variant, and disabled was opacity .35 in one place only.
+   Now: plain .btn IS the secondary button; primary/gold, ghost
+   and danger share its geometry; every variant is 36px tall. */
+.btn, .btn.secondary {
+  height: var(--ho-ctl);
+  min-height: var(--ho-ctl);
+  padding: 0 14px;
+  border-radius: var(--r);
+  font: 600 12.5px/1 var(--font);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.btn:focus-visible { outline: none; box-shadow: var(--ho-ring); }
+.btn.ghost { background: transparent; box-shadow: none; }
+.btn.ghost:hover { background: var(--card2); }
+/* Danger never existed as a .btn variant (only scattered one-offs:
+   .adm-act.danger, .dp-hbtn-danger, .rk-pop .danger). It does now. */
+.btn.danger {
+  background: var(--red-bg);
+  color: var(--red);
+  border-color: var(--red-border);
+  box-shadow: none;
+}
+[data-theme="night-ops"] .btn.danger,
+[data-theme="midnight"] .btn.danger { color: #f87171; }
+.btn.danger:hover {
+  background: color-mix(in srgb, var(--red) 16%, transparent);
+  border-color: var(--red);
+  color: var(--red);
+}
+[data-theme="night-ops"] .btn.danger:hover,
+[data-theme="midnight"] .btn.danger:hover { color: #fca5a5; }
+/* Sizes: small 30px, large 44px, full-width, square icon button. */
+.btn.sm { height: var(--ho-ctl-sm); min-height: var(--ho-ctl-sm); padding: 0 11px; font-size: 12px; }
+.btn.lg { height: var(--ho-ctl-lg); min-height: var(--ho-ctl-lg); padding: 0 18px; font-size: 13.5px; }
+.btn.block { width: 100%; }
+.btn.icon { width: var(--ho-ctl); min-width: var(--ho-ctl); padding: 0; flex: none; }
+.btn.icon.sm { width: var(--ho-ctl-sm); min-width: var(--ho-ctl-sm); }
+/* Disabled, everywhere the same: half opacity, no lift, no pointer. */
+.btn:disabled, .btn[aria-disabled="true"] {
+  opacity: .5;
+  cursor: not-allowed;
+  transform: none !important;
+  box-shadow: none;
+}
+.btn:disabled:hover, .btn[aria-disabled="true"]:hover { filter: none; transform: none; }
+/* Every <button> uses the app font (unstyled buttons fell back to
+   the browser default) and shows a pointer, except when disabled. */
+button { font-family: var(--font); cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+
+/* ── 4 · Forms: one control ──────────────────────────────────────
+   Before: text inputs had no set height (padding 8px 11px + 14px
+   font ≈ 35px), selects had min-height 36px, and one-offs sat at
+   32px (file button), 34px (settings rows), 42px and 46px — so a
+   text field next to a select in the same row sat a few px off,
+   and radii were hardcoded 10px instead of the theme --r.
+   Now: every text-like control is 36px, radius var(--r), 13.5px
+   type to match body text. The select chevron from forms.css is
+   untouched (its padding-right / background are !important there). */
+input[type=text], input[type=search], input[type=email],
+input[type=number], input[type=password], input[type=tel],
+input[type=url], input[type=date], input[type=time],
+input[type=datetime-local], input[type=month], input:not([type]),
+select {
+  min-height: var(--ho-ctl);
+  border-radius: var(--r);
+  font-size: 13.5px;
+}
+input[type=text], input[type=search], input[type=email],
+input[type=number], input[type=password], input[type=tel],
+input[type=url], input[type=date], input[type=time],
+input[type=datetime-local], input[type=month], input:not([type]) {
+  padding: 0 12px;
+}
+select { padding-top: 0; padding-bottom: 0; }
+textarea {
+  min-height: 76px;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+/* Labels: the two existing styles stay, but they now share the
+   scale — eyebrow labels (modal .mf) and standard field labels. */
+.mf label { font-size: var(--ho-fs-eyebrow); }
+
+/* ── 5 · Type: one scale ─────────────────────────────────────────
+   Before: no h2/h3/h4 scale at all — modal titles were 1.1rem in
+   one theme and 1.4rem serif in another, section heads were
+   15/16/18px with no system, and ~20 font sizes from 10.5px to
+   54px were in play. Now: h1 26px (already the page title),
+   dialog titles 18px, section heads 20/16px, body 13.5px,
+   small 12px, eyebrow 11px — plus utilities for markup to use.
+   Deliberately NOT a global h2/h3 size rule: some h3s are
+   mono uppercase labels (.dep-log-header h3), and a blanket size
+   would break them. */
+.panel h1 { font-size: var(--ho-fs-h1); }
+.modal h3,
+[data-theme] .modal h3 {
+  font: 700 18px/1.3 var(--font) !important;
+  letter-spacing: -0.02em;
+  color: var(--text);
+  margin-bottom: 6px;
+}
+.hs-sec h2 { font-size: var(--ho-fs-h3); }
+.ln-sec h2 { font-size: 18px; }
+.ho-h2 { font-size: var(--ho-fs-h2); font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; color: var(--text); }
+.ho-h3 { font-size: var(--ho-fs-h3); font-weight: 700; line-height: 1.3; letter-spacing: -0.015em; color: var(--text); }
+.ho-h4 { font-size: var(--ho-fs-h4); font-weight: 700; line-height: 1.35; color: var(--text); }
+.ho-small { font-size: var(--ho-fs-small); line-height: 1.5; }
+.ho-muted { color: var(--text2); }
+.ho-eyebrow {
+  font-size: var(--ho-fs-eyebrow);
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--text3);
+}
+
+/* ── 6 · Spacing: the scale, applied where it is safe ────────────
+   Before: gaps of 6/8/10/12/13/14/16/18/22/26/28px with no
+   system. These are the shared rows/grids; component internals
+   keep their own spacing unless listed here. */
+.home-grid { gap: var(--ho-s4) !important; }
+.modal-fields { gap: var(--ho-s3); }
+.modal-actions { gap: var(--ho-s2); }
+.page-hd-actions { gap: var(--ho-s2); }
+
+/* ── 7 · Phones: 40px touch targets, tighter card inset ──────────
+   Buttons already went to 40px on phones (styles.css); inputs did
+   not, so a field next to a button in a toolbar sat shorter.
+   Textareas keep their 76px; the 16px input font that stops iOS
+   zoom (styles.css, !important) still wins over the 13.5px above. */
+@media (max-width: 768px) {
+  .kpi, .rk-kpi, .rk-allc, .home-tile, .rk-panel, .rb-show, .br-card {
+    padding: 14px !important;
+  }
+  input[type=text], input[type=search], input[type=email],
+  input[type=number], input[type=password], input[type=tel],
+  input[type=url], input[type=date], input[type=time],
+  input[type=datetime-local], input[type=month], input:not([type]),
+  select {
+    min-height: 40px;
+  }
+  .modal { padding: 20px 16px; }
+}
