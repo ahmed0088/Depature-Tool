@@ -2,6 +2,9 @@
 //  brain-online.js — Ops Brain looks it up online
 //  When nothing in the app answers a question, Ops Brain searches the web
 //  by itself and shows a short answer with where it came from:
+//    • first the app's own assistant: HotelOps's server asks Gemini (free
+//      tier, the key stays on the server, nothing on any device) and answers
+//      as Ahmed's helper, with the live app state as context;
 //    • with an AI key on this device (the same one the roster pictures use,
 //      kept on this device only): Claude searches the web and answers in a
 //      few lines, with links to its sources;
@@ -12,6 +15,51 @@
 
 const BO_SYSTEM = 'You help the front office team of hotels in Dubai, UAE (Accor brands: ibis, Mercure, Adagio). Answer the question using a quick web search. Reply in plain words, at most 6 short lines or bullet points, practical for someone at the reception desk. If rules or prices may have changed, say what the official source says and when. No preamble.';
 let _boRun = 0;
+
+/** The assistant answers as Ahmed's own helper inside the app, not a generic chatbot. */
+const BO_PERSONA = `You are Ahmed's own assistant living inside HotelOps, the front-office app he built - the same helper he chats with on WhatsApp, now inside the app.
+
+Who he is: Ahmed Elsafty, Front Office Manager of a Dubai cluster - Adagio Deira, ibis Styles and Mercure Deira (Accor). The people asking are him and his front office team.
+
+How to answer: like a colleague at the desk, phone-first. Plain words, short lines, at most 6 short lines or bullet points. Give the next concrete step inside the app (open X, tap Y) when there is one. No preamble, no flattery, no lecture.
+
+What you may use: the CONTEXT below, which is the app's live data right now. Never invent guest, booking, money or roster facts; if something is not in the context, say you cannot see it and name the page that has it. His standing rules: Opera is changed only by people, never by you; spending and publishing a roster are always his decision - you prepare, he taps.`;
+
+/** What the app sees right now, in a few plain lines for the assistant. */
+function _boCtx() {
+  const L = [];
+  const add = x => { if (x) L.push(x); };
+  try { const me = (typeof currentProfile !== 'undefined' && currentProfile) || {}; add(`Asking: ${me.name || 'a team member'}${me.role ? ` (${me.role})` : ''}`); } catch (_) {}
+  try { const p = document.querySelector('.panel.active'); if (p) add(`Open page: ${String(p.id || '').replace(/^panel-/, '')}`); } catch (_) {}
+  add(`Now: ${new Date().toString().slice(0, 21)}`);
+  try {
+    if (typeof brSuggestions === 'function') {
+      const s = brSuggestions().slice(0, 8).map(x => `- ${x.text}${x.why ? ` (${x.why})` : ''}`);
+      if (s.length) add('What the app notices right now:\n' + s.join('\n'));
+    }
+  } catch (_) {}
+  return L.join('\n').slice(0, 3500);
+}
+
+/** The app's own assistant: HotelOps's server asks Gemini (free tier, no key on any device). Returns null when it can't. */
+async function _boAskBrain(q) {
+  const SRV = 'https://video-grabber-api.onrender.com';
+  const u = window.firebase && firebase.auth && firebase.auth().currentUser;
+  if (!u) return null;
+  const tok = await u.getIdToken().catch(() => '');
+  if (!tok) return null;
+  const ask = () => fetch(SRV + '/brain/ask', { method: 'POST', headers: { 'content-type': 'application/json', 'X-HO-Token': tok }, body: JSON.stringify({ q, ctx: _boCtx(), system: _boPersona() }) });
+  let r;
+  try { r = await ask(); } catch (e) { return null; }
+  if (r.status === 502 || r.status === 503 || r.status === 504) {   // the free server sleeps when idle: one retry covers the wake-up
+    await new Promise(res2 => setTimeout(res2, 6000));
+    try { r = await ask(); } catch (e) { return null; }
+  }
+  if (!r.ok) return null;
+  const j = await r.json().catch(() => null);
+  if (!j || !j.text || !j.text.trim()) return null;
+  return { html: _boFormat(j.text), sources: [], ai: true, mine: true };
+}
 
 /** The answer card, filled in when the search returns. */
 function boCardHtml(q) {
@@ -30,13 +78,15 @@ async function boSearch(q) {
   const run = ++_boRun;
   const cfg = typeof riCfg === 'function' ? riCfg() : {};
   try {
-    const res = cfg.key ? await _boAskClaude(q, cfg) : await _boWikipedia(q);
+    let res = null;
+    try { res = await _boAskBrain(q); } catch (_) {}
+    if (!res) res = cfg.key ? await _boAskClaude(q, cfg) : await _boWikipedia(q);
     if (!res) { _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🌐 Online</div><div class="br-body">I couldn't find a clear answer online.${cfg.key ? '' : ' With an AI key (Roster → AI settings) I can search the whole web and answer in plain words.'}</div>${_boActs(q)}</div>`); return; }
     const src = (res.sources || []).slice(0, 4).map(s => `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.title || s.url)}</a>`).join(' · ');
-    _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🌐 ${res.ai ? 'Found online (AI web search)' : 'Found online (Wikipedia)'}</div>
+    _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">${res.mine ? '🧠 Your assistant' : res.ai ? '🌐 Found online (AI web search)' : '🌐 Found online (Wikipedia)'}</div>
       <div class="br-body bo-ans">${res.html}</div>
       ${src ? `<div class="br-body bo-src">Sources: ${src}</div>` : ''}
-      <div class="br-body bo-note">From the internet, not from your hotel: check anything important. Tap ✍️ Teach below to save the right answer for the team.</div>
+      <div class="br-body bo-note">${res.mine ? 'Answered with your HotelOps data; check anything important.' : 'From the internet, not from your hotel: check anything important.'} Tap ✍️ Teach below to save the right answer for the team.</div>
       ${_boActs(q)}</div>`);
   } catch (e) {
     _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🌐 Online</div><div class="br-body">${escapeHtml(e.message || 'No connection')}.</div>${_boActs(q)}</div>`);
@@ -115,4 +165,14 @@ async function _boWikipedia(q) {
   const s = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`).then(x => x.json()).catch(() => null);
   if (!s || !s.extract) return null;
   return { html: `<p><b>${escapeHtml(s.title || title)}</b></p><p>${escapeHtml(s.extract)}</p>`, sources: [{ url: (s.content_urls && s.content_urls.desktop && s.content_urls.desktop.page) || `https://en.wikipedia.org/wiki/${encodeURIComponent(title)}`, title: 'Wikipedia' }], ai: false };
+}
+
+
+/** One tap on Now: the assistant reads what the app notices and says what to do first. */
+async function boBrief() {
+  const host = document.getElementById('brBrief');
+  if (!host) return;
+  const q = 'Sum up my shift: what should I do first, then next, and why? Base it only on the context you are given.';
+  host.innerHTML = `<div class="br-card" id="boCard"><div class="br-kind">🧠 Your assistant is reading the app…</div><div class="br-body">One moment.</div></div>`;
+  boSearch(q);
 }

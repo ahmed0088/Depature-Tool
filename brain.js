@@ -473,9 +473,10 @@ function brRenderThink() {
   if (!box) return;
   if (typeof blRenderNow === 'function') try { blRenderNow(); } catch (_) {}
   const s = brSuggestions();
-  box.innerHTML = s.length ? s.map(x => `<button class="br-sug ${x.tone}" onclick="${x.go.startsWith('tab:') ? `brTabShow('${x.go.slice(4)}')` : `brClose();brGo('${x.go}')`}">
+  const brief = typeof boBrief === 'function' ? `<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="btn sm gold" onclick="boBrief()">✨ Sum up my shift</button></div><div id="brBrief"></div>` : '';
+  box.innerHTML = brief + (s.length ? s.map(x => `<button class="br-sug ${x.tone}" onclick="${x.go.startsWith('tab:') ? `brTabShow('${x.go.slice(4)}')` : `brClose();brGo('${x.go}')`}">
       <span class="br-sug-i">${x.icon}</span><span class="br-sug-t"><b>${escapeHtml(x.text)}</b><small>${escapeHtml(x.why || '')}</small></span><span class="br-sug-go">›</span></button>`).join('')
-    : '<div class="br-empty">Nothing needs you right now. 👌 Load today\'s reports and I\'ll keep an eye on them.</div>';
+    : '<div class="br-empty">Nothing needs you right now. 👌 Load today\'s reports and I\'ll keep an eye on them.</div>');
 }
 
 function brTabShow(t) {
