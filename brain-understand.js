@@ -185,7 +185,14 @@ function buPick(i) {
   const o = u.options[i]; buLearn(u.c, o.it.id);
   if (!buRun(o.cmd, o.it, u.c)) _bxOutSafe(`<div class="br-title">I couldn't do "${escapeHtml(o.cmd)}".</div>`);
 }
-function _bxOutSafe(html) { const b = document.getElementById('brAnswers'); if (b) b.innerHTML = `<div class="br-card ba-res">${html}</div>`; }
+function _bxOutSafe(html) {
+  const b = document.getElementById('brAnswers');
+  if (!b) return;
+  document.getElementById('brHero')?.remove();
+  b.insertAdjacentHTML('beforeend', `<div class="br-card ba-res">${html}</div>`);
+  while (b.children.length > 16) b.firstElementChild.remove();
+  setTimeout(() => b.lastElementChild?.scrollIntoView({ block: 'start' }), 60);
+}
 /** Never send someone to a hotel (same as "🚫" on their card). */
 /** "only Sam, Alex and Lina can be off until 15": a day-off freeze from today (or "from 12") to that day. */
 function buFreeze(c) {

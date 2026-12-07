@@ -211,7 +211,14 @@ function bxHandover() {
 }
 
 // ── Commands (they go in front of the others) ─────────────
-function _bxOut(html) { const b = document.getElementById('brAnswers'); if (b) b.innerHTML = `<div class="br-card ba-res">${html}</div>`; }
+function _bxOut(html) {
+  const b = document.getElementById('brAnswers');
+  if (!b) return;
+  document.getElementById('brHero')?.remove();
+  b.insertAdjacentHTML('beforeend', `<div class="br-card ba-res">${html}</div>`);
+  while (b.children.length > 16) b.firstElementChild.remove();
+  setTimeout(() => b.lastElementChild?.scrollIntoView({ block: 'start' }), 60);
+}
 const BX_COMMANDS = [
   { re: /^(hi|hello|hey|salam|salaam|good (morning|evening|afternoon|night))\b/i, ask: true, run: () => { const n = (typeof currentProfile !== 'undefined' && currentProfile && currentProfile.name || '').split(' ')[0]; _bxOut(`<div class="br-title">Hi${n ? ' ' + escapeHtml(n) : ''} 👋 Here's your shift.</div>` + bxPlanHtml()); return true; } },
   { re: /^(thanks|thank you|thx|shukran|great|perfect|ok thanks)\b/i, ask: true, run: () => { _bxOut('<div class="br-title">Anytime. I\'m here all shift. 🧠</div>'); return true; } },

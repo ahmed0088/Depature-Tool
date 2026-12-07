@@ -211,15 +211,21 @@ function bsAsk(raw, inner) {
   }
   const data = bsQuery(q);
   bsCtx.lastQ = q;
-  inner(q);
   if (data && box) {
     brTabShow('think');
+    document.getElementById('brHero')?.remove();
+    box.insertAdjacentHTML('beforeend', `<div class="br-you">${escapeHtml(String(raw || '').trim())}</div>`);
+    if (typeof boCardHtml === 'function' && typeof boSearch === 'function' && q.length >= 4) {
+      box.insertAdjacentHTML('beforeend', boCardHtml(q));
+      setTimeout(() => boSearch(q), 30);
+    }
     box.insertAdjacentHTML('beforeend', `<div class="br-card bs-ans">${fixed ? `<div class="bs-heard">I read that as: “${escapeHtml(q)}”</div>` : ''}${data.html}</div>`);
     while (box.children.length > 16) box.firstElementChild.remove();
     setTimeout(() => box.lastElementChild?.scrollIntoView({ block: 'start' }), 60);
     if (typeof logActivity === 'function') try { logActivity('brain_ask', q.slice(0, 120)); } catch (_) {}
     return;
   }
+  inner(q);
   if (fixed && box && !box.querySelector('.bs-heard')) box.insertAdjacentHTML('afterbegin', `<div class="bs-heard">I read that as: “${escapeHtml(q)}”</div>`);
 }
 

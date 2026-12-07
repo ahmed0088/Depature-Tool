@@ -89,7 +89,14 @@ function baAddAndAct(room, st) {
   if (typeof brClose === 'function') try { brClose(); } catch (_) {}
 }
 const _baDepIdx = room => (typeof depRooms !== 'undefined' ? depRooms.findIndex(r => String(r.roomStr).trim() === String(room)) : -1);
-const _baOut = (html) => { const box = document.getElementById('brAnswers'); if (box) box.innerHTML = `<div class="br-card ba-res">${html}</div>`; };
+const _baOut = (html) => {
+  const box = document.getElementById('brAnswers');
+  if (!box) return;
+  document.getElementById('brHero')?.remove();
+  box.insertAdjacentHTML('beforeend', `<div class="br-card ba-res">${html}</div>`);
+  while (box.children.length > 16) box.firstElementChild.remove();
+  setTimeout(() => box.lastElementChild?.scrollIntoView({ block: 'start' }), 60);
+};
 const _baList = (title, rows) => `<div class="br-kind">🤖 Done</div><div class="br-title">${escapeHtml(title)}</div>${rows.length ? '<ul class="ba-ul">' + rows.map(r => `<li>${r}</li>`).join('') + '</ul>' : ''}`;
 
 function _baThinkNow() { return typeof blThink === 'function' ? blThink() : []; }
@@ -223,7 +230,16 @@ document.addEventListener('DOMContentLoaded', () => {
     // commands come before questions
     const ask = window.brAsk;
     if (typeof ask === 'function' && !ask.__ba) {
-      window.brAsk = function (q) { brTabShow('think'); if (baTry(q)) { setTimeout(() => typeof blRenderFeed === 'function' && blRenderFeed(), 400); return; } return ask(q); };
+      window.brAsk = function (q) {
+        brTabShow('think');
+        if (baTry(q)) {
+          const box = document.getElementById('brAnswers'), res = box && box.querySelector('.ba-res:last-child');
+          if (res) res.insertAdjacentHTML('beforebegin', `<div class="br-you">${escapeHtml(String(q || ''))}</div>`);
+          setTimeout(() => typeof blRenderFeed === 'function' && blRenderFeed(), 400);
+          return;
+        }
+        return ask(q);
+      };
       window.brAsk.__ba = true;
     }
     // autopilot switch + placeholder in the panel
