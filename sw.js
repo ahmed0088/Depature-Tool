@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v759-brain';
+const CACHE_NAME = 'ibis-ops-shell-v760-brainchat';
 
 const SHELL_FILES = [
   './',

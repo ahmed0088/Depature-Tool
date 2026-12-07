@@ -74,9 +74,12 @@ function _boActs(q) {
   return `<div class="br-acts"><a class="btn" href="https://www.google.com/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">🔎 Search Google</a></div>`;
 }
 function _boShow(run, html) {
-  if (run !== _boRun) return;   // a newer question was asked meanwhile
-  const cs = document.querySelectorAll('#boCard');   // the thread holds older answered cards: always the newest one
-  const c = cs[cs.length - 1]; if (c) c.outerHTML = html;
+  const cs = [...document.querySelectorAll('#boCard')];   // the thread holds older answered cards too
+  if (!cs.length) return;
+  const pending = cs.filter(c => c.querySelector('.bo-dots'));   // cards still waiting for their answer
+  // my own run fills the newest waiting card; a late answer to an older question fills the oldest one still waiting, so nothing stays stuck on dots
+  const c = (run === _boRun) ? (pending[pending.length - 1] || cs[cs.length - 1]) : pending[0];
+  if (c) c.outerHTML = html;
 }
 
 /** Look q up online and put the answer into the card. */

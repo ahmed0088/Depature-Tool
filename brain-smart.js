@@ -200,21 +200,26 @@ function bsAsk(raw, inner) {
   const box = document.getElementById('brAnswers');
   if (parts.length > 1) {
     const outs = [];
-    parts.forEach(p => { inner(p); outs.push(`<div class="bs-step"><span>▸ ${escapeHtml(p)}</span>${box ? box.innerHTML : ''}</div>`); });
-    if (box) box.innerHTML = `<div class="br-kind">🤖 ${parts.length} jobs, in order</div>` + outs.join('');
+    parts.forEach(p => { inner(p); outs.push(`<div class="bs-step"><span>▸ ${escapeHtml(p)}</span>${box ? box.innerHTML.replace(/ id="boCard"/g, '') : ''}</div>`); });
+    if (box) {
+      box.insertAdjacentHTML('beforeend', `<div class="br-kind">🤖 ${parts.length} jobs, in order</div>` + outs.join(''));
+      while (box.children.length > 16) box.firstElementChild.remove();
+      setTimeout(() => box.lastElementChild?.scrollIntoView({ block: 'start' }), 60);
+    }
     bsCtx.lastQ = parts[parts.length - 1];
     return;
   }
   const data = bsQuery(q);
+  bsCtx.lastQ = q;
+  inner(q);
   if (data && box) {
     brTabShow('think');
-    box.innerHTML = `<div class="br-card bs-ans">${fixed ? `<div class="bs-heard">I read that as: “${escapeHtml(q)}”</div>` : ''}${data.html}</div>`;
-    bsCtx.lastQ = q;
+    box.insertAdjacentHTML('beforeend', `<div class="br-card bs-ans">${fixed ? `<div class="bs-heard">I read that as: “${escapeHtml(q)}”</div>` : ''}${data.html}</div>`);
+    while (box.children.length > 16) box.firstElementChild.remove();
+    setTimeout(() => box.lastElementChild?.scrollIntoView({ block: 'start' }), 60);
     if (typeof logActivity === 'function') try { logActivity('brain_ask', q.slice(0, 120)); } catch (_) {}
     return;
   }
-  bsCtx.lastQ = q;
-  inner(q);
   if (fixed && box && !box.querySelector('.bs-heard')) box.insertAdjacentHTML('afterbegin', `<div class="bs-heard">I read that as: “${escapeHtml(q)}”</div>`);
 }
 
