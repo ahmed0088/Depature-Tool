@@ -6053,3 +6053,23 @@ select.adm-input { cursor: pointer; }
 #brSheet .br-composer .hv-askmic { align-self: flex-end; width: 44px; height: 44px; min-height: 44px; border-radius: 50%; }
 #brSheet .br-composer .br-send { align-self: flex-end; }
 #brSheet .br-privacy { order: 5; font-size: .66rem; color: var(--text3); text-align: center; }
+
+/* ── AI Chat: its own full window (v773) ─────────────────────────── */
+/* The Assistant sheet is one element (brain.js brBuild). "Full chat"
+   just stretches it: the overlay becomes the app background, the sheet
+   becomes a centred chat column, full height, with nothing else
+   showing. The thread, composer, photo send and tabs are the same
+   ones from the side panel — no second chat, no duplicate IDs. */
+#brSheet .br-back, #brSheet .br-full-btn { flex: none; border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 999px; padding: 7px 10px; font: inherit; font-size: .78rem; cursor: pointer; white-space: nowrap; }
+#brSheet .br-back { padding: 7px 11px; font-weight: 700; }
+#brSheet .br-full-btn:hover, #brSheet .br-back:hover { border-color: var(--accent); color: var(--accent); }
+.br-overlay.br-full { background: var(--bg); justify-content: center; }
+.br-overlay.br-full .br-sheet { width: 100%; max-width: 860px; height: 100%; height: 100dvh; border-left: 0; border-right: 0; animation: none; }
+.br-overlay.br-full .br-head { padding-top: calc(14px + env(safe-area-inset-top)); }
+.br-overlay.br-full .br-tabs { max-width: 560px; margin-left: auto; margin-right: auto; }
+.br-overlay.br-full .br-scroll { max-width: 860px; width: 100%; margin: 0 auto; padding-left: 18px; padding-right: 18px; }
+.br-overlay.br-full .br-composer { max-width: 860px; width: 100%; margin: 0 auto; }
+.br-overlay.br-full .br-close-bar { display: none; }
+@media (max-width: 700px) {
+  .br-overlay.br-full .br-sheet { max-width: 100%; }
+}
