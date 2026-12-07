@@ -5957,3 +5957,13 @@ select.adm-input { cursor: pointer; }
 .br-sug:hover { transform: translateX(2px); background: var(--card2); }
 .br-sug:active { transform: scale(.99); }
 .br-empty { padding: 34px 18px; font-size: .84rem; }
+
+
+/* ── Assistant: photos + thread (v756) ── */
+.br-cam { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--border2); background: var(--card); color: var(--text); font-size: 1.05rem; cursor: pointer; transition: transform .15s, border-color .15s; }
+.br-cam:hover { transform: scale(1.06); border-color: var(--accent); }
+.br-chip { display: inline-flex; align-items: center; gap: 8px; margin: 0 16px 10px; padding: 6px 10px 6px 6px; border-radius: 12px; background: var(--card); border: 1px solid var(--border2); font-size: .76rem; color: var(--text2); }
+.br-chip img { width: 44px; height: 44px; object-fit: cover; border-radius: 9px; }
+.br-chip button { border: 0; background: transparent; color: var(--text3); cursor: pointer; font-size: .85rem; }
+.br-you { margin: 0 0 10px 15%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: linear-gradient(135deg, rgba(240,164,58,.22), rgba(181,108,240,.16)); border: 1px solid rgba(240,164,58,.35); color: var(--text); font-size: .84rem; line-height: 1.4; animation: brCardIn .25s ease; }
+.br-you img { display: block; max-width: 100%; border-radius: 10px; margin-top: 6px; }

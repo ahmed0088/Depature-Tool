@@ -281,9 +281,13 @@ function brAsk(raw) {
     <textarea id="brTeachA" class="tt-textarea" placeholder="Write the answer the way you'd explain it to a new colleague…"></textarea>
     <button class="btn gold" onclick="brTeach(brCurrentQ, document.getElementById('brTeachA').value)">Save for the team</button></details>`;
   brCurrentQ = q;
-  box.innerHTML = html;
+  const photo = typeof brTakePhoto === 'function' ? brTakePhoto() : null;
+  const you = `<div class="br-you">${escapeHtml(q)}${photo ? `<img src="${photo.thumb}" alt="">` : ''}</div>`;
+  box.insertAdjacentHTML('afterbegin', you + html);
+  while (box.children.length > 14) box.lastElementChild.remove();
   box.dataset.q = vkey;
-  if (goOnline) boSearch(q);
+  if (goOnline) boSearch(q, photo && photo.data);
+  else if (photo && typeof boSearch === 'function') boSearch(q, photo.data);
 }
 
 function brVote(i, v, btn) {
@@ -531,9 +535,12 @@ function brBuild() {
     <div class="br-sheet" role="dialog" aria-modal="true" aria-label="Ops Brain">
       <div class="br-head"><span class="br-ava">🧠</span><div><b>Assistant</b><small>Lives in HotelOps · knows your hotels</small></div><button class="br-x" onclick="brClose()">✕</button></div>
       <form class="br-ask" onsubmit="event.preventDefault();brTabShow('think');brAsk(document.getElementById('brQ').value)">
-        <input id="brQ" type="search" autocomplete="off" placeholder="Ask anything… room 512 · how do I post TD · fix: …"/>
+        <input id="brQ" type="search" autocomplete="off" placeholder="Ask anything, or snap a photo…"/>
+        <button class="br-cam" type="button" aria-label="Send a photo" onclick="document.getElementById('brPhoto').click()">📷</button>
         <button class="br-send" type="submit" aria-label="Ask">➤</button>
+        <input id="brPhoto" type="file" accept="image/*" capture="environment" style="display:none" onchange="brPhotoPicked(this)">
       </form>
+      <div id="brPhotoChip"></div>
       <div class="br-tabs">
         <button class="br-tab" data-t="think" onclick="brTabShow('think')">💡 Now</button>
         <button class="br-tab" data-t="health" onclick="brTabShow('health')">🩺 Health</button>

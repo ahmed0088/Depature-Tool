@@ -45,14 +45,14 @@ function _boCtx() {
 
 /** The app's own assistant: HotelOps's server asks Gemini (free tier, no key on any device). Returns null when it can't. */
 let _boLastQ = '', _boLastT = 0, _boLastRes = null;
-async function _boAskBrain(q) {
-  if (q === _boLastQ && Date.now() - _boLastT < 60000) return _boLastRes;   // same question within a minute: keep the free tier calm
+async function _boAskBrain(q, img) {
+  if (!img && q === _boLastQ && Date.now() - _boLastT < 60000) return _boLastRes;   // same question within a minute: keep the free tier calm
   const SRV = 'https://video-grabber-api.onrender.com';
   const u = window.firebase && firebase.auth && firebase.auth().currentUser;
   if (!u) return null;
   const tok = await u.getIdToken().catch(() => '');
   if (!tok) return null;
-  const ask = () => fetch(SRV + '/brain/ask', { method: 'POST', headers: { 'content-type': 'application/json', 'X-HO-Token': tok }, body: JSON.stringify({ q, ctx: _boCtx(), system: _boPersona() }) });
+  const ask = () => fetch(SRV + '/brain/ask', { method: 'POST', headers: { 'content-type': 'application/json', 'X-HO-Token': tok }, body: JSON.stringify({ q, ctx: _boCtx(), system: _boPersona(), image: img || '' }) });
   let r;
   try { r = await ask(); } catch (e) { return null; }
   if (r.status === 502 || r.status === 503 || r.status === 504) {   // the free server sleeps when idle: one retry covers the wake-up
@@ -79,12 +79,42 @@ function _boShow(run, html) {
 }
 
 /** Look q up online and put the answer into the card. */
-async function boSearch(q) {
+let _boPhoto = null;   // {thumb, data} waiting to be sent
+
+/** Photo picked in the ask bar: shrink it, show a chip, keep it for the next Ask. */
+function brPhotoPicked(inp) {
+  const f = inp.files && inp.files[0];
+  inp.value = '';
+  if (!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const max = 1280, sc = Math.min(1, max / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      const url = cv.toDataURL('image/jpeg', 0.75);
+      _boPhoto = { thumb: url, data: url.split(',')[1] };
+      const chip = document.getElementById('brPhotoChip');
+      if (chip) chip.innerHTML = `<span class="br-chip"><img src="${url}" alt=""> Photo ready <button type="button" onclick="brClearPhoto()">✕</button></span>`;
+      document.getElementById('brQ')?.focus({ preventScroll: true });
+    };
+    img.src = rd.result;
+  };
+  rd.readAsDataURL(f);
+}
+function brClearPhoto() { _boPhoto = null; const c = document.getElementById('brPhotoChip'); if (c) c.innerHTML = ''; }
+
+/** Called by brAsk: takes (and clears) the waiting photo. */
+function brTakePhoto() { const p = _boPhoto; brClearPhoto(); return p; }
+
+async function boSearch(q, img) {
   const run = ++_boRun;
   const cfg = typeof riCfg === 'function' ? riCfg() : {};
   try {
     let res = null;
-    try { res = await _boAskBrain(q); } catch (_) {}
+    try { res = await _boAskBrain(q, img); } catch (_) {}
     if (!res) res = cfg.key ? await _boAskClaude(q, cfg) : await _boWikipedia(q);
     if (!res) { _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🌐 Online</div><div class="br-body">I couldn't find a clear answer online.${cfg.key ? '' : ' With an AI key (Roster → AI settings) I can search the whole web and answer in plain words.'}</div>${_boActs(q)}</div>`); return; }
     const src = (res.sources || []).slice(0, 4).map(s => `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.title || s.url)}</a>`).join(' · ');
