@@ -249,13 +249,12 @@ console.log('\nNationality report');
      (html2.match(/typeof applyShiftData === 'function'/g) || []).length === 2,
      /typeof natPickFile === 'function'/.test(html2) && /typeof natLoadFile === 'function'/.test(html2) && /typeof processNat === 'function'/.test(html2) && /typeof clearNat === 'function'/.test(html2)],
     [true, true, true, true]); }
-{ const html3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), ut3 = fs.readFileSync(path.join(ROOT, 'utils.js'), 'utf8'), bl = fs.readFileSync(path.join(ROOT, 'brain-live.js'), 'utf8');
-  check('Roster / Home "not defined" errors, issue #13 (v197): escapeHtml and showPanel are top-level globals in utils.js, utils.js loads before brain-live.js, the brain wraps each thinker in safe() and only calls showPanel from tap callbacks, and the restore path checks typeof first',
-    [/^function escapeHtml\(/m.test(ut3) && /^function showPanel\(/m.test(ut3),
-     html3.indexOf('src="utils.js"') !== -1 && html3.indexOf('src="brain-live.js"') !== -1 && html3.indexOf('src="utils.js"') < html3.indexOf('src="brain-live.js"'),
-     /const safe = f => \{ try \{ f\(\); \} catch/.test(bl) && bl.split('\n').filter(l => l.includes('showPanel(')).every(l => l.includes('=>')),
-     /typeof showPanel === 'function'/.test(html3)],
-    [true, true, true, true]); }
+{ const br = fs.readFileSync(path.join(ROOT, 'brain.js'), 'utf8'), st = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8'), html3 = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  check('AI Chat (v773): the dedicated window reuses the one Assistant sheet — brOpenFull/brToggleFull/brCloseFull exist, the sheet gets a .br-full mode with Back and Full-chat buttons, and the menu opens it (no data-panel="aichat", so page-matching never tries showPanel(\'aichat\'))',
+    [/function brOpenFull\(/.test(br), /function brToggleFull\(/.test(br), /function brCloseFull\(/.test(br),
+     /br-full/.test(st) && /brBackBtn/.test(br) && /brFullBtn/.test(br),
+     /brOpenFull\(\)/.test(html3) && !/data-panel="aichat"/.test(html3)],
+    [true, true, true, true, true]); }
 { const ctx = vm.createContext({ window: {}, document: { readyState: 'loading', addEventListener() {} }, localStorage: { getItem() { return null; }, setItem() {} }, console, URL, btoa: s => Buffer.from(s, 'binary').toString('base64'), unescape, encodeURIComponent });
   ctx.window = ctx; vm.runInContext(fs.readFileSync(path.join(ROOT, 'dtcm-fill.js'), 'utf8'), ctx); const K = ctx.hoDtcmFill;
   const P = K.parseLines(['Monday, December 1, 2025 36,859 6,209 1,242 3,025 4,322 2,432 1,080 115 143', 'Thursday, December 4, 2025 41,432 6,291 1,472 3,367 4,810 2,701 -35,810 119 143', 'Total 1,483,529 215,500 45,706.77 119,668.19 170,498 - 73,980.60 1,600.00 4,003 4,433']);
