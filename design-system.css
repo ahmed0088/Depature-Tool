@@ -12,7 +12,7 @@
    What it does NOT touch:
    - the loading / splash screens (#hoSplash, #hoBoot) — another
      workstream owns those; no selector here targets them.
-   - Assistant tabs (.br-tabs / .br-tab) — another workstream.
+   - Assistant tabs (.br-tabs / .br-tab) — §8 below (this file's own section).
    - login controls (.login-*) — deliberately large auth controls.
    - version markers (--ho-css, ho-version, APP_VERSION).
    - bare .card padding: .card is also used as a full-bleed
@@ -232,4 +232,101 @@ textarea {
     min-height: 40px;
   }
   .modal { padding: 20px 16px; }
+}
+
+/* ── 8 · Tabs, segmented controls & navigation ─────────────────
+   Before: every tab bar invented its own geometry. The Assistant
+   bar was the worst of them: four tabs shared one pill bar, but
+   the buttons were flex: 0 0 auto with 7px 12px padding and no
+   no-wrap rule, so on a phone "🛠 Fix requests" (~100px of label
+   in a ~76px slot) wrapped onto two lines, grew taller than its
+   siblings and clipped — uneven pills, cramped bar.
+   Now: ONE pattern for every tab bar / segmented control in the
+   app, built from the theme variables only:
+     equal widths   flex: 1 1 0 + min-width: 0 (every tab the
+                    same size, whatever its label)
+     one line       white-space: nowrap (a label never wraps)
+     never clips    overflow: hidden + text-overflow: ellipsis
+                    (a too-long label ends in … instead of
+                    breaking the row — the row keeps its height)
+     one height     min-height on the tab, so all tabs in a bar
+                    are the same height with or without an icon
+     one active     the active tab gets the card background and
+                    accent text — the same active treatment as
+                    .nav-item and .btn
+   Audited 2026-12-07 and already following this pattern, so
+   left alone: .adm-seg (settings), .shift-tab (shift tasks),
+   .rk-seg (roster), .dep-ftab (departure filters), .fchip
+   (filter chips), .bu-chip (assistant quick chips). The rules
+   below fix the ones that did not. */
+
+/* Assistant tabs: the pill bar in the sheet (and in full chat).
+   brain.js wraps the icon in .br-tab-i and the label in
+   .br-tab-t so phones can drop the icon and keep the label. */
+#brSheet .br-tabs {
+  gap: var(--ho-s1);
+  overflow: hidden;
+  align-items: stretch;
+}
+#brSheet .br-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ho-s1);
+  padding: 7px 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.2;
+}
+#brSheet .br-tab .br-tab-i { flex: none; font-size: .9em; line-height: 1; }
+#brSheet .br-tab .br-tab-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#brSheet .br-tab:focus-visible { outline: none; box-shadow: var(--ho-ring); }
+/* The base .br-tab (styles.css) had no no-wrap rule at all. */
+.br-tab { white-space: nowrap; }
+/* Phones: the icon goes, the label stays — "Fix requests" on its
+   own fits a 320px phone; with the icon it does not. */
+@media (max-width: 480px) {
+  #brSheet .br-tab .br-tab-i { display: none; }
+  #brSheet .br-tab { font-size: .74rem; }
+}
+@media (max-width: 360px) {
+  #brSheet .br-tabs { margin: 0 8px 10px; gap: 2px; }
+  #brSheet .br-tab { font-size: .7rem; padding: 7px 3px; }
+}
+
+/* Other segmented controls: same pattern, same properties. */
+.ba-chips button { white-space: nowrap; }
+.dpn-cat, .dpn-tpl { white-space: nowrap; }
+@media (max-width: 768px) {
+  .pc-seg button {
+    min-width: 0;
+    padding: 8px 4px;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* ── Navigation: sidebar + mobile bottom bar + More drawer ────
+   Before: the sidebar item relied on pro.css for its no-wrap
+   (base styles.css had none); the bottom-bar labels had no
+   no-wrap or shrink guard; and the More drawer toggled a
+   .mob-more-item-active class (index.html) that had NO CSS at
+   all — the open page looked no different from the rest.
+   The More tiles keep wrapping labels on purpose: they are a
+   grid of tiles with room for two lines, not a tab bar. */
+.nav-item { white-space: nowrap; }
+.nav-item .nav-badge { flex-shrink: 0; }
+.mob-nav-btn { min-width: 0; }
+.mob-nav-lbl { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mob-more-item { min-width: 0; }
+.mob-more-item.mob-more-item-active {
+  background: var(--accent-bg);
+  color: var(--accent);
+  border-color: var(--accent-border);
 }
