@@ -64,8 +64,9 @@ Without this, creating the first account fails with
 > data is protected by Firebase Authentication and the database rules, not by
 > hiding the key. Never put passwords or private keys in this file.
 >
-> **Note:** `setup-account.html` contains its own copy of the Firebase config
-> and its own `HOTEL_ID`. If you change project or hotel, update that file too.
+> **Note:** `setup-account.html` loads `firebase-config.js`, so change the
+> project or hotel in that one file only — there is no second copy to keep
+> in sync.
 
 ---
 
@@ -103,15 +104,22 @@ opens what each signed-in, active member of a hotel needs:
 
 1. Open **`setup-account.html`** from your hosted site (or locally — see
    "Run it locally" below).
-2. The page is gated by a setup password — enter it to unlock the form. Ask the
-   repo owner for it; do not share it outside the team.
-3. Fill in **Full Name**, **Email**, **Password** (minimum 6 characters) and
-   **Confirm Password**. Keep the role on **Owner** and click **Create Account**.
-4. The page creates the Firebase Auth account and writes the profile to
+2. Fill in **Full Name**, **Email**, **Password** (minimum 6 characters) and
+   **Confirm Password**. The role is always **Owner** — the first account of a
+   hotel is its Owner. Click **Create Account**.
+3. The page creates the Firebase Auth account and writes the profile to
    `hotels/<hotel-id>/users/<uid>` (name, email, role, `active: true`) in one
    step, then signs out. Log in to the main app with those credentials.
-5. After that, add further users from the admin panel in the app — do not reuse
+4. After that, add further users from the admin panel in the app — do not reuse
    this page for everyday accounts.
+
+There is no setup password: an earlier version of this page asked for one,
+but the password was in plaintext in the public repo, so it protected
+nothing. What protects this page is the database rules from Step 5 — only
+the very first account of a hotel can create its own profile. If the hotel
+already has accounts, the page refuses and tells you to sign in to the main
+app or ask the Owner to add you (and it deletes the sign-in it just created,
+so no stray account is left behind).
 
 ---
 
