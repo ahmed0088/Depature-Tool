@@ -3,7 +3,7 @@
 (function(W,D){
 'use strict';
 const API='https://api.github.com/repos/ahmed0088/Depature-Tool/actions/',KEY='ho_gh_start_key_v1';
-const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:'',actions:{},markAllArmed:0,pins:{},sendArmed:{},gymLoaded:false,gymLoading:false,gymMembers:{},gymError:''};
+const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:'',actions:{},markAllArmed:0,pins:{},sendArmed:{},gymLoaded:false,gymLoading:false,gymMembers:{},gymError:'',sort:'new',autoT:0,autoDispatched:0};
 const el=id=>D.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const db=()=>{try{return W.firebase?.database?.();}catch(_){return null;}};
 const hid=()=>typeof HOTEL_ID!=='undefined'?String(HOTEL_ID||''):'';
@@ -77,7 +77,7 @@ function summaryHtml(){
  ${secs.map(sc=>`<div class="olm-sec ${cls[sc.name]||'rep'}"><div class="olm-sechead"><span class="olm-secdot"></span>${esc(lbl[sc.name]||sc.name)}<em>${sc.items.length}</em></div>${sc.items.map(i=>`<div class="olm-secitem">${esc(i)}</div>`).join('')}</div>`).join('')}`;
 }
 const initials=s=>{const w=String(s||'').trim().split(/\s+/).filter(Boolean);return ((w[0]||'?')[0]+(w.length>1?w[w.length-1][0]:'')).toUpperCase();};
-function detach(){for(const r of S.refs)r.off();S.refs=[];}
+function detach(){for(const r of S.refs)r.off();S.refs=[];clearInterval(S.autoT);}
 function listen(path,fn){const r=ref(path);if(!r)return;r.on('value',s=>fn(s.val()),()=>{S.error='Cannot read this hotel’s private mail state.';paint();});S.refs.push(r);}
 const keyOf=m=>String(m.convid||'').slice(-24)||String(m.sender+'|'+m.subject);
 const findMsg=k=>(S.msgs?Object.values(S.msgs):[]).find(x=>x&&keyOf(x)===k);
@@ -167,6 +167,15 @@ function togglePin(k){
 }
 const pinned=m=>!!(m&&m._k&&S.pins&&S.pins[m._k]);
 const byPinThenTime=(a,b)=>((pinned(b)?1:0)-(pinned(a)?1:0))||((b.lastSeen||0)-(a.lastSeen||0));
+// List order he picks in the toolbar. Pins always stay on top; the sort orders what is under them.
+const sortRows=arr=>{
+ const mode=S.sort||'new';
+ const base=(a,b)=>mode==='old'?(a.lastSeen||0)-(b.lastSeen||0)
+  :mode==='sender'?String(a.sender||'').localeCompare(String(b.sender||''))||((b.lastSeen||0)-(a.lastSeen||0))
+  :mode==='unread'?((b.unread?1:0)-(a.unread?1:0))||((b.lastSeen||0)-(a.lastSeen||0))
+  :((b.lastSeen||0)-(a.lastSeen||0));
+ return arr.sort((a,b)=>((pinned(b)?1:0)-(pinned(a)?1:0))||base(a,b));
+};
 // His tap on a mail opens it: fetch the full text, and mark that one mail read (both approved per-open by him).
 async function openTapped(k){
  const m=findMsg(k);if(!m)return;
@@ -268,12 +277,12 @@ function paintInner(){
   else{
    const groups=[];
    if(S.filter==='all'){
-    const imp=msgs.filter(important).sort(byPinThenTime);
-    const rest=msgs.filter(m=>!important(m)).sort(byPinThenTime);
+    const imp=sortRows(msgs.filter(important));
+    const rest=sortRows(msgs.filter(m=>!important(m)));
     if(imp.length)groups.push(`<div class="olm-group hot">Needs attention · ${imp.length}</div><div class="olm-list">${imp.map(row).join('')}</div>`);
     if(rest.length)groups.push(`<div class="olm-group">Everything else · ${rest.length}</div><div class="olm-list">${rest.map(row).join('')}</div>`);
    }else{
-    const sel=msgs.filter(m=>S.filter==='urgent'?important(m):tabOf(m)===S.filter).sort(byPinThenTime);
+    const sel=sortRows(msgs.filter(m=>S.filter==='urgent'?important(m):tabOf(m)===S.filter));
     const name=(TABS.find(t=>t[0]===S.filter)||[])[1]||'';
     if(sel.length)groups.push(`<div class="olm-group">${name} · ${sel.length}</div><div class="olm-list">${sel.map(row).join('')}</div>`);
     else groups.push(`<div class="olm-empty"><div class="big">🌤️</div><p>Nothing in ${esc(name)} right now.</p></div>`);
@@ -283,7 +292,7 @@ function paintInner(){
  }
  if(note){
   const t=S.last&&(S.last.finishedAt||S.last.updatedAt);
-  note.textContent=S.last&&S.last.state==='done'?`Last read ${stamp(t)} · marked or archived only when you tap`:(S.last&&S.last.note)||'Your inbox appears here after the first read';
+  note.textContent=S.last&&S.last.state==='done'?`Last read ${stamp(t)} · reads itself every 30 min · marked or archived only when you tap`:(S.last&&S.last.note)||'Your inbox appears here after the first read';
  }
  const sumBox=el('olmSummary');
  if(sumBox){
@@ -361,7 +370,7 @@ function shell(){
  <div class="olm-stats"><div class="olm-stat"><b>Unread</b><strong id="olmStatUnread">0</strong></div><div class="olm-stat hot"><b>Needs attention</b><strong id="olmStatImp">0</strong></div><div class="olm-stat"><b>On the list</b><strong id="olmStatAll">0</strong></div></div>
  <div class="olm-ctl"><button class="btn" type="button" id="olmRefresh">Read my inbox</button><button class="btn alt" type="button" id="olmSummarize">Summarize my mails</button><button class="btn alt" type="button" id="olmMarkAll">Mark all read</button></div>
  <div class="olm-tabs" id="olmTabs" role="tablist"></div>
- <div class="olm-search"><span aria-hidden="true">⌕</span><input id="olmQ" type="search" placeholder="Search sender, subject or words…" autocomplete="off"></div>
+ <div class="olm-search"><span aria-hidden="true">⌕</span><input id="olmQ" type="search" placeholder="Search sender, subject or words…" autocomplete="off"><select id="olmSort" class="olm-sortsel" aria-label="Sort mails"><option value="new">Newest first</option><option value="unread">Unread first</option><option value="sender">Sender A–Z</option><option value="old">Oldest first</option></select></div>
  <div id="olmSummary"></div>
  <div id="olmError" class="olm-err" role="alert" hidden></div>
  <div id="olmList"></div>
@@ -371,6 +380,8 @@ function shell(){
  el('olmMarkAll').onclick=()=>markAllRead();
  el('olmTabs').addEventListener('click',e=>{const b=e.target.closest('[data-olm-tab]');if(b){S.filter=b.getAttribute('data-olm-tab');paint();}});
  el('olmQ').oninput=e=>{S.q=e.target.value;paint();};
+ try{S.sort=localStorage.getItem('ho_olm_sort')||'new';}catch(_){ }
+ const so=el('olmSort');if(so){so.value=S.sort;so.onchange=e=>{S.sort=e.target.value;try{localStorage.setItem('ho_olm_sort',S.sort);}catch(_){ }paint();};}
  el('olmList').addEventListener('click',e=>{
   const t=e.target;
   const sum=t.closest('[data-olm-sum]'),dr=t.closest('[data-olm-draft]'),cp=t.closest('[data-olm-copy]'),arch=t.closest('[data-olm-arch]'),rw=t.closest('.olm-row');
@@ -400,7 +411,17 @@ function mount(){
  listen('outlookMail/actions',v=>{S.actions=v||{};paint();});
  listen('outlookMail/pins',v=>{S.pins=v||{};paint();});
  listen('outlookMail/summary',v=>{S.summary=v;paint();});
+ clearInterval(S.autoT);
+ setTimeout(autoScan,4000);
+ S.autoT=setInterval(autoScan,30*60e3);
  paint();
+}
+// Auto scan: the inbox reads itself. On open, when the last read is older than 15 min, and then
+// every 30 min while this page is open. A tap on "Read my inbox" still works any time.
+function autoScan(){
+ const at=S.last&&(S.last.finishedAt||S.last.updatedAt)||0;
+ const running=S.starting||(S.last&&S.last.state==='running');
+ if(!running&&Date.now()-at>15*60e3)refresh();
 }
 function open(){
  if(typeof showPanel==='function')showPanel('mail');
