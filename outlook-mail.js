@@ -45,7 +45,7 @@ function needOf(m){
  if(/no-reply|noreply|donotreply/i.test(sender))return {t:'For information. No reply needed.',quiet:true};
  if(m.flags&&m.flags.flagged)return {t:'You flagged this. Worth another look.'};
  if(m.unread&&m.flags&&m.flags.has_attachments)return {t:'Unread, with a file to check.'};
- if(m.unread)return {t:'Unread. Open it in Outlook when you have a minute.'};
+ if(m.unread)return {t:'Unread. Tap to read it here.'};
  if(m.flags&&m.flags.has_attachments)return {t:'Has a file attached.',quiet:true};
  return {t:'Read. Nothing waiting on you.',quiet:true};
 }
