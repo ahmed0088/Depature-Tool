@@ -44,6 +44,7 @@ function showPanel(name) {
   if (name === 'history' && typeof histLoad === 'function') histLoad();
   if (name === 'settings' && typeof hoSettingsRender === 'function') hoSettingsRender();
   if (name === 'learn' && typeof learnRender === 'function') learnRender();
+  if (name === 'mail' && window.OutlookMail && typeof OutlookMail.mount === 'function') OutlookMail.mount();
   if (name === 'wakeups' && typeof wkRender === 'function') wkRender();
   if (name === 'rates' && typeof rkRender === 'function') rkRender();
   if (name === 'roster' && typeof roRender === 'function') roRender();
@@ -668,7 +669,7 @@ document.addEventListener('DOMContentLoaded', () => {
 //  a one-tap way to drop the cache and reload.
 //
 //  Keep in step with CACHE_NAME in sw.js.
-const APP_VERSION = 'v791';
+const APP_VERSION = 'v792';
 window.APP_VERSION = APP_VERSION;   // 'const' is a lexical global, not a window property — expose it so late scripts and guards can read it
 
 async function appForceUpdate() {
