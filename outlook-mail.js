@@ -8,6 +8,9 @@ const el=id=>D.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'
 const db=()=>{try{return W.firebase?.database?.();}catch(_){return null;}};
 const hid=()=>typeof HOTEL_ID!=='undefined'?String(HOTEL_ID||''):'';
 const ref=p=>db()?.ref('hotels/'+S.hotel+'/'+p);
+// Mail lives in an owner-only space (database rules: only his accounts), not in the shared hotel data other staff can read.
+const OWNER_UID='5Edye5HDQtOwFRIAgChfv7pessJ3';
+const oref=p=>db()?.ref('ownerPrivate/'+OWNER_UID+'/'+p);
 const stamp=t=>t?new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
 function smallGet(key){for(const storage of ['sessionStorage','localStorage'])try{const v=W[storage].getItem(key);if(v!==null)return v;}catch(_){}return null;}
 async function api(path,options={}){const key=W.HoCloudKey?W.HoCloudKey.get():smallGet(KEY)||'';if(!key)throw Error('Save your GitHub start key in Connection settings first (the same key as the other cloud tools).');const r=await fetch(API+path,{...options,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+key,'X-GitHub-Api-Version':'2022-11-28',...(options.headers||{})}});if(!r.ok&&W.HoCloudKey&&[401,403,404].includes(r.status))throw Error(W.HoCloudKey.problem(r.status,r.headers?.get?.('x-ratelimit-remaining'))+' Open Settings → Cloud automation.');if(!r.ok)throw Error('GitHub could not process this request ('+r.status+').');return r.status===204?null:r.json();}
@@ -78,7 +81,7 @@ function summaryHtml(){
 }
 const initials=s=>{const w=String(s||'').trim().split(/\s+/).filter(Boolean);return ((w[0]||'?')[0]+(w.length>1?w[w.length-1][0]:'')).toUpperCase();};
 function detach(){for(const r of S.refs)r.off();S.refs=[];clearInterval(S.autoT);}
-function listen(path,fn){const r=ref(path);if(!r)return;r.on('value',s=>fn(s.val()),()=>{S.error='Cannot read this hotel’s private mail state.';paint();});S.refs.push(r);}
+function listen(path,fn){const r=/^outlookMail\//.test(path)?oref(path):ref(path);if(!r)return;r.on('value',s=>fn(s.val()),()=>{S.error='Cannot read this hotel’s private mail state.';paint();});S.refs.push(r);}
 const keyOf=m=>String(m.convid||'').slice(-24)||String(m.sender+'|'+m.subject);
 const findMsg=k=>(S.msgs?Object.values(S.msgs):[]).find(x=>x&&keyOf(x)===k);
 // Latest queued/done/failed action state for one mail, shown under it.
@@ -102,7 +105,7 @@ async function queueAction(type,m){
  if(!m||!m.convid)return;
  const id='oma'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
  S.actHold=Date.now()+8*60e3; // his taps go first: no auto-scan while they are on their way
- await ref('outlookMail/actions/'+id).set({type,convid:String(m.convid),msgKey:m._k||'',status:'queued',requestedAt:Date.now()});
+ await oref('outlookMail/actions/'+id).set({type,convid:String(m.convid),msgKey:m._k||'',status:'queued',requestedAt:Date.now()});
  await dispatchActions();
 }
 // Gym & pool: a mail that talks about a membership shows it, and if the member is not on the
@@ -162,7 +165,7 @@ function gymExtend(k,id){
 function togglePin(k){
  const m=findMsg(k);if(!m||!m._k)return;
  const on=!(S.pins&&S.pins[m._k]);
- ref('outlookMail/pins/'+m._k).set(on?{at:Date.now()}:null).catch(()=>{});
+ oref('outlookMail/pins/'+m._k).set(on?{at:Date.now()}:null).catch(()=>{});
  if(S.pins){if(on)S.pins[m._k]=true;else delete S.pins[m._k];}
  paint();
 }
@@ -197,7 +200,7 @@ async function sendDraft(k){
  delete S.sendArmed[k];
  try{
   const id='oma'+now.toString(36)+Math.random().toString(36).slice(2,6);
-  await ref('outlookMail/actions/'+id).set({type:'sendMail',convid:String(m.convid),msgKey:m._k||'',body:text,status:'queued',requestedAt:now});
+  await oref('outlookMail/actions/'+id).set({type:'sendMail',convid:String(m.convid),msgKey:m._k||'',body:text,status:'queued',requestedAt:now});
   await dispatchActions();
  }catch(e){S.error=String(e.message||e);}
  paint();
@@ -216,7 +219,7 @@ async function markAllRead(){
  S.markAllArmed=0;
  try{
   const id='oma'+now.toString(36)+Math.random().toString(36).slice(2,6);
-  await ref('outlookMail/actions/'+id).set({type:'markAllRead',status:'queued',requestedAt:now});
+  await oref('outlookMail/actions/'+id).set({type:'markAllRead',status:'queued',requestedAt:now});
   await dispatchActions();
  }catch(e){S.error=String(e.message||e);}
  paint();
@@ -334,7 +337,7 @@ async function summarize(){
    const merged=parts.map((p,i)=>`Part ${i+1}:\n${p.slice(0,2600)}`).join('\n\n').slice(0,5200);
    text=await brain('Merge these grouped summaries of one inbox into one clean summary. Dedupe repeated mails. '+GROUP_RULE+' End with one final line starting exactly with: The single most important thing to do first:\n\n'+merged,MAIL_SYS);
   }
-  await ref('outlookMail/summary').set({at:Date.now(),text,count:msgs.length});
+  await oref('outlookMail/summary').set({at:Date.now(),text,count:msgs.length});
  }catch(e){S.error=String(e.message||e);}
  S.summarizing=false;S.sumProgress='';paint();
 }

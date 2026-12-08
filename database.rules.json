@@ -2,54 +2,41 @@
   "rules": {
     ".read": false,
     ".write": false,
-
     "userHotels": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid",
         ".write": "auth != null && (auth.uid === $uid || (newData.isString() && (root.child('hotels').child(newData.val()).child('users').child(auth.uid).child('role').val() === 'owner' || root.child('hotels').child(newData.val()).child('users').child(auth.uid).child('role').val() === 'manager' || root.child('hotelsIndex').child(newData.val()).child('createdBy').val() === auth.uid)) || (!newData.exists() && data.isString() && (root.child('hotels').child(data.val()).child('users').child(auth.uid).child('role').val() === 'owner' || root.child('hotels').child(data.val()).child('users').child(auth.uid).child('role').val() === 'manager')))"
       }
     },
-
     "guestMemoryShared": {
       ".read": "auth != null && root.child('userHotels').child(auth.uid).isString() && root.child('hotels').child(root.child('userHotels').child(auth.uid).val()).child('users').child(auth.uid).child('active').val() === true",
       ".write": "auth != null && root.child('userHotels').child(auth.uid).isString() && root.child('hotels').child(root.child('userHotels').child(auth.uid).val()).child('users').child(auth.uid).child('active').val() === true"
     },
-
     "hotelsIndex": {
       ".read": "auth != null",
       "$hid": {
         ".write": "auth != null && !data.exists() && newData.child('createdBy').val() === auth.uid"
       }
     },
-
     "hotels": {
       "$hid": {
         ".read": "auth != null && root.child('hotels').child($hid).child('users').child(auth.uid).child('active').val() === true",
         ".write": "auth != null && ((root.child('hotels').child($hid).child('users').child(auth.uid).child('role').val() === 'owner' && root.child('hotels').child($hid).child('users').child(auth.uid).child('active').val() === true) || root.child('hotelsIndex').child($hid).child('createdBy').val() === auth.uid && !root.child('hotels').child($hid).child('settings').exists())",
-
         "users": {
           "$uid": {
             ".read": "auth != null && auth.uid === $uid",
-            ".write": "auth != null && (!root.child('hotels').child($hid).child('users').exists() || (root.child('hotels').child($hid).child('users').child(auth.uid).child('role').val() === 'manager' && root.child('hotels').child($hid).child('users').child(auth.uid).child('active').val() === true && data.child('role').val() !== 'owner' && newData.child('role').val() !== 'owner') || (auth.uid === $uid && data.exists() && newData.exists() && newData.child('role').val() === data.child('role').val() && newData.child('active').val() === data.child('active').val() && newData.child('forceLogout').val() !== true))",
-            "access": { ".validate": "false" }
+            ".write": "auth != null && (!root.child('hotels').child($hid).child('users').exists() || (root.child('hotels').child($hid).child('users').child(auth.uid).child('role').val() === 'manager' && root.child('hotels').child($hid).child('users').child(auth.uid).child('active').val() === true && data.child('role').val() !== 'owner' && newData.child('role').val() !== 'owner') || (auth.uid === $uid && data.exists() && newData.exists() && newData.child('role').val() === data.child('role').val() && newData.child('active').val() === data.child('active').val() && newData.child('forceLogout').val() !== true))"
           }
         },
-
-        "userAccess": {
-          "$uid": {
-            ".write": "auth != null && auth.uid !== $uid && root.child('hotels').child($hid).child('users').child(auth.uid).child('role').val() === 'manager' && root.child('hotels').child($hid).child('users').child(auth.uid).child('active').val() === true && root.child('hotels').child($hid).child('users').child($uid).child('role').val() !== 'owner' && root.child('hotels').child($hid).child('users').child($uid).child('role').val() !== 'manager'"
-          }
-        },
-
-        "roleRules": {
-          "$role": {
-            ".write": "auth != null && $role !== 'owner' && $role !== 'manager' && root.child('hotels').child($hid).child('users').child(auth.uid).child('role').val() === 'manager' && root.child('hotels').child($hid).child('users').child(auth.uid).child('active').val() === true"
-          }
-        },
-
         "$node": {
           ".write": "auth != null && root.child('hotels').child($hid).child('users').child(auth.uid).child('active').val() === true"
         }
+      }
+    },
+    "ownerPrivate": {
+      "5Edye5HDQtOwFRIAgChfv7pessJ3": {
+        ".read": "auth != null && (auth.uid === '5Edye5HDQtOwFRIAgChfv7pessJ3' || auth.uid === 'RVBOweVlCCfHDCitngkwo5wI8Gs1')",
+        ".write": "auth != null && (auth.uid === '5Edye5HDQtOwFRIAgChfv7pessJ3' || auth.uid === 'RVBOweVlCCfHDCitngkwo5wI8Gs1')"
       }
     }
   }
