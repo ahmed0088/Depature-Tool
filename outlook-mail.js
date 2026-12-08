@@ -3,7 +3,7 @@
 (function(W,D){
 'use strict';
 const API='https://api.github.com/repos/ahmed0088/Depature-Tool/actions/',KEY='ho_gh_start_key_v1';
-const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all'};
+const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:''};
 const el=id=>D.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const db=()=>{try{return W.firebase?.database?.();}catch(_){return null;}};
 const hid=()=>typeof HOTEL_ID!=='undefined'?String(HOTEL_ID||''):'';
@@ -11,6 +11,17 @@ const ref=p=>db()?.ref('hotels/'+S.hotel+'/'+p);
 const stamp=t=>t?new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
 function smallGet(key){for(const storage of ['sessionStorage','localStorage'])try{const v=W[storage].getItem(key);if(v!==null)return v;}catch(_){}return null;}
 async function api(path,options={}){const key=W.HoCloudKey?W.HoCloudKey.get():smallGet(KEY)||'';if(!key)throw Error('Save your GitHub start key in Connection settings first (the same key as the other cloud tools).');const r=await fetch(API+path,{...options,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+key,'X-GitHub-Api-Version':'2022-11-28',...(options.headers||{})}});if(!r.ok&&W.HoCloudKey&&[401,403,404].includes(r.status))throw Error(W.HoCloudKey.problem(r.status,r.headers?.get?.('x-ratelimit-remaining'))+' Open Settings → Cloud automation.');if(!r.ok)throw Error('GitHub could not process this request ('+r.status+').');return r.status===204?null:r.json();}
+// The Ops Brain (free Gemini) summarizes HIS OWN work mail only - his explicit OK (Dec 8). Guest and hotel data never go there.
+const BRAIN='https://video-grabber-api.onrender.com/brain/ask';
+async function brain(q,system){
+ const u=W.firebase&&firebase.auth&&firebase.auth().currentUser;if(!u)throw Error('Sign in first.');
+ const t=await u.getIdToken();
+ const r=await fetch(BRAIN,{method:'POST',headers:{'Content-Type':'application/json','X-HO-Token':t},body:JSON.stringify({q,system,ctx:''})});
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok)throw Error(j&&j.error?String(j.error):'The assistant is unreachable right now.');
+ return String(j.text||'').trim();
+}
+const MAIL_SYS='You are the mail assistant of Ahmed, the duty manager of ibis Styles Dubai Deira. Answer in simple, short English. Be concrete. Never invent mail content that is not given to you.';
 // Important = needs his eyes first: unread or flagged. These lead the list.
 const important=m=>!!(m&&(m.unread||m.flags&&m.flags.flagged));
 // What each mail needs, first pass (plain rules; AI wording arrives with the brain milestone).
@@ -27,20 +38,29 @@ function needOf(m){
 const initials=s=>{const w=String(s||'').trim().split(/\s+/).filter(Boolean);return ((w[0]||'?')[0]+(w.length>1?w[w.length-1][0]:'')).toUpperCase();};
 function detach(){for(const r of S.refs)r.off();S.refs=[];}
 function listen(path,fn){const r=ref(path);if(!r)return;r.on('value',s=>fn(s.val()),()=>{S.error='Cannot read this hotel’s private mail state.';paint();});S.refs.push(r);}
+const keyOf=m=>String(m.convid||'').slice(-24)||String(m.sender+'|'+m.subject);
 function row(m){
- const imp=important(m),need=needOf(m),fl=m.flags||{};
+ const imp=important(m),need=needOf(m),fl=m.flags||{},k=keyOf(m),open=S.openKey===k,busy=S.busyKey===k;
  const chips=[];
  if(fl.has_attachments)chips.push('Attachment');
  if(fl.pinned)chips.push('Pinned');
  if(fl.replied)chips.push('Replied');
  if(fl.forwarded)chips.push('Forwarded');
- return `<div class="olm-row${m.unread?' unread':''}${imp?' imp':''}">
+ const draft=S.drafts[k];
+ return `<div class="olm-row${m.unread?' unread':''}${imp?' imp':''}${open?' open':''}" data-olm-key="${esc(k)}" role="button" tabindex="0">
   <div class="olm-ava" aria-hidden="true">${esc(initials(m.sender))}</div>
   <div class="olm-body"><div class="olm-top"><span class="olm-sender">${esc(m.sender)}</span><span class="olm-time">${esc(m.timeText||'')}</span></div>
   <div class="olm-subject">${imp?'<span class="olm-star" title="Important">★</span> ':''}${esc(m.subject||'(no subject)')}</div>
-  ${m.preview?`<div class="olm-preview">${esc(m.preview)}</div>`:''}
+  ${m.preview?`<div class="olm-preview"${open?' style="-webkit-line-clamp:6"':''}>${esc(m.preview)}</div>`:''}
   ${chips.length?`<div class="olm-flags">${chips.map(c=>`<span class="olm-flag">${c}</span>`).join('')}</div>`:''}
-  <div class="olm-need${need.quiet?' quiet':''}">${esc(need.t)}</div></div></div>`;
+  <div class="olm-need${need.quiet?' quiet':''}">${esc(need.t)}</div>
+  ${open&&S['sum_'+k]?`<div class="olm-aisum">${esc(S['sum_'+k])}</div>`:''}
+  ${open?`<div class="olm-actions">
+   <button class="olm-mini" type="button" data-olm-sum="${esc(k)}" ${busy?'disabled':''}>${busy?'Thinking…':'Summarize this mail'}</button>
+   <button class="olm-mini gold" type="button" data-olm-draft="${esc(k)}" ${busy?'disabled':''}>${busy?'Writing…':'Draft a reply'}</button>
+   <a class="olm-mini" href="https://outlook.office.com/mail/" target="_blank" rel="noopener">Open in Outlook ↗</a></div>
+  ${draft?`<div class="olm-draft"><div class="olm-draft-head"><b>Draft reply · read it, then copy</b><button class="olm-mini" type="button" data-olm-copy="${esc(k)}">Copy</button></div><div class="olm-draft-text">${esc(draft)}</div><p class="olm-note">Nothing is sent by HotelOps. Paste it in Outlook yourself.</p></div>`:''}`:''}
+ </div></div>`;
 }
 function paint(){
  const root=el('olmRoot');if(!root)return;
@@ -70,8 +90,46 @@ function paint(){
   const t=S.last&&(S.last.finishedAt||S.last.updatedAt);
   note.textContent=S.last&&S.last.state==='done'?`Last read ${stamp(t)} · read-only, your mailbox is never changed`:(S.last&&S.last.note)||'Your inbox appears here after the first read';
  }
+ const sumBox=el('olmSummary');
+ if(sumBox){
+  if(S.summarizing)sumBox.innerHTML='<div class="olm-sumcard"><div class="olm-sumhead">Summarizing your mails…</div><p class="olm-note">The assistant is reading the list. About ten seconds.</p></div>';
+  else if(S.summary&&S.summary.text)sumBox.innerHTML=`<div class="olm-sumcard"><div class="olm-sumhead">Inbox summary · ${stamp(S.summary.at)}</div><div class="olm-sumtext">${esc(S.summary.text).replace(/\n/g,'<br>')}</div></div>`;
+  else sumBox.innerHTML='';
+ }
  const err=el('olmError');if(err){err.hidden=!S.error;err.textContent=S.error||'';}
  const btn=el('olmRefresh');if(btn){btn.disabled=!!running;btn.textContent=running?'Reading your inbox…':'Read my inbox';}
+ const sb=el('olmSummarize');if(sb){sb.disabled=!!running||S.summarizing||!(S.msgs&&Object.keys(S.msgs).length);sb.textContent=S.summarizing?'Summarizing…':'Summarize my mails';}
+}
+async function summarize(){
+ if(S.summarizing)return;
+ const msgs=S.msgs?Object.values(S.msgs):[];
+ if(!msgs.length){S.error='Read the inbox first.';paint();return;}
+ S.summarizing=true;S.error='';paint();
+ try{
+  const lines=msgs.map((m,i)=>`${i+1}. From: ${m.sender} | Subject: ${m.subject||'(none)'} | ${String(m.preview||'').slice(0,140)}${m.unread?' | UNREAD':''}${m.flags&&m.flags.flagged?' | FLAGGED':''}`).join('\n');
+  const q='Here is my work inbox right now:\n'+lines+'\n\nGroup these mails under: URGENT (act today), MANAGERS (from managers or colleagues), GUESTS (about guests), REPORTS (automatic daily reports), NEWSLETTERS (marketing or news). One short line per mail: what it is + what to do. End with one line: the single most important thing to do first.';
+  const text=await brain(q,MAIL_SYS);
+  await ref('outlookMail/summary').set({at:Date.now(),text});
+ }catch(e){S.error=String(e.message||e);}
+ S.summarizing=false;paint();
+}
+async function mailAction(k,kind){
+ const msgs=S.msgs?Object.values(S.msgs):[];
+ const m=msgs.find(x=>keyOf(x)===k);if(!m||S.busyKey)return;
+ S.busyKey=k;S.error='';paint();
+ try{
+  const base=`Mail from: ${m.sender}\nSubject: ${m.subject||'(none)'}\nPreview: ${String(m.preview||'(no preview)').slice(0,400)}`;
+  if(kind==='draft'){
+   const text=await brain(base+'\n\nWrite a short, professional reply Ahmed can send. Warm but efficient hotel tone. Sign as Ahmed. Only the reply text, nothing else.',MAIL_SYS);
+   S.drafts[k]=text;
+  }else{
+   const text=await brain(base+'\n\nIn two short lines: what is this mail about, and what should Ahmed do with it?',MAIL_SYS);
+   S.drafts[k]='';
+   const sumEl=true;
+   S['sum_'+k]=text;
+  }
+ }catch(e){S.error=String(e.message||e);}
+ S.busyKey='';paint();
 }
 async function refresh(){
  if(S.starting)return;S.starting=true;S.error='';paint();
@@ -86,12 +144,22 @@ function shell(){
  root.innerHTML=`<header class="olm-hero"><div class="olm-mark" aria-hidden="true">✉️</div><div><p class="olm-eyebrow">OUTLOOK · WORK MAIL</p><h1>Mail assistant</h1><p>Your inbox, read for you. Important mails first, with what each one needs.</p></div><span class="olm-pill" id="olmState">Ready</span></header>
  <div class="olm-main"><section class="olm-card"><div class="olm-heading"><div><h2>Inbox</h2><p id="olmNote"></p></div></div>
  <div class="olm-stats"><div class="olm-stat"><b>Unread</b><strong id="olmStatUnread">0</strong></div><div class="olm-stat hot"><b>Needs attention</b><strong id="olmStatImp">0</strong></div><div class="olm-stat"><b>On the list</b><strong id="olmStatAll">0</strong></div></div>
- <div class="olm-ctl"><button class="btn" type="button" id="olmRefresh">Read my inbox</button><select id="olmFilter" aria-label="Which mails to show"><option value="all">All mails</option><option value="important">Needs attention only</option></select></div>
+ <div class="olm-ctl"><button class="btn" type="button" id="olmRefresh">Read my inbox</button><button class="btn alt" type="button" id="olmSummarize">Summarize my mails</button><select id="olmFilter" aria-label="Which mails to show"><option value="all">All mails</option><option value="important">Needs attention only</option></select></div>
+ <div id="olmSummary"></div>
  <div id="olmError" class="olm-err" role="alert" hidden></div>
  <div id="olmList" class="olm-list"></div>
  <p class="olm-note">Read-only: mails are never moved, marked or answered by HotelOps. AI summaries and draft replies are next.</p></section></div>`;
  el('olmRefresh').onclick=()=>refresh();
+ el('olmSummarize').onclick=()=>summarize();
  el('olmFilter').onchange=e=>{S.filter=e.target.value;paint();};
+ el('olmList').addEventListener('click',e=>{
+  const t=e.target;
+  const sum=t.closest('[data-olm-sum]'),dr=t.closest('[data-olm-draft]'),cp=t.closest('[data-olm-copy]'),rw=t.closest('.olm-row');
+  if(sum){mailAction(sum.getAttribute('data-olm-sum'),'sum');return;}
+  if(dr){mailAction(dr.getAttribute('data-olm-draft'),'draft');return;}
+  if(cp){const k=cp.getAttribute('data-olm-copy');if(typeof copyToClipboard==='function')copyToClipboard(S.drafts[k]||'',cp,'Copy');return;}
+  if(rw&&!t.closest('a')){const k=rw.getAttribute('data-olm-key');S.openKey=S.openKey===k?'':k;paint();}
+ });
 }
 function open(){
  S.hotel=hid();
@@ -100,6 +168,7 @@ function open(){
  if(!S.hotel){S.error='Open your hotel first.';paint();return;}
  listen('outlookMail/last',v=>{S.last=v;paint();});
  listen('outlookMail/msgs',v=>{S.msgs=v||{};paint();});
+ listen('outlookMail/summary',v=>{S.summary=v;paint();});
  paint();
 }
 W.OutlookMail={open};
