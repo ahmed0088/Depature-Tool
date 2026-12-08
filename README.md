@@ -6,7 +6,7 @@ HotelOps is a front-office operations app for daily hotel shift work, built for 
 
 It is a single-page, no-build-step web app: plain HTML, CSS and JavaScript, installable as a PWA, served from GitHub Pages. Data syncs live between colleagues through Firebase, and the app shell keeps working offline.
 
-**Current version: v797** (see `index.html`, `meta name="ho-version"`).
+**Current version: v798** (see `index.html`, `meta name="ho-version"`).
 
 ---
 

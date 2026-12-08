@@ -26,14 +26,15 @@ const MAIL_SYS='You are the mail assistant of Ahmed, the duty manager of ibis St
 const important=m=>!!(m&&(m.unread||m.flags&&m.flags.flagged));
 // Mail-client tabs: rule-based, reads only. Urgent = unread or flagged (leads); Managers = Accor
 // colleagues; Guests = the booking channels; Newsletters = bulk senders. Everything else lives in All.
-const OTA=/booking\.com|expedia|trip\.com|agoda|hrs\.com|hotelbeds|guest/i;
-const BULK=/no-reply|noreply|donotreply|newsletter|notification|promo|marketing|updates@|reports@/i;
+// The list only carries display names (sometimes addresses), so classify on sender + subject + preview.
+const OTA=/booking\.com|expedia|trip\.com|agoda|hrs\.com|hotelbeds|airbnb|\bguest\b|reservation|voucher|check-?in/i;
+const BULK=/no-reply|noreply|donotreply|newsletter|notification|promo|marketing|updates@|reports@|message recall|delivery (status|failure)/i;
 function tabOf(m){
- const sender=String(m&&m.sender||'');
+ const hay=[m&&m.sender,m&&m.subject,m&&m.preview].map(x=>String(x||'')).join(' ');
  if(important(m))return 'urgent';
- if(/@accor\.com/i.test(sender))return 'managers';
- if(OTA.test(sender))return 'guests';
- if(BULK.test(sender))return 'newsletters';
+ if(/accor\.com/i.test(hay))return 'managers';
+ if(OTA.test(hay))return 'guests';
+ if(BULK.test(hay))return 'newsletters';
  return 'other';
 }
 const TABS=[['all','All'],['urgent','Urgent'],['managers','Managers'],['guests','Guests'],['newsletters','Newsletters']];
