@@ -253,7 +253,31 @@ async function main(){
   stage='saving session';
   try{const keep=sessionForSave(await ctx.storageState());if(keep)await FB.put('outlookProbeSession/'+hotel,keep);}catch(_){}
   stage='waiting for the mail list';
-  await waitRows(page);
+  let rowsReady=await waitRows(page);
+  if(!rowsReady){
+   // The inbox shell opened but the list itself never rendered. One reload fixes most of these;
+   // without it every queued tap would fail one by one with a misleading "not on the list".
+   say('actions: the mail list did not load; reloading Outlook once.');
+   await write({note:'The mail list did not load; reloading Outlook once.'});
+   await page.reload({waitUntil:'domcontentloaded'}).catch(()=>{});
+   const r2=await waitFor(page,60000);
+   if(r2.inbox)rowsReady=await waitRows(page);
+  }
+  if(!rowsReady){
+   // Still no list. Stop the whole run here, leave his taps queued for the next run,
+   // and store sanitized diagnostics privately (never mail content) so we can see what OWA showed.
+   const diag=await page.evaluate(()=>{
+    const txt=el=>String((el&&el.innerText)||'').replace(/\s+/g,' ').trim().slice(0,60);
+    const folder=[...document.querySelectorAll('[role=treeitem][aria-selected=true], [role=tab][aria-selected=true], [aria-selected=true][data-folder-name]')].map(txt).filter(Boolean)[0]||'';
+    return {host:location.hostname,title:String(document.title||'').slice(0,80),
+     rows:document.querySelectorAll('[role="listbox"] [role="option"][data-convid]').length,
+     listboxes:document.querySelectorAll('[role="listbox"]').length,
+     login:!!document.querySelector('input[name=loginfmt], input[name=passwd]'),
+     folder};
+   }).catch(()=>null);
+   if(diag)await write({diag}).catch(()=>{});
+   throw Error('Outlook opened but the mail list did not load, even after a reload.');
+  }
   await clearListFilter(page);
   stage='doing actions';
   let done=0,failed=0;
