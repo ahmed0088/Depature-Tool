@@ -95,3 +95,9 @@
 .olm-sec.rep .olm-sechead em{background:color-mix(in srgb,var(--olm-gold) 16%,transparent)}
 .olm-secitem{padding:10px 14px;font-size:13px;line-height:1.55;color:var(--text);border-bottom:1px solid color-mix(in srgb,var(--olm-line) 55%,transparent)}
 .olm-secitem:last-child{border-bottom:0}
+
+/* ── v791: inbox search ── */
+.olm-search{display:flex;align-items:center;gap:9px;margin:0 0 14px;padding:0 14px;border:1px solid var(--olm-line);border-radius:12px;background:var(--card)}
+.olm-search span{font-size:18px;color:var(--text3,var(--text2))}
+.olm-search input{flex:1;border:0;outline:0;background:transparent;padding:11px 0;font:inherit;font-size:14px;color:var(--text)}
+.olm-search:focus-within{border-color:color-mix(in srgb,var(--olm-accent) 55%,var(--olm-line))}

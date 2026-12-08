@@ -3,7 +3,7 @@
 (function(W,D){
 'use strict';
 const API='https://api.github.com/repos/ahmed0088/Depature-Tool/actions/',KEY='ho_gh_start_key_v1';
-const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:''};
+const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:''};
 const el=id=>D.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const db=()=>{try{return W.firebase?.database?.();}catch(_){return null;}};
 const hid=()=>typeof HOTEL_ID!=='undefined'?String(HOTEL_ID||''):'';
@@ -96,7 +96,9 @@ function paintInner(){
  const list=el('olmList'),state=el('olmState'),note=el('olmNote');
  const running=S.starting||(S.last&&S.last.state==='running');
  if(state){state.textContent=running?'Reading…':(S.last&&S.last.state==='done'?'Up to date':(S.last&&S.last.state==='failed'?'Stopped':'Ready'));state.dataset.state=running?'running':(S.last&&S.last.state)||'';}
- const msgs=S.msgs?Object.values(S.msgs):[];
+ let msgs=S.msgs?Object.values(S.msgs):[];
+ const q=S.q.trim().toLowerCase();
+ if(q)msgs=msgs.filter(m=>(String(m.sender)+' '+String(m.subject)+' '+String(m.preview)).toLowerCase().includes(q));
  const imp=msgs.filter(important).sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0));
  const rest=msgs.filter(m=>!important(m)).sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0));
  const unread=msgs.filter(m=>m.unread).length;
@@ -106,7 +108,7 @@ function paintInner(){
  if(stImp)stImp.textContent=imp.length;
  if(stAll)stAll.textContent=msgs.length;
  if(list){
-  if(!msgs.length)list.innerHTML=`<div class="olm-empty"><div class="big">✉️</div><p>${running?'Reading your inbox now. This takes about a minute.':'No mails read yet.<br>Tap “Read my inbox” and the latest mails appear here.'}</p></div>`;
+  if(!msgs.length)list.innerHTML=q?`<div class="olm-empty"><div class="big">⌕</div><p>No mail matches “${esc(S.q.trim())}”.<br>Try another word.</p></div>`:`<div class="olm-empty"><div class="big">✉️</div><p>${running?'Reading your inbox now. This takes about a minute.':'No mails read yet.<br>Tap “Read my inbox” and the latest mails appear here.'}</p></div>`;
   else{
    const groups=[];
    if(imp.length&&(S.filter==='all'||S.filter==='important'))groups.push(`<div class="olm-group hot">Needs attention · ${imp.length}</div>`+imp.map(row).join(''));
@@ -193,6 +195,7 @@ function shell(){
  <div class="olm-main"><section class="olm-card"><div class="olm-heading"><div><h2>Inbox</h2><p id="olmNote"></p></div></div>
  <div class="olm-stats"><div class="olm-stat"><b>Unread</b><strong id="olmStatUnread">0</strong></div><div class="olm-stat hot"><b>Needs attention</b><strong id="olmStatImp">0</strong></div><div class="olm-stat"><b>On the list</b><strong id="olmStatAll">0</strong></div></div>
  <div class="olm-ctl"><button class="btn" type="button" id="olmRefresh">Read my inbox</button><button class="btn alt" type="button" id="olmSummarize">Summarize my mails</button><select id="olmFilter" aria-label="Which mails to show"><option value="all">All mails</option><option value="important">Needs attention only</option></select></div>
+ <div class="olm-search"><span aria-hidden="true">⌕</span><input id="olmQ" type="search" placeholder="Search sender, subject or words…" autocomplete="off"></div>
  <div id="olmSummary"></div>
  <div id="olmError" class="olm-err" role="alert" hidden></div>
  <div id="olmList" class="olm-list"></div>
@@ -200,6 +203,7 @@ function shell(){
  el('olmRefresh').onclick=()=>refresh();
  el('olmSummarize').onclick=()=>summarize();
  el('olmFilter').onchange=e=>{S.filter=e.target.value;paint();};
+ el('olmQ').oninput=e=>{S.q=e.target.value;paint();};
  el('olmList').addEventListener('click',e=>{
   const t=e.target;
   const sum=t.closest('[data-olm-sum]'),dr=t.closest('[data-olm-draft]'),cp=t.closest('[data-olm-copy]'),rw=t.closest('.olm-row');
