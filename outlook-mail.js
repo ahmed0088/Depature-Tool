@@ -101,6 +101,7 @@ async function dispatchActions(){
 async function queueAction(type,m){
  if(!m||!m.convid)return;
  const id='oma'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ S.actHold=Date.now()+8*60e3; // his taps go first: no auto-scan while they are on their way
  await ref('outlookMail/actions/'+id).set({type,convid:String(m.convid),msgKey:m._k||'',status:'queued',requestedAt:Date.now()});
  await dispatchActions();
 }
@@ -412,13 +413,15 @@ function mount(){
  listen('outlookMail/pins',v=>{S.pins=v||{};paint();});
  listen('outlookMail/summary',v=>{S.summary=v;paint();});
  clearInterval(S.autoT);
- setTimeout(autoScan,4000);
+ setTimeout(autoScan,12000);
  S.autoT=setInterval(autoScan,30*60e3);
  paint();
 }
 // Auto scan: the inbox reads itself. On open, when the last read is older than 15 min, and then
 // every 30 min while this page is open. A tap on "Read my inbox" still works any time.
 function autoScan(){
+ const qd=Object.values(S.actions||{}).some(x=>x&&x.status==='queued'&&Date.now()-(x.requestedAt||0)<15*60e3);
+ if(qd||Date.now()<(S.actHold||0))return; // actions share the Outlook session; a scan would make them wait ~5 min
  const at=S.last&&(S.last.finishedAt||S.last.updatedAt)||0;
  const running=S.starting||(S.last&&S.last.state==='running');
  if(!running&&Date.now()-at>15*60e3)refresh();
