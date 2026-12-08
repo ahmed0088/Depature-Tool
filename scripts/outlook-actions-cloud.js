@@ -13,7 +13,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const LOGIN_HOST=/(^|\.)(login\.microsoftonline\.com|login\.live\.com)$/i,OWA_HOST=/(^|\.)outlook\.(office|office365)\.com$|(^|\.)outlook\.cloud\.microsoft$/i;
 const OWA_URL='https://outlook.office.com/mail/';
 // The only actions this worker will ever perform. Anything else in the queue is refused.
-const ALLOWED=['openBody','markRead','markAllRead','archive'];
+const ALLOWED=['openBody','markRead','markAllRead','archive','sendMail'];
 const keyOf=c=>crypto.createHash('sha1').update(c).digest('hex').slice(0,24);
 function pageState(page){
  return page.evaluate(()=>{
@@ -132,6 +132,42 @@ async function readBody(page){
   return String(text||'').replace(/ /g,' ').replace(/\n{3,}/g,'\n\n').trim().slice(0,6000);
  }).catch(()=>'');
 }
+// Reply to the open mail with exactly the text he approved in HotelOps, then send.
+// Runs only from his queued tap; the text is never logged or altered.
+async function sendOne(page,convid,bodyText){
+ await clickRow(page,convid);
+ const replied=await page.evaluate(()=>{
+  const b=[...document.querySelectorAll('button[aria-label]')].find(x=>/^reply$/i.test((x.getAttribute('aria-label')||'').trim()));
+  if(b){b.click();return true;}
+  return false;
+ }).catch(()=>false);
+ if(!replied)throw Error('The Reply button was not there.');
+ await delay(2500);
+ const filled=await page.evaluate(text=>{
+  const ed=[...document.querySelectorAll('div[contenteditable="true"]')].find(e=>e.offsetParent&&/body|message|reply/i.test(e.getAttribute('aria-label')||''))||[...document.querySelectorAll('div[contenteditable="true"]')].find(e=>e.offsetParent);
+  if(!ed)return false;
+  ed.focus();
+  ed.innerText=text;
+  ed.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:text}));
+  return true;
+ },String(bodyText||'')).catch(()=>false);
+ if(!filled)throw Error('The reply editor did not open.');
+ await delay(1200);
+ const sent=await page.evaluate(()=>{
+  const b=[...document.querySelectorAll('button[aria-label]')].find(x=>/^send$/i.test((x.getAttribute('aria-label')||'').trim()));
+  if(b){b.click();return true;}
+  return false;
+ }).catch(()=>false);
+ if(!sent)throw Error('The Send button was not there.');
+ await delay(3000);
+ // verify: the editor is gone and no error bar is showing
+ const clean=await page.evaluate(()=>{
+  const ed=[...document.querySelectorAll('div[contenteditable="true"]')].find(e=>e.offsetParent);
+  const err=[...document.querySelectorAll('[role="alert"], .errorMessage')].some(e=>e.offsetParent&&/not sent|couldn|failed/i.test(e.innerText||''));
+  return !ed&&!err;
+ }).catch(()=>false);
+ return !!clean;
+}
 async function main(){
  const tag=String(E.RUN_TAG||'').trim()||'oma'+Date.now().toString(36);
  const hotel=String(E.HOTELOPS_HOTEL||'').trim();
@@ -231,6 +267,15 @@ async function main(){
      const ok=await archiveOne(page,convid);
      if(!ok)throw Error('Outlook did not confirm the archive.');
      await FB.del('outlookMail/msgs/'+msgKey).catch(()=>{});
+     await finish(id,{status:'done'});
+     done++;
+    }else if(t==='sendMail'){
+     const text=String(a.body||'');
+     if(!text.trim())throw Error('The queued reply is empty.');
+     if(text.length>4000)throw Error('The queued reply is too long.');
+     const ok=await sendOne(page,convid,text);
+     if(!ok)throw Error('Outlook did not confirm the send.');
+     await FB.patch('outlookMail/msgs/'+msgKey,{sentReply:{at:Date.now()}}).catch(()=>{});
      await finish(id,{status:'done'});
      done++;
     }else if(t==='openBody'){
