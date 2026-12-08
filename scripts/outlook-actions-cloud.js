@@ -1,0 +1,264 @@
+'use strict';
+// Outlook actions - the write companion of the Outlook reader. It performs ONLY the actions
+// Ahmed queued himself by tapping in HotelOps (open a mail's full text, mark read, mark all
+// read, archive). Each queued action is one explicit tap of his; nothing here runs on a timer
+// and nothing decides on its own. Results and the mail body land in the private HotelOps path
+// hotels/<hotel>/outlookMail/. The repo is public: the log shows action types and counts only,
+// never mail content.
+const fs=require('node:fs'),crypto=require('node:crypto'),E=process.env;
+const {fbOpen,NO_PASSKEY,msSignIn,freshTotp,codeFromHotelOps,phoneApprovalFromHotelOps}=require('./opera-cloud');
+const {sessionForSave,sessionForLoad}=require('./opera-scan-cloud');
+const say=m=>console.log(new Date().toISOString().slice(11,19)+'  '+String(m).replace(/\S+@\S+/g,'*@*').slice(0,200));
+const delay=ms=>new Promise(r=>setTimeout(r,ms));
+const LOGIN_HOST=/(^|\.)(login\.microsoftonline\.com|login\.live\.com)$/i,OWA_HOST=/(^|\.)outlook\.(office|office365)\.com$|(^|\.)outlook\.cloud\.microsoft$/i;
+const OWA_URL='https://outlook.office.com/mail/';
+// The only actions this worker will ever perform. Anything else in the queue is refused.
+const ALLOWED=['openBody','markRead','markAllRead','archive'];
+const keyOf=c=>crypto.createHash('sha1').update(c).digest('hex').slice(0,24);
+function pageState(page){
+ return page.evaluate(()=>{
+  const host=location.hostname;
+  const login=!!document.querySelector('input[name="loginfmt"], input[name="passwd"], #i0118, input[name="otc"]');
+  const appShell=!!document.querySelector('#app, [data-app-section], div[role="main"]');
+  const title=document.title||'';
+  return {host,login,appShell,mailTitle:/mail|outlook|inbox/i.test(title)};
+ }).catch(()=>({host:'',login:false,appShell:false,mailTitle:false}));
+}
+const isInbox=s=>s&&OWA_HOST.test(s.host)&&s.appShell&&s.mailTitle&&!s.login;
+async function waitFor(page,timeoutMs,{stopOnLogin=false}={}){
+ const t0=Date.now();let last=null;
+ while(Date.now()-t0<timeoutMs){
+  const s=await pageState(page);last=s;
+  if(isInbox(s))return {inbox:s,last:s};
+  if(stopOnLogin&&s.login)return {inbox:null,last:s};
+  await delay(1500);
+ }
+ return {inbox:null,last};
+}
+async function waitRows(page){
+ const t0=Date.now();
+ while(Date.now()-t0<90000){
+  const n=await page.evaluate(()=>document.querySelectorAll('[role="listbox"] [role="option"][data-convid]').length).catch(()=>0);
+  if(n>2)return true;
+  await delay(3000);
+ }
+ return false;
+}
+// OWA virtualizes the list: scroll until the row with this conversation id is rendered.
+async function findRow(page,convid){
+ const sel='[role="listbox"] [role="option"][data-convid="'+convid.replace(/"/g,'')+'"]';
+ for(let round=0;round<80;round++){
+  const found=await page.evaluate(s=>{
+   const el=document.querySelector(s);
+   if(el){el.scrollIntoView({block:'center'});return true;}
+   const rows=[...document.querySelectorAll('[role="listbox"] [role="option"][data-convid]')];
+   const last=rows[rows.length-1];
+   if(!last)return false;
+   last.scrollIntoView({block:'end'});
+   let el2=last.parentElement,hops=0;
+   while(el2&&el2.scrollHeight<=el2.clientHeight&&hops++<6)el2=el2.parentElement;
+   if(el2)el2.scrollTop=el2.scrollHeight;
+   return false;
+  },sel).catch(()=>false);
+  if(found){await delay(600);return true;}
+  await delay(1800);
+ }
+ return false;
+}
+async function clickRow(page,convid){
+ await page.evaluate(s=>{const el=document.querySelector(s);if(el){el.scrollIntoView({block:'center'});el.click();}}, '[role="listbox"] [role="option"][data-convid="'+convid.replace(/"/g,'')+'"]');
+ await delay(2500);
+}
+// Press an Outlook keyboard shortcut and give the app a moment to apply it.
+async function pressOrButton(page,keys){
+ try{await page.keyboard.press(keys);}catch(_){}
+ await delay(2000);
+}
+async function markOneRead(page,convid){
+ await clickRow(page,convid);
+ await pressOrButton(page,'Control+q');
+ const sel='[role="listbox"] [role="option"][data-convid="'+convid.replace(/"/g,'')+'"]';
+ const still=await page.evaluate(s=>{
+  const el=document.querySelector(s);
+  if(!el)return null;
+  return /\bUnread\b/.test(String(el.getAttribute('aria-label')||''));
+ },sel).catch(()=>null);
+ if(still===false)return true;
+ // fallback: the command-bar "Mark as read" button
+ const clicked=await page.evaluate(()=>{
+  const b=[...document.querySelectorAll('button[aria-label]')].find(x=>/mark as read/i.test(x.getAttribute('aria-label')||''));
+  if(b){b.click();return true;}
+  return false;
+ }).catch(()=>false);
+ if(!clicked)return still===false;
+ await delay(2000);
+ const after=await page.evaluate(s=>{const el=document.querySelector(s);return el?/\bUnread\b/.test(String(el.getAttribute('aria-label')||'')):false;},sel).catch(()=>false);
+ return !after;
+}
+async function archiveOne(page,convid){
+ await clickRow(page,convid);
+ await pressOrButton(page,'e');
+ const sel='[role="listbox"] [role="option"][data-convid="'+convid.replace(/"/g,'')+'"]';
+ let gone=await page.evaluate(s=>!document.querySelector(s),sel).catch(()=>false);
+ if(!gone){
+  const clicked=await page.evaluate(()=>{
+   const b=[...document.querySelectorAll('button[aria-label]')].find(x=>/^archive\b/i.test(x.getAttribute('aria-label')||''));
+   if(b){b.click();return true;}
+   return false;
+  }).catch(()=>false);
+  if(clicked)await delay(2500);
+  gone=await page.evaluate(s=>!document.querySelector(s),sel).catch(()=>false);
+ }
+ return !!gone;
+}
+// The reading pane body as plain text (selectors first, biggest text block as fallback).
+async function readBody(page){
+ return page.evaluate(()=>{
+  const pick=[...document.querySelectorAll('[aria-label="Message body"], #UniqueMessageBody, .ReadingPaneContent, [data-app-section="ReadingPaneContent"]')]
+   .find(el=>el&&String(el.innerText||'').trim().length>40);
+  let text=pick?String(pick.innerText||''):'';
+  if(!text){
+   const main=document.querySelector('div[role="main"]');
+   if(main){
+    let best=null,bestLen=0;
+    for(const el of main.querySelectorAll('div')){
+     if(el.children.length>14)continue;
+     const t=String(el.innerText||'').trim();
+     if(t.length>bestLen&&t.length>200){best=t;bestLen=t.length;}
+    }
+    text=best||'';
+   }
+  }
+  return String(text||'').replace(/ /g,' ').replace(/\n{3,}/g,'\n\n').trim().slice(0,6000);
+ }).catch(()=>'');
+}
+async function main(){
+ const tag=String(E.RUN_TAG||'').trim()||'oma'+Date.now().toString(36);
+ const hotel=String(E.HOTELOPS_HOTEL||'').trim();
+ if(!hotel)throw Error('HOTELOPS_HOTEL is missing.');
+ for(const k of ['OPERA_USER','OPERA_PASS'])if(!E[k])throw Error('The Microsoft account secrets are missing.');
+ const FB=await fbOpen();
+ const key='outlookMail/actionsRun';
+ const started=Date.now();
+ let browser=null,stage='starting';
+ const write=patch=>FB.patch(key,{tag,hotel,stage,updatedAt:Date.now(),...patch}).catch(()=>{});
+ const finish=(id,patch)=>FB.patch('outlookMail/actions/'+id,{...patch,finishedAt:Date.now()}).catch(()=>{});
+ try{
+  const queued=Object.entries(await FB.get('outlookMail/actions').catch(()=>null)||{})
+   .filter(([,a])=>a&&a.status==='queued')
+   .sort((a,b)=>(a[1].requestedAt||0)-(b[1].requestedAt||0));
+  if(!queued.length){await write({at:started,state:'done',finishedAt:Date.now(),count:0,note:'No queued mail actions.'});say('actions: nothing queued.');return;}
+  for(const [id,a] of queued){
+   if(!ALLOWED.includes(a&&a.type))await finish(id,{status:'failed',error:'Unknown action type. Refused.'});
+  }
+  const todo=queued.filter(([,a])=>ALLOWED.includes(a&&a.type));
+  await write({at:started,state:'running',count:todo.length,note:'Doing '+todo.length+' mail action(s) he tapped in HotelOps.'});
+  let saved=sessionForLoad(await FB.get('outlookProbeSession/'+hotel).catch(()=>null));
+  if(!saved)saved=sessionForLoad(await FB.get('operaScanSession/'+hotel).catch(()=>null));
+  const {chromium}=require('playwright-core');
+  browser=await chromium.launch({executablePath:[E.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&fs.existsSync(p)),headless:true,args:['--no-sandbox']});
+  const ctx=await browser.newContext({viewport:{width:1400,height:900},...(saved?{storageState:saved}:{})});
+  await ctx.addInitScript(NO_PASSKEY);
+  const page=await ctx.newPage();page.setDefaultTimeout(15000);
+  say('actions: opening Outlook web'+(saved?' with the saved sign-in session':' without a saved session'));
+  await page.goto(OWA_URL,{waitUntil:'domcontentloaded'});
+  stage='checking saved session';
+  let r=await waitFor(page,60000,{stopOnLogin:true});
+  let inbox=r.inbox;
+  if(!inbox){
+   stage='signing in';
+   say('actions: saved session did not open the inbox; one fresh Microsoft sign-in');
+   await write({note:'The saved sign-in did not open Outlook; signing in once.'});
+   const reportApproval=phoneApprovalFromHotelOps(FB,tag);
+   let signInError=null,signInDone=false;
+   const signIn=msSignIn(page,E.OPERA_USER,E.OPERA_PASS,previous=>E.OPERA_TOTP?freshTotp(E.OPERA_TOTP,previous):codeFromHotelOps(FB,previous,tag),{authMethod:'code',onApproval:async info=>reportApproval(info),progress:async(st)=>{say('actions signin: '+st);await write({note:'Signing in: '+st+'.'});}}).then(()=>{signInDone=true;}).catch(e=>{signInDone=true;signInError=e;});
+   const t0=Date.now();
+   while(Date.now()-t0<300000){
+    r=await waitFor(page,4000);
+    if(r.inbox){inbox=r.inbox;break;}
+    if(signInDone){
+     const grace=Date.now();let g=null;
+     while(Date.now()-grace<90000){g=await waitFor(page,4000);if(g.inbox){inbox=g.inbox;break;}if(!g.last||!LOGIN_HOST.test(g.last.host))break;}
+     break;
+    }
+   }
+   if(!inbox){const err=Error(signInError?String(signInError.message||'').replace(/Last page:.*/i,'').replace(/; buttons:.*/i,'').slice(0,220):'The inbox did not open within the waiting window.');throw err;}
+   await signIn.catch(()=>{});
+  }
+  stage='saving session';
+  try{const keep=sessionForSave(await ctx.storageState());if(keep)await FB.put('outlookProbeSession/'+hotel,keep);}catch(_){}
+  stage='waiting for the mail list';
+  await waitRows(page);
+  stage='doing actions';
+  let done=0,failed=0;
+  const msgKeyByConvid=async convid=>{
+   const msgs=await FB.get('outlookMail/msgs').catch(()=>null)||{};
+   const hit=Object.entries(msgs).find(([,m])=>m&&m.convid===convid);
+   return hit?hit[0]:keyOf(convid);
+  };
+  for(const [id,a] of todo){
+   const t=a.type;
+   say('actions: '+t+' ('+(done+failed+1)+'/'+todo.length+')');
+   try{
+    if(t==='markAllRead'){
+     const first=await page.evaluate(()=>{const el=document.querySelector('[role="listbox"] [role="option"][data-convid]');if(el){el.scrollIntoView({block:'center'});el.click();return true;}return false;}).catch(()=>false);
+     if(!first)throw Error('The inbox list is empty.');
+     await delay(1200);
+     await page.keyboard.press('Control+a').catch(()=>{});
+     await delay(800);
+     await page.keyboard.press('Control+q').catch(()=>{});
+     await delay(2500);
+     const left=await page.evaluate(()=>[...document.querySelectorAll('[role="listbox"] [role="option"][data-convid]')].filter(el=>/\bUnread\b/.test(String(el.getAttribute('aria-label')||''))).length).catch(()=>-1);
+     if(left>0)throw Error(left+' mail(s) still show unread after the mark-all command.');
+     const msgs=await FB.get('outlookMail/msgs').catch(()=>null)||{};
+     for(const [k,m] of Object.entries(msgs)){if(m&&m.unread)await FB.patch('outlookMail/msgs/'+k,{unread:false}).catch(()=>{});}
+     await finish(id,{status:'done'});
+     done++;
+     continue;
+    }
+    const convid=String(a.convid||'');
+    if(!convid)throw Error('The queued action has no mail reference.');
+    const found=await findRow(page,convid);
+    if(!found)throw Error('The mail is not on the inbox list (it may have moved to another folder).');
+    const msgKey=await msgKeyByConvid(convid);
+    if(t==='markRead'){
+     const ok=await markOneRead(page,convid);
+     if(!ok)throw Error('Outlook did not confirm the mail as read.');
+     await FB.patch('outlookMail/msgs/'+msgKey,{unread:false}).catch(()=>{});
+     await finish(id,{status:'done'});
+     done++;
+    }else if(t==='archive'){
+     const ok=await archiveOne(page,convid);
+     if(!ok)throw Error('Outlook did not confirm the archive.');
+     await FB.del('outlookMail/msgs/'+msgKey).catch(()=>{});
+     await finish(id,{status:'done'});
+     done++;
+    }else if(t==='openBody'){
+     await clickRow(page,convid);
+     const text=await readBody(page);
+     if(!text||text.length<20)throw Error('The full mail text did not load in Outlook.');
+     await FB.patch('outlookMail/msgs/'+msgKey,{body:{text,at:Date.now()}}).catch(()=>{});
+     await finish(id,{status:'done'});
+     done++;
+    }
+   }catch(e){
+    failed++;
+    await finish(id,{status:'failed',error:String(e&&e.message||'The action did not complete.').replace(/[^\x20-\x7E]/g,' ').slice(0,200)});
+    say('actions: one '+t+' failed (reason stored privately)');
+   }
+  }
+  stage='finished';
+  await write({state:'done',finishedAt:Date.now(),done,failed,durationMs:Date.now()-started,note:failed?done+' done, '+failed+' could not be completed.':done+' mail action(s) done in Outlook.'});
+  say('actions: done. '+done+' completed, '+failed+' failed.');
+ }catch(e){
+  const note=String(e&&e.message||'The actions run stopped.').replace(/[^\x20-\x7E]/g,' ').slice(0,220);
+  await write({state:'failed',failedStage:stage,stage:'finished',finishedAt:Date.now(),error:note});
+  // Leave queued actions queued so the next run can pick them up; only mark the run failed.
+  say('actions: run failed at "'+stage+'". The reason is stored privately in HotelOps.');
+  process.exitCode=1;
+ }finally{
+  if(browser)await browser.close().catch(()=>{});
+  for(const p of ['operaCloudWant','operaCloudCode']){const v=await FB.get(p).catch(()=>null);if(v&&v.tag===tag)await FB.del(p).catch(()=>{});}
+ }
+}
+if(require.main===module)main().catch(e=>{console.error('Outlook actions could not start: '+String(e&&e.message||'').slice(0,160));process.exitCode=1;});
