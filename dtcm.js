@@ -417,6 +417,33 @@ function dtcRenderSummary(RC) {
         Raw totals, XML vs Opera: <b>${dtcNum(RC.actTotal - RC.dtcmFinalFees)}</b> AED.
       </div>` : '';
   const by = RC.savedBy ? ` · analysed by ${escapeHtml(RC.savedBy)}` : '';
+  /* Plain-language "why": the difference grouped by cause, so the check explains itself */
+  const whyHtml = (() => {
+    const acts = (RC.fixPlan || []).filter(a => !dtcFixed[dtcActKey(a)]);
+    if (!acts.length) return '';
+    const am = window.HotelCfg ? HotelCfg.auditMinutes() : 255;
+    const auditAt = ('0' + Math.floor(am / 60)).slice(-2) + ':' + ('0' + (am % 60)).slice(-2);
+    const cause = {
+      over_cap: 'past the 30-night cap', over_cap_diff_guest: 'past the 30-night cap',
+      extra_other_guest: 'TD posted that DTCM does not expect', over_posting: 'more nights posted than the stay',
+      room_chain_short: 'room move charged twice', room_move: 'room move',
+      early_arrival: `checked in around the ${auditAt} night audit`,
+      next_file: 'next night of a before-audit arrival (comes in the next DTCM file)',
+      late_tick: 'late check-out tick (fix in DTCM)', early_tick: 'early check-in tick (fix in DTCM)',
+      day_use_posted: 'day use', day_use_repost: 'day use',
+      not_in_dtcm: 'no DTCM stay at all', after_checkout: 'posted after check-out',
+      zero_fee: 'DTCM charged 0', wrong_room: 'wrong room', guest_change: 'guest change'
+    };
+    const groups = new Map();
+    for (const a of acts) {
+      const g = groups.get(a.kind) || { n: 0, amt: 0, rooms: [] };
+      g.n++; g.amt += Math.abs(a.amount || 0); if (a.room && !g.rooms.includes(a.room)) g.rooms.push(a.room);
+      groups.set(a.kind, g);
+    }
+    const parts = [...groups.entries()].map(([k, g]) =>
+      `<b>${g.n}</b> ${cause[k] || String(k || 'other').replace(/_/g, ' ')} (${dtcNum(g.amt)} AED${g.rooms.length ? ', room' + (g.rooms.length > 1 ? 's ' : ' ') + escapeHtml(g.rooms.join(', ')) : ''})`);
+    return `<div class="dtc-warn" style="background:rgba(90,180,232,.08);border-color:rgba(90,180,232,.3);font-size:.8rem;">Why the difference: ${parts.join(' · ')}.</div>`;
+  })();
   document.getElementById('dtcStatus').innerHTML = `
     <div class="dtc-status ${lvl}">
       <div class="dtc-status-top">
@@ -434,6 +461,7 @@ function dtcRenderSummary(RC) {
         ${chip('to add', c.add, 'bad')}${chip('to reverse', c.reverse, 'bad')}${chip('to verify', c.verify, 'warn')}${chip('to fix in DTCM', c.dtcm, 'info')}
         ${chip('checks', (RC.checks || []).length, 'warn')}${chip('adjustments (fine)', (RC.adjustments || []).length, 'info')}
       </div>
+      ${whyHtml}
       ${bridge}
       ${(RC.warnings || []).map(w => `<div class="dtc-warn">⚠️ ${escapeHtml(w)}</div>`).join('')}
       <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">

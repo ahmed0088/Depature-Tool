@@ -523,10 +523,18 @@
            start at the window start, the tail dates are past the cap / not charged). */
         if (set.length > n) set = set.slice(0, n);
         if (earlyArrival && set.length && set.length <= n){
-          /* the early-arrival night: the one business date before the check-in date */
+          /* A check-in before the audit close (Settings, default 04:15) counts as the
+             PREVIOUS night: DTCM's first in-window night is the business date before the
+             check-in date. When the stay's window dates already use up all n nights, shift
+             the whole run back one day (the trailing night belongs to the next file) -
+             otherwise Opera's correct previous-day posting is flagged as an extra. */
           const first = set[0];
           const prev  = windowDates.filter(d => d < first).pop();
-          if (prev && (set.length < n || isDayUse)) set = (isDayUse ? [prev] : [prev].concat(set));
+          if (prev){
+            if (isDayUse) set = [prev];
+            else if (set.length < n) set = [prev].concat(set);
+            else set = [prev].concat(set.slice(0, n - 1));
+          }
         } else if (!set.length && earlyArrival){
           const prev = windowDates.filter(d => d < ci).pop();
           if (prev) set = [prev];

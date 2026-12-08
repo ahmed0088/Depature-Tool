@@ -443,6 +443,14 @@
             fix: `Verify first.${nameNote} If he shares the same registration → reverse ${overTxt} AED. ` +
                  `If he is a NEW guest, his 30 nights start fresh: the charge is right and DTCM is missing him.` };
         }
+        /* NEXT-FILE NIGHT: a before-audit arrival counts the arrival night on the previous
+           business date (already matched there). A posting on the check-in calendar date is
+           the NEXT night of the stay, which DTCM only reports in the next file. Not an error. */
+        if (sameGuest && date === s.checkInISO && earlyHr(s.checkInTime)){
+          return { kind: 'next_file', dtcmGuest: s.guest, uid: s.transactionuid || '',
+            cause: `${s.guest} checked in ${s.checkInISO} at ${s.checkInTime}, before the night audit. The arrival night counts for the day before (already matched); this posting is the next night of the stay, which DTCM reports in the next file.`,
+            fix: `Nothing to post. DTCM shows this night in the next report on its own. Keep the Opera posting.` };
+        }
         return { kind: 'zero_fee', dtcmGuest: s.guest, nightNo: n, uid: s.transactionuid || '',
           cause: `DTCM shows 0 TD for this stay (only night ${n}).${nameNote}`,
           fix: 'Verify why DTCM shows 0 (exemption, continuous earlier stay, wrong guest) before reversing.' };
