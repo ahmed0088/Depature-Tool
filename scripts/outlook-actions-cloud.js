@@ -44,23 +44,52 @@ async function waitRows(page){
  }
  return false;
 }
+// If the inbox list has a filter on (e.g. Unread only), rows that are really there are hidden.
+// Clear it so every mail he tapped can be found.
+async function clearListFilter(page){
+ const cleared=await page.evaluate(()=>{
+  const btns=[...document.querySelectorAll('button[aria-label], [role="button"][aria-label]')];
+  const b=btns.find(x=>/remove filter|clear filter|clear all filters|turn off filter/i.test(x.getAttribute('aria-label')||''));
+  if(b){b.click();return 'button';}
+  const pill=[...document.querySelectorAll('[aria-pressed="true"], [aria-checked="true"], [role="switch"][aria-checked="true"]')]
+   .find(x=>/\bunread\b/i.test(String(x.innerText||''))||/\bunread\b/i.test(x.getAttribute('aria-label')||''));
+  if(pill){pill.click();return 'pill';}
+  return '';
+ }).catch(()=> '');
+ if(cleared){say('actions: an inbox filter was on; switched it off.');await delay(2500);}
+ return cleared;
+}
 // OWA virtualizes the list: scroll until the row with this conversation id is rendered.
+// Watches for a stalled list (no new rows loading) and jumps to the end with the keyboard;
+// if the list still will not grow, a filter may be hiding the mail - clear it once and retry.
 async function findRow(page,convid){
  const sel='[role="listbox"] [role="option"][data-convid="'+convid.replace(/"/g,'')+'"]';
+ let lastCount=-1,stall=0,filterCleared=false;
  for(let round=0;round<80;round++){
-  const found=await page.evaluate(s=>{
+  const st=await page.evaluate(s=>{
    const el=document.querySelector(s);
-   if(el){el.scrollIntoView({block:'center'});return true;}
+   if(el){el.scrollIntoView({block:'center'});return {found:true,count:0};}
    const rows=[...document.querySelectorAll('[role="listbox"] [role="option"][data-convid]')];
    const last=rows[rows.length-1];
-   if(!last)return false;
-   last.scrollIntoView({block:'end'});
-   let el2=last.parentElement,hops=0;
-   while(el2&&el2.scrollHeight<=el2.clientHeight&&hops++<6)el2=el2.parentElement;
-   if(el2)el2.scrollTop=el2.scrollHeight;
-   return false;
-  },sel).catch(()=>false);
-  if(found){await delay(600);return true;}
+   if(last){
+    last.scrollIntoView({block:'end'});
+    let el2=last.parentElement,hops=0;
+    while(el2&&el2.scrollHeight<=el2.clientHeight&&hops++<6)el2=el2.parentElement;
+    if(el2)el2.scrollTop=el2.scrollHeight;
+   }
+   return {found:false,count:rows.length};
+  },sel).catch(()=>({found:false,count:-1}));
+  if(st.found){await delay(600);return true;}
+  if(st.count===lastCount)stall++;else{stall=0;lastCount=st.count;}
+  if(stall>=4){
+   await page.keyboard.press('End').catch(()=>{});
+   await delay(1500);
+   if(stall>=8){
+    if(!filterCleared){filterCleared=true;await clearListFilter(page);stall=0;lastCount=-1;continue;}
+    say('actions: list will not load deeper.');
+    return false;
+   }
+  }
   await delay(1800);
  }
  return false;
@@ -225,6 +254,7 @@ async function main(){
   try{const keep=sessionForSave(await ctx.storageState());if(keep)await FB.put('outlookProbeSession/'+hotel,keep);}catch(_){}
   stage='waiting for the mail list';
   await waitRows(page);
+  await clearListFilter(page);
   stage='doing actions';
   let done=0,failed=0;
   const msgKeyByConvid=async convid=>{

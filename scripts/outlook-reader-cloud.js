@@ -153,20 +153,23 @@ async function main(){
   const rows=await readAllRows(page,MAX_MAILS);
   say('reader: '+rows.length+' mails on the inbox list (deep read)');
   stage='storing';
-  let fresh=0;
-  const now=Date.now();
-  for(const m of rows){
-   const k=keyOf(m.convid);
-   const path='outlookMail/msgs/'+k;
-   const prev=await FB.get(path).catch(()=>null);
-   const rec={convid:m.convid,sender:m.sender,subject:m.subject,timeText:m.timeText,preview:m.preview,flags:m.flags,unread:m.unread,firstSeen:prev&&prev.firstSeen?prev.firstSeen:now,lastSeen:now};
-   await FB.put(path,rec).catch(()=>{});
-   if(!prev)fresh++;
-  }
-  // drop records for mails no longer on the list (kept out of the inbox view)
+  // one fetch for every previous record, then parallel writes in small batches - much faster
+  // than a get+put per mail, which used to be the slowest part of the run.
   const existing=await FB.get('outlookMail/msgs').catch(()=>null)||{};
   const live=new Set(rows.map(m=>keyOf(m.convid)));
-  for(const k of Object.keys(existing)){if(!live.has(k))await FB.del('outlookMail/msgs/'+k).catch(()=>{});}
+  let fresh=0;
+  const now=Date.now();
+  const jobs=[];
+  for(const m of rows){
+   const k=keyOf(m.convid);
+   const prev=existing[k];
+   const rec={convid:m.convid,sender:m.sender,subject:m.subject,timeText:m.timeText,preview:m.preview,flags:m.flags,unread:m.unread,firstSeen:prev&&prev.firstSeen?prev.firstSeen:now,lastSeen:now};
+   if(!prev)fresh++;
+   jobs.push(['outlookMail/msgs/'+k,rec]);
+  }
+  // drop records for mails no longer on the list (kept out of the inbox view)
+  for(const k of Object.keys(existing)){if(!live.has(k))jobs.push(['outlookMail/msgs/'+k,null]);}
+  for(let i=0;i<jobs.length;i+=12)await Promise.all(jobs.slice(i,i+12).map(([p,v])=>v===null?FB.del(p).catch(()=>{}):FB.put(p,v).catch(()=>{})));
   stage='finished';
   await write({state:'done',finishedAt:Date.now(),reusedSession:reused,count:rows.length,fresh,durationMs:Date.now()-started,note:'Whole inbox list read ('+rows.length+' mails). Nothing in the mailbox was touched.'});
   say('reader: done. '+rows.length+' mails stored, '+fresh+' new.');
