@@ -174,6 +174,37 @@ console.log('\nDTCM Recon · November fixes (made-up guests)');
   })(), true);
 }
 
+console.log('\nDTCM Recon · before-audit arrivals (made-up guests)');
+{
+  const sb = makeSandbox(), R = sb.Reconciler, C = sb.DtcmCore;
+  const days = Array.from({ length: 7 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`);
+  const seg = (room, ci, co, n, extra) => Object.assign({ room, roomRaw: room, guest: 'Guest ' + room, guestNorm: 'guest ' + room, storedNights: n, storedTdFees: n * 10,
+    checkIn: new Date(ci + 'T00:00:00Z'), checkOut: co ? new Date(co + 'T00:00:00Z') : null, checkInISO: ci, checkOutISO: co, checkInTime: '02:00 PM', checkOutTime: co ? '11:00 AM' : '',
+    status: co ? 'Checked Out' : 'Checked In', bedrooms: 1, houseUse: false, earlyCheckin: false, lateCheckout: false }, extra);
+  const post = (room, d, amt) => ({ code: '7510', desc: 'Tourism Dirham', room, guest: 'Guest ' + room, guestNorm: 'guest ' + room, businessDate: d, amount: amt, debit: amt, credit: 0,
+    kind: 'nightly', isRoomMove: false, isPackage: false, isAdjustment: false, isReversal: false, remark: '', ref: '', trxNo: room + d, time: '23:30' });
+
+  /* A check-in at 01:40 AM is before the 04:15 night-audit close, so the arrival night
+     belongs to the PREVIOUS business date - even when the stay's window dates already use
+     up all the nights DTCM reported (the trailing night belongs to the next file). */
+  const early = seg('107', '2026-12-07', '', 1, { checkInTime: '01:40 AM' });
+  check('before-audit arrival: the one reported night is the business date before check-in',
+    C.buildExpected([early], { windowDates: days }).map(e => e.businessDate).join(), '2026-12-06');
+
+  /* Opera posted the arrival night on 12-06 and the second night on 12-07: the arrival
+     night matches, the second night waits for the next DTCM file - no false discrepancy. */
+  const rows = [post('107', '2026-12-06', 10), post('107', '2026-12-07', 10)];
+  const rc = R.reconcile({ segments: [early], finalFees: 10 }, rows, 20);
+  check('no early-arrival false positive', rc.fixPlan.filter(p => p.kind === 'early_arrival').length, 0);
+  check('the second night is a next-file note, not an error',
+    rc.fixPlan.length === 1 && rc.fixPlan[0].kind === 'next_file' && rc.fixPlan[0].room === '107' && rc.fixPlan[0].dates.join() === '2026-12-07', true);
+
+  /* An arrival AFTER the audit close keeps counting from the check-in date. */
+  const late = seg('110', '2026-12-05', '', 2, { checkInTime: '05:52 AM' });
+  check('after-audit arrival: nights start on the check-in date',
+    C.buildExpected([late], { windowDates: days }).map(e => e.businessDate).join(), '2026-12-05,2026-12-06');
+}
+
 console.log('\nDTCM Recon · PM (post-master) corrections (made-up guests)');
 {
   const sb = makeSandbox(), R = sb.Reconciler;
