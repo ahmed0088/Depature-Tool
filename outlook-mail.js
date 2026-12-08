@@ -195,6 +195,7 @@ function paintInner(){
  const q=S.q.trim().toLowerCase();
  if(q)msgs=msgs.filter(m=>(String(m.sender)+' '+String(m.subject)+' '+String(m.preview)).toLowerCase().includes(q));
  const unread=msgs.filter(m=>m.unread).length;
+ const imp=msgs.filter(important);
  const counts={all:msgs.length,urgent:0,managers:0,guests:0,newsletters:0};
  for(const m of msgs){const tb=tabOf(m);if(counts[tb]!==undefined)counts[tb]++;}
  counts.urgent=msgs.filter(important).length;
