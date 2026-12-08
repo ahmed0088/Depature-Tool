@@ -471,3 +471,29 @@ html[data-skin="sand"] .mob-nav-btn.active .mob-nav-icon, html[data-skin="sand"]
 #hoThemePop button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (pointer: coarse) { #hoThemePop button.ho-tp-close { width: 44px; height: 44px; } #hoThemePop .ho-tp-seg button { min-height: 40px; } }
 
+/* ── Concierge: the HotelOps own light theme - warm lobby ivory, ink writing, brass accents ── */
+html[data-skin="concierge"] { --topbar-text: #1f2430 !important; }
+html[data-skin="concierge"] .topbar { background: rgba(253,252,249,.86) !important; border-bottom: 1px solid rgba(31,36,48,.10) !important; }
+html[data-skin="concierge"] .topbar::after { display: none; }
+html[data-skin="concierge"] .ho-name b, html[data-skin="concierge"] .logo .logo-name, html[data-skin="concierge"] .topbar-center, html[data-skin="concierge"] #topbarTime, html[data-skin="concierge"] .ho-name small { color: #1f2430 !important; }
+html[data-skin="concierge"] .ho-search, html[data-skin="concierge"] .tb-pill, html[data-skin="concierge"] .fb-status, html[data-skin="concierge"] .theme-switcher, html[data-skin="concierge"] .icon-round, html[data-skin="concierge"] #appVersionPill, html[data-skin="concierge"] #fbLabel { background: rgba(31,36,48,.05) !important; border-color: rgba(31,36,48,.11) !important; color: #3d4454 !important; }
+html[data-skin="concierge"] .icon-round:hover { background: rgba(31,36,48,.10) !important; }
+html[data-skin="concierge"] .nav-item.active { background: var(--accent-bg) !important; color: var(--accent) !important; }
+html[data-skin="concierge"] .nav-item.active .nav-icon { color: var(--accent) !important; }
+html[data-skin="concierge"] {
+  --bg: #f3efe8 !important; --bg2: #f7f4ee !important; --surface: #faf8f3 !important; --card: #ffffff !important; --card2: #f4f0e7 !important;
+  --border: rgba(31,36,48,0.10) !important; --border2: rgba(31,36,48,0.16) !important; --border3: rgba(31,36,48,0.26) !important;
+  --text: #1f2430 !important; --text2: #3d4454 !important; --text3: #6d7488 !important;
+  --accent: #8a6d1a !important; --accent2: #c9a227 !important; --accent-bg: rgba(138,109,26,0.11) !important; --accent-border: rgba(138,109,26,0.36) !important;
+  --blue: #2f5fd0 !important; --green: #157347 !important; --red: #c62f3b !important; --amber: #b96a00 !important; --purple: #6d3fc0 !important;
+  --topbar-bg: rgba(253,252,249,0.84) !important; --topbar-border: rgba(31,36,48,0.08) !important;
+  --ho-a1: #c9a227; --ho-a2: #8a6d1a; --ho-ink: #ffffff;
+}
+html[data-skin="concierge"] body { background: #f3efe8; -webkit-font-smoothing: antialiased; }
+html[data-skin="concierge"] .topbar { backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+html[data-skin="concierge"] .card, html[data-skin="concierge"] .rb-card { box-shadow: 0 1px 2px rgba(31,36,48,0.05), 0 8px 22px -14px rgba(31,36,48,0.20); }
+html[data-skin="concierge"] .btn.gold, html[data-skin="concierge"] .btn.primary { background: linear-gradient(180deg, #c9a227, #8a6d1a) !important; color: #ffffff !important; border-color: transparent !important; box-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 6px 18px -8px rgba(138,109,26,0.55) !important; }
+html[data-skin="concierge"] .nav-item.active::before { background: #8a6d1a !important; box-shadow: 0 0 10px rgba(138,109,26,0.45) !important; }
+html[data-skin="concierge"] .nav-item.active .nav-badge { background: #8a6d1a !important; color: #ffffff !important; }
+html[data-skin="concierge"] .mob-nav-btn.active .mob-nav-icon, html[data-skin="concierge"] .mob-nav-btn.active .mob-nav-lbl { color: #8a6d1a !important; }
+html[data-skin="concierge"] .panel h1, html[data-skin="concierge"] .panel h2, html[data-skin="concierge"] .ho-greet, html[data-skin="concierge"] .greet-title { font-family: "Fraunces", Georgia, serif; letter-spacing: -0.01em; }

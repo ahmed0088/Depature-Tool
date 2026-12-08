@@ -333,6 +333,7 @@ const HO_THEMES = {
   'mint': { label: 'Mint', emoji: '🌿', base: 'opera', skin: 'mint', bg: '#e2f2ea', a: '#059669', btn: '#ffffff' },
   'sakura': { label: 'Sakura', emoji: '🌸', base: 'opera', skin: 'sakura', bg: '#fae6ee', a: '#db2777', btn: '#ffffff' },
   'sand': { label: 'Desert', emoji: '🏜', base: 'opera', skin: 'sand', bg: '#f1e7d6', a: '#b45309', btn: '#ffffff' },
+  'concierge': { label: 'Concierge', emoji: '🛎', base: 'opera', skin: 'concierge', bg: '#f3efe8', a: '#8a6d1a', btn: '#ffffff', font: 'Fraunces:opsz,wght@9..144,500;9..144,600' },
   // App styles (themes-pro.css): the whole app dressed like an app people know
   'backtrack': { label: 'BackTrack', emoji: '⌨', group: 'style', base: 'night-ops', skin: 'backtrack', bg: '#090b10', a: '#ff647c', btn: '#ffffff' },
   'notes':    { label: 'Apple Notes', emoji: '📝', group: 'style', base: 'opera', skin: 'notes', bg: '#f6f5f0', a: '#e0a800', btn: '#1c1c1e' },
@@ -669,7 +670,7 @@ document.addEventListener('DOMContentLoaded', () => {
 //  a one-tap way to drop the cache and reload.
 //
 //  Keep in step with CACHE_NAME in sw.js.
-const APP_VERSION = 'v800';
+const APP_VERSION = 'v801';
 window.APP_VERSION = APP_VERSION;   // 'const' is a lexical global, not a window property — expose it so late scripts and guards can read it
 
 async function appForceUpdate() {
