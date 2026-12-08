@@ -213,11 +213,13 @@ function shell(){
   if(rw&&!t.closest('a')){const k=rw.getAttribute('data-olm-key');S.openKey=S.openKey===k?'':k;paint();}
  });
 }
-function open(){
+let lastMount=0;
+// mount is idempotent and safe to call from the app's panel restore (showPanel) as well as the nav.
+function mount(){
+ const n=Date.now();if(n-lastMount<400)return;lastMount=n;
  S.hotel=hid();
- if(typeof showPanel==='function')showPanel('mail');
  // Land at the top of the panel: the app keeps the previous panel's scroll, and a shorter panel would open as a blank void.
- try{const root0=el('olmRoot');let n=root0;while(n&&n.scrollHeight<=n.clientHeight&&n!==D.body)n=n.parentElement;if(n&&n!==D.body)n.scrollTop=0;W.scrollTo(0,0);}catch(_){}
+ try{const root0=el('olmRoot');let x=root0;while(x&&x.scrollHeight<=x.clientHeight&&x!==D.body)x=x.parentElement;if(x&&x!==D.body)x.scrollTop=0;W.scrollTo(0,0);}catch(_){}
  shell();detach();
  if(!S.hotel){S.error='Open your hotel first.';paint();return;}
  listen('outlookMail/last',v=>{S.last=v;paint();});
@@ -225,5 +227,9 @@ function open(){
  listen('outlookMail/summary',v=>{S.summary=v;paint();});
  paint();
 }
-W.OutlookMail={open};
+function open(){
+ if(typeof showPanel==='function')showPanel('mail');
+ mount();
+}
+W.OutlookMail={open,mount};
 })(window,document);
