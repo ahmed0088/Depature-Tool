@@ -35,6 +35,33 @@ function needOf(m){
  if(m.flags&&m.flags.has_attachments)return {t:'Has a file attached.',quiet:true};
  return {t:'Read. Nothing waiting on you.',quiet:true};
 }
+// Strip markdown marks the brain may emit so nothing raw ever shows.
+const cleanMd=t=>String(t||'').replace(/\*\*/g,'').replace(/^\s*[\*\u2022\-]\s+/gm,'').replace(/^\s*#+\s*/gm,'').trim();
+// Turn the brain's grouped text (**URGENT**, * item, final **most important** line) into sections.
+function parseSummary(text){
+ const secs=[],order={URGENT:0,MANAGERS:1,GUESTS:2,REPORTS:3,NEWSLETTERS:4};
+ let cur=null,hero='';
+ for(const raw of String(text||'').split('\n')){
+  const line=raw.trim();if(!line)continue;
+  const h=line.match(/^\*\*\s*([A-Za-z][A-Za-z &]{1,30}?)\s*\*\*:?\s*$/)||line.match(/^#+\s*([A-Za-z][A-Za-z &]{1,30}?)\s*:?\s*$/);
+  const hm=line.match(/most important/i);
+  if(h&&!hm){cur={name:h[1].toUpperCase(),items:[]};secs.push(cur);continue;}
+  if(hm){hero=cleanMd(line).replace(/^The single most important thing to do first:?\s*/i,'');continue;}
+  const item=cleanMd(line);
+  if(!item||/^none\.?$/i.test(item))continue;
+  if(!cur){cur={name:'INBOX',items:[]};secs.push(cur);}
+  cur.items.push(item);
+ }
+ return {secs:secs.filter(x=>x.items.length).sort((a,b)=>(order[a.name]??9)-(order[b.name]??9)),hero};
+}
+function summaryHtml(){
+ const {secs,hero}=parseSummary(S.summary&&S.summary.text);
+ if(!secs.length&&!hero)return `<div class="olm-sumtext">${esc(cleanMd(S.summary.text)).replace(/\n/g,'<br>')}</div>`;
+ const cls={URGENT:'urg',MANAGERS:'mgr',GUESTS:'gst',REPORTS:'rep',NEWSLETTERS:'nws'};
+ const lbl={URGENT:'Urgent - act today',MANAGERS:'From managers',GUESTS:'About guests',REPORTS:'Daily reports',NEWSLETTERS:'Newsletters'};
+ return `${hero?`<div class="olm-first"><p class="olm-first-k">DO THIS FIRST</p><p class="olm-first-t">${esc(hero)}</p></div>`:''}
+ ${secs.map(sc=>`<div class="olm-sec ${cls[sc.name]||'rep'}"><div class="olm-sechead"><span class="olm-secdot"></span>${esc(lbl[sc.name]||sc.name)}<em>${sc.items.length}</em></div>${sc.items.map(i=>`<div class="olm-secitem">${esc(i)}</div>`).join('')}</div>`).join('')}`;
+}
 const initials=s=>{const w=String(s||'').trim().split(/\s+/).filter(Boolean);return ((w[0]||'?')[0]+(w.length>1?w[w.length-1][0]:'')).toUpperCase();};
 function detach(){for(const r of S.refs)r.off();S.refs=[];}
 function listen(path,fn){const r=ref(path);if(!r)return;r.on('value',s=>fn(s.val()),()=>{S.error='Cannot read this hotel’s private mail state.';paint();});S.refs.push(r);}
@@ -54,12 +81,12 @@ function row(m){
   ${m.preview?`<div class="olm-preview"${open?' style="-webkit-line-clamp:6"':''}>${esc(m.preview)}</div>`:''}
   ${chips.length?`<div class="olm-flags">${chips.map(c=>`<span class="olm-flag">${c}</span>`).join('')}</div>`:''}
   <div class="olm-need${need.quiet?' quiet':''}">${esc(need.t)}</div>
-  ${open&&S['sum_'+k]?`<div class="olm-aisum">${esc(S['sum_'+k])}</div>`:''}
+  ${open&&S['sum_'+k]?`<div class="olm-aisum">${esc(cleanMd(S['sum_'+k]))}</div>`:''}
   ${open?`<div class="olm-actions">
    <button class="olm-mini" type="button" data-olm-sum="${esc(k)}" ${busy?'disabled':''}>${busy?'Thinking…':'Summarize this mail'}</button>
    <button class="olm-mini gold" type="button" data-olm-draft="${esc(k)}" ${busy?'disabled':''}>${busy?'Writing…':'Draft a reply'}</button>
    <a class="olm-mini" href="https://outlook.office.com/mail/" target="_blank" rel="noopener">Open in Outlook ↗</a></div>
-  ${draft?`<div class="olm-draft"><div class="olm-draft-head"><b>Draft reply · read it, then copy</b><button class="olm-mini" type="button" data-olm-copy="${esc(k)}">Copy</button></div><div class="olm-draft-text">${esc(draft)}</div><p class="olm-note">Nothing is sent by HotelOps. Paste it in Outlook yourself.</p></div>`:''}`:''}
+  ${draft?`<div class="olm-draft"><div class="olm-draft-head"><b>Draft reply · read it, then copy</b><button class="olm-mini" type="button" data-olm-copy="${esc(k)}">Copy</button></div><div class="olm-draft-text">${esc(cleanMd(draft))}</div><p class="olm-note">Nothing is sent by HotelOps. Paste it in Outlook yourself.</p></div>`:''}`:''}
  </div></div>`;
 }
 function paint(){
@@ -94,26 +121,45 @@ function paintInner(){
  }
  const sumBox=el('olmSummary');
  if(sumBox){
-  if(S.summarizing)sumBox.innerHTML='<div class="olm-sumcard"><div class="olm-sumhead">Summarizing your mails…</div><p class="olm-note">The assistant is reading the list. About ten seconds.</p></div>';
-  else if(S.summary&&S.summary.text)sumBox.innerHTML=`<div class="olm-sumcard"><div class="olm-sumhead">Inbox summary · ${stamp(S.summary.at)}</div><div class="olm-sumtext">${esc(S.summary.text).replace(/\n/g,'<br>')}</div></div>`;
+  if(S.summarizing)sumBox.innerHTML=`<div class="olm-sumcard"><div class="olm-sumhead">Summarizing your mails${S.sumProgress?' · '+esc(S.sumProgress):'…'}</div><p class="olm-note">Reading every mail, not just the first screen. The first run can take up to a minute.</p></div>`;
+  else if(S.summary&&S.summary.text)sumBox.innerHTML=`<div class="olm-sumcard"><div class="olm-sumhead"><span class="olm-sumico" aria-hidden="true">✨</span>Inbox summary · ${stamp(S.summary.at)}</div>${summaryHtml()}</div>`;
   else sumBox.innerHTML='';
  }
  const err=el('olmError');if(err){err.hidden=!S.error;err.textContent=S.error||'';}
  const btn=el('olmRefresh');if(btn){btn.disabled=!!running;btn.textContent=running?'Reading your inbox…':'Read my inbox';}
- const sb=el('olmSummarize');if(sb){sb.disabled=!!running||S.summarizing||!(S.msgs&&Object.keys(S.msgs).length);sb.textContent=S.summarizing?'Summarizing…':'Summarize my mails';}
+ const sb=el('olmSummarize');if(sb){sb.disabled=!!running||S.summarizing||!(S.msgs&&Object.keys(S.msgs).length);sb.textContent=S.summarizing?(S.sumProgress?('Summarizing '+S.sumProgress):'Summarizing…'):'Summarize my mails';}
 }
 async function summarize(){
  if(S.summarizing)return;
  const msgs=S.msgs?Object.values(S.msgs):[];
  if(!msgs.length){S.error='Read the inbox first.';paint();return;}
- S.summarizing=true;S.error='';paint();
+ S.summarizing=true;S.error='';S.sumProgress='';paint();
+ const lineOf=(m,i)=>`${i+1}. From: ${m.sender} | Subject: ${m.subject||'(none)'} | ${String(m.preview||'').slice(0,120)}${m.unread?' | UNREAD':''}${m.flags&&m.flags.flagged?' | FLAGGED':''}`;
+ const GROUP_RULE='Group these mails under exactly these headings, each on its own line: **URGENT** (act today), **MANAGERS** (from managers or colleagues), **GUESTS** (about guests), **REPORTS** (automatic daily reports), **NEWSLETTERS** (marketing or news). Under each heading one short bullet per mail, starting with * : what it is + what to do. Skip a heading that has no mails.';
  try{
-  const lines=msgs.map((m,i)=>`${i+1}. From: ${m.sender} | Subject: ${m.subject||'(none)'} | ${String(m.preview||'').slice(0,140)}${m.unread?' | UNREAD':''}${m.flags&&m.flags.flagged?' | FLAGGED':''}`).join('\n');
-  const q='Here is my work inbox right now:\n'+lines+'\n\nGroup these mails under: URGENT (act today), MANAGERS (from managers or colleagues), GUESTS (about guests), REPORTS (automatic daily reports), NEWSLETTERS (marketing or news). One short line per mail: what it is + what to do. End with one line: the single most important thing to do first.';
-  const text=await brain(q,MAIL_SYS);
-  await ref('outlookMail/summary').set({at:Date.now(),text});
+  // pack all mails into chunks that fit the brain's question limit
+  const chunks=[];let cur=[],len=0;
+  msgs.forEach((m,i)=>{const l=lineOf(m,i);if(len+l.length>3800&&cur.length){chunks.push(cur);cur=[];len=0;}cur.push(l);len+=l.length+1;});
+  if(cur.length)chunks.push(cur);
+  const parts=[];
+  for(let c=0;c<chunks.length;c++){
+   S.sumProgress=chunks.length>1?`Part ${c+1} of ${chunks.length}…`:'';paint();
+   const q='Here is '+(chunks.length>1?`part ${c+1} of ${chunks.length} of `:'')+'my work inbox ('+msgs.length+' mails total):\n'+chunks[c].join('\n')+'\n\n'+GROUP_RULE;
+   parts.push(await brain(q,MAIL_SYS));
+  }
+  let text;
+  if(parts.length===1){
+   S.sumProgress='Finishing…';paint();
+   text=await brain('Here is a grouped summary of my inbox:\n'+parts[0].slice(0,4500)+'\n\nEnd with one final line starting exactly with: The single most important thing to do first: (pick the one action that matters most). Keep the rest unchanged.',MAIL_SYS).catch(()=>parts[0]);
+   if(!/most important/i.test(text))text=parts[0]+'\n**The single most important thing to do first:** open the urgent group above.';
+  }else{
+   S.sumProgress='Pulling it together…';paint();
+   const merged=parts.map((p,i)=>`Part ${i+1}:\n${p.slice(0,2600)}`).join('\n\n').slice(0,5200);
+   text=await brain('Merge these grouped summaries of one inbox into one clean summary. Dedupe repeated mails. '+GROUP_RULE+' End with one final line starting exactly with: The single most important thing to do first:\n\n'+merged,MAIL_SYS);
+  }
+  await ref('outlookMail/summary').set({at:Date.now(),text,count:msgs.length});
  }catch(e){S.error=String(e.message||e);}
- S.summarizing=false;paint();
+ S.summarizing=false;S.sumProgress='';paint();
 }
 async function mailAction(k,kind){
  const msgs=S.msgs?Object.values(S.msgs):[];

@@ -72,3 +72,26 @@
 .olm-sumhead{font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--olm-accent);margin-bottom:10px}
 .olm-sumtext{font-size:13.5px;line-height:1.75;color:var(--text);overflow-wrap:anywhere}
 @media(max-width:650px){.olm-actions{display:grid;grid-template-columns:1fr}.olm-mini{width:100%}}
+
+/* ── v790: structured pro summary - hero "do this first" + grouped sections ── */
+.olm-sumico{margin-right:6px}
+.olm-first{margin:0 0 14px;padding:14px 16px;border-radius:14px;border:1px solid color-mix(in srgb,var(--olm-gold) 50%,var(--olm-line));background:linear-gradient(135deg,color-mix(in srgb,var(--olm-gold) 16%,var(--card)),color-mix(in srgb,var(--olm-gold) 5%,var(--card)))}
+.olm-first-k{margin:0 0 5px;font-size:10.5px;font-weight:800;letter-spacing:.14em;color:color-mix(in srgb,var(--olm-gold) 75%,#000 15%)}
+.olm-first-t{margin:0;font-size:14.5px;font-weight:650;line-height:1.55;color:var(--text)}
+.olm-sec{margin:0 0 12px;border:1px solid var(--olm-line);border-radius:14px;overflow:hidden;background:var(--card)}
+.olm-sechead{display:flex;align-items:center;gap:8px;padding:10px 14px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--text2);border-bottom:1px solid var(--olm-line);background:color-mix(in srgb,var(--card) 60%,var(--bg,#fff))}
+.olm-sechead em{margin-left:auto;font-style:normal;font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;background:color-mix(in srgb,var(--text2) 12%,transparent);color:var(--text2)}
+.olm-secdot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--text3,#9aa)}
+.olm-sec.urg .olm-secdot{background:var(--olm-rose)}
+.olm-sec.urg .olm-sechead{color:var(--olm-rose)}
+.olm-sec.urg .olm-sechead em{background:color-mix(in srgb,var(--olm-rose) 14%,transparent);color:var(--olm-rose)}
+.olm-sec.mgr .olm-secdot{background:var(--olm-accent)}
+.olm-sec.mgr .olm-sechead{color:var(--olm-accent)}
+.olm-sec.mgr .olm-sechead em{background:color-mix(in srgb,var(--olm-accent) 14%,transparent);color:var(--olm-accent)}
+.olm-sec.gst .olm-secdot{background:var(--olm-teal,#0f9d8a)}
+.olm-sec.gst .olm-sechead{color:var(--olm-teal,#0f9d8a)}
+.olm-sec.gst .olm-sechead em{background:color-mix(in srgb,var(--olm-teal,#0f9d8a) 14%,transparent);color:var(--olm-teal,#0f9d8a)}
+.olm-sec.rep .olm-secdot{background:var(--olm-gold)}
+.olm-sec.rep .olm-sechead em{background:color-mix(in srgb,var(--olm-gold) 16%,transparent)}
+.olm-secitem{padding:10px 14px;font-size:13px;line-height:1.55;color:var(--text);border-bottom:1px solid color-mix(in srgb,var(--olm-line) 55%,transparent)}
+.olm-secitem:last-child{border-bottom:0}
