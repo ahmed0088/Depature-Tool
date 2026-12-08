@@ -14,7 +14,7 @@
 //  clients pick up the new version instead of a stale cache.
 // ═══════════════════════════════════════════════════════════
 
-const CACHE_NAME = 'ibis-ops-shell-v786-ci';
+const CACHE_NAME = 'ibis-ops-shell-v787-ci';
 
 const SHELL_FILES = [
   './',
@@ -73,6 +73,8 @@ const SHELL_FILES = [
   './assets/automation-guides/td.svg',
   './opera-scan.js',
   './opera-scan.css',
+  './outlook-mail.js',
+  './outlook-mail.css',
   './immig-page.css',
   './immig-fixer-core.js',
   './reconcile-core.js',
