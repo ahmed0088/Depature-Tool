@@ -3,7 +3,7 @@
 (function(W,D){
 'use strict';
 const API='https://api.github.com/repos/ahmed0088/Depature-Tool/actions/',KEY='ho_gh_start_key_v1';
-const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:'',actions:{},markAllArmed:0,pins:{},sendArmed:{}};
+const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:'',actions:{},markAllArmed:0,pins:{},sendArmed:{},gymLoaded:false,gymLoading:false,gymMembers:{},gymError:''};
 const el=id=>D.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const db=()=>{try{return W.firebase?.database?.();}catch(_){return null;}};
 const hid=()=>typeof HOTEL_ID!=='undefined'?String(HOTEL_ID||''):'';
@@ -104,6 +104,59 @@ async function queueAction(type,m){
  await ref('outlookMail/actions/'+id).set({type,convid:String(m.convid),msgKey:m._k||'',status:'queued',requestedAt:Date.now()});
  await dispatchActions();
 }
+// Gym & pool: a mail that talks about a membership shows it, and if the member is not on the
+// Gym page yet, "Add to Gym" opens that page's own form, filled. Reads are automatic; the add
+// itself happens only on his tap, reviewed and saved by him in the Gym form. Parsing reuses the
+// Gym page's own reader (hoGymPure.parseEmail), so both places understand the same mails.
+const GYM_STRONG=/\b(gym|pool|fitness|health\s*club|swimming)\b/i;
+const GYM_SOFT=/\bmembership\b/i,GYM_SOFT2=/\b(renew|extend|payment|receipt|subscription|aed|month|valid|expire)/i;
+const isGymMail=m=>{const hay=[m&&m.sender,m&&m.subject,m&&m.preview].map(x=>String(x||'')).join(' ');return GYM_STRONG.test(hay)||(GYM_SOFT.test(hay)&&GYM_SOFT2.test(hay));};
+const gymToday=()=>typeof hoLocalISO==='function'?hoLocalISO():new Date().toISOString().slice(0,10);
+const gymList=()=>Object.keys(S.gymMembers||{}).map(id=>Object.assign({id},S.gymMembers[id])).filter(x=>x&&x.name);
+async function loadGymMembers(){
+ if(S.gymLoading||S.gymLoaded)return;S.gymLoading=true;
+ try{const s=await ref('gym/members').once('value');S.gymMembers=s.val()||{};S.gymLoaded=true;}
+ catch(e){S.gymError='Could not check the Gym list. Open the Gym page once, then reopen this mail.';}
+ S.gymLoading=false;paint();
+}
+function gymParsed(m){
+ if(!W.hoGymPure)return null;
+ const text=(m.body&&m.body.text)||[m.subject,m.preview].filter(Boolean).join(' - ');
+ return W.hoGymPure.parseEmail(text,gymToday());
+}
+function gymCardHtml(m,k){
+ if(!isGymMail(m))return '';
+ if(!W.hoGymPure||!W.hoGym)return `<div class="olm-gym"><div class="olm-gym-head">🏋️ Gym membership mail</div><p class="olm-note">Open the Gym page to add this membership.</p></div>`;
+ const p=gymParsed(m),hasBody=!!(m.body&&m.body.text),P=W.hoGymPure;
+ if(!p||!p.name)return `<div class="olm-gym"><div class="olm-gym-head">🏋️ Gym membership mail</div>${hasBody?'<p class="olm-note">No member name was found in this mail. Add it by hand on the Gym page.</p>':'<p class="olm-note">The member check runs when the full mail arrives (about a minute).</p>'}</div>`;
+ let inner='';
+ if(S.gymError)inner=`<p class="olm-note">${esc(S.gymError)}</p>`;
+ else if(!S.gymLoaded)inner='<p class="olm-note">Checking the Gym page…</p>';
+ else{
+  const match=P.findMember(gymList(),p.name);
+  const line=`${esc((p.title?p.title+'. ':'')+p.name)} · ${esc(P.TYPES[p.type]||'Gym')} · ${p.action==='extend'?'extension':'new'}${p.len?' · '+esc(P.lenLabel(p.len)):''}${p.start?' · from '+esc(P.fmtD(p.start)):''}${p.end?' to '+esc(P.fmtD(p.end)):''}${p.price?' · AED '+esc(p.price):''}`;
+  if(match){
+   inner=`<p class="olm-gym-line">${line}</p><p class="olm-gym-ok">✓ On the Gym page already: <b>${esc(match.name)}</b>${match.end?' · ends '+esc(P.fmtD(match.end)):''}.</p><div class="olm-gym-btns">${p.action==='extend'?`<button class="olm-mini gold" type="button" data-olm-gymext="${esc(k)}" data-gym-id="${esc(match.id)}">Extend ${esc(match.name)}</button>`:''}<button class="olm-mini" type="button" data-olm-gympage>Open the Gym page</button></div>`;
+  }else{
+   inner=`<p class="olm-gym-line">${line}</p><p class="olm-gym-miss">Not on the Gym page yet.</p><div class="olm-gym-btns"><button class="olm-mini gold" type="button" data-olm-gymadd="${esc(k)}">Add to the Gym page</button></div>`;
+  }
+ }
+ return `<div class="olm-gym"><div class="olm-gym-head">🏋️ Gym membership mail</div>${inner}</div>`;
+}
+function gymAdd(k){
+ const m=findMsg(k);if(!m||!W.hoGym)return;
+ const p=gymParsed(m);if(!p)return;
+ W.hoGym.add({title:p.title,name:p.name,kind:p.kind||'guest',room:p.room,type:p.type,start:p.start||gymToday(),len:p.len||(p.end?'custom':'1m'),end:p.end,price:p.price,idType:p.idType,idNo:p.idType==='eid'?W.hoGymPure.fmtEid(p.idNo):p.idNo,nat:p.nat,phone:p.phone,email:p.email,plate:p.plate});
+}
+function gymExtend(k,id){
+ const m=findMsg(k);if(!m||!W.hoGym||!id)return;
+ const p=gymParsed(m);if(!p)return;
+ if(typeof W.hoGym.state==='function'&&!((W.hoGym.state().members)||{})[id]){S.error='Open the Gym page once, then extend from here.';paint();return;}
+ const t=gymToday(),mm=(S.gymMembers||{})[id];
+ const on=mm&&W.hoGymPure.isIso(mm.end)&&mm.end>=t;
+ const mode=p.start&&p.start!==t?'date':on?'after':'today';
+ W.hoGym.extend(id,{len:p.len||'30d',mode,date:p.start,end:p.len==='custom'?p.end:'',price:p.price});
+}
 // Pinned mails float to the top. In-app organizing only: the pin lives in HotelOps, never in Outlook.
 function togglePin(k){
  const m=findMsg(k);if(!m||!m._k)return;
@@ -118,6 +171,7 @@ const byPinThenTime=(a,b)=>((pinned(b)?1:0)-(pinned(a)?1:0))||((b.lastSeen||0)-(
 async function openTapped(k){
  const m=findMsg(k);if(!m)return;
  try{
+  if(isGymMail(m))loadGymMembers();
   if(!(m.body&&m.body.text))await queueAction('openBody',m);
   if(m.unread)await queueAction('markRead',m);
  }catch(e){S.error=String(e.message||e);}
@@ -162,6 +216,7 @@ function row(m){
  const act=open?actStatus(m):{text:'',queued:false};
  const chips=[];
  if(fl.has_attachments)chips.push('Attachment');
+ if(isGymMail(m))chips.push('Gym');
  if(fl.pinned)chips.push('Pinned');
  if(fl.replied)chips.push('Replied');
  if(fl.forwarded)chips.push('Forwarded');
@@ -174,6 +229,7 @@ function row(m){
   ${m.preview?`<div class="olm-preview"${open?' style="-webkit-line-clamp:6"':''}>${esc(m.preview)}</div>`:''}
   ${chips.length?`<div class="olm-flags">${chips.map(c=>`<span class="olm-flag">${c}</span>`).join('')}</div>`:''}
   <div class="olm-need${need.quiet?' quiet':''}">${esc(need.t)}</div>
+  ${open?gymCardHtml(m,k):''}
   ${open?`<div class="olm-full">${m.body&&m.body.text?esc(m.body.text).replace(/\n/g,'<br>'):'<p class="olm-note">Opening the full mail… it appears here after the cloud run (about a minute).</p>'}</div>`:''}
   ${open&&S['sum_'+k]?`<div class="olm-aisum">${esc(cleanMd(S['sum_'+k]))}</div>`:''}
   ${open&&act.text?`<p class="olm-act-status">${esc(act.text)}</p>`:''}
@@ -320,6 +376,9 @@ function shell(){
   const sum=t.closest('[data-olm-sum]'),dr=t.closest('[data-olm-draft]'),cp=t.closest('[data-olm-copy]'),arch=t.closest('[data-olm-arch]'),rw=t.closest('.olm-row');
   if(sum){mailAction(sum.getAttribute('data-olm-sum'),'sum');return;}
   if(arch){archiveMail(arch.getAttribute('data-olm-arch'));return;}
+  const ga=t.closest('[data-olm-gymadd]');if(ga){gymAdd(ga.getAttribute('data-olm-gymadd'));return;}
+  const ge=t.closest('[data-olm-gymext]');if(ge){gymExtend(ge.getAttribute('data-olm-gymext'),ge.getAttribute('data-gym-id'));return;}
+  const gp=t.closest('[data-olm-gympage]');if(gp){if(typeof showPanel==='function')showPanel('gym');return;}
   const pn=t.closest('[data-olm-pin]');if(pn){togglePin(pn.getAttribute('data-olm-pin'));return;}
   const sd=t.closest('[data-olm-send]');if(sd){sendDraft(sd.getAttribute('data-olm-send'));return;}
   if(dr){mailAction(dr.getAttribute('data-olm-draft'),'draft');return;}
