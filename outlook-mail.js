@@ -63,6 +63,8 @@ function row(m){
  </div></div>`;
 }
 function paint(){
+ try{paintInner();}catch(e){const root=el('olmList');if(root)root.innerHTML='<div class="olm-empty"><p>Something glitched while drawing the list. Close and reopen Mail assistant.</p></div>';}}
+function paintInner(){
  const root=el('olmRoot');if(!root)return;
  const list=el('olmList'),state=el('olmState'),note=el('olmNote');
  const running=S.starting||(S.last&&S.last.state==='running');
@@ -164,6 +166,8 @@ function shell(){
 function open(){
  S.hotel=hid();
  if(typeof showPanel==='function')showPanel('mail');
+ // Land at the top of the panel: the app keeps the previous panel's scroll, and a shorter panel would open as a blank void.
+ try{const root0=el('olmRoot');let n=root0;while(n&&n.scrollHeight<=n.clientHeight&&n!==D.body)n=n.parentElement;if(n&&n!==D.body)n.scrollTop=0;W.scrollTo(0,0);}catch(_){}
  shell();detach();
  if(!S.hotel){S.error='Open your hotel first.';paint();return;}
  listen('outlookMail/last',v=>{S.last=v;paint();});
