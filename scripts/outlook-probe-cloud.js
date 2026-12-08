@@ -44,9 +44,18 @@ async function dumpInbox(page){
    const attrs=first?['aria-label','data-convid','data-item-id','id','tabindex','aria-selected','aria-read','aria-describedby'].reduce((o,a)=>{const v=first.getAttribute(a);if(v)o[a]=String(v).slice(0,60);return o;},{}):{};
    return {counts,rowCount:rows.length,firstText:textOf(first),firstPath:path(first),firstAttrs:attrs,url:location.pathname};
   }).catch(()=>null);
-  if(s){best=s;if((s.rowCount||0)>0)break;}
+  if(s){best=s;if((s.counts&&s.counts.convid||0)>2)break;}
   await delay(3000);
  }
+ // Per-row internals of the real mail list (listbox options with data-convid), first 12.
+ const rowsDetail=await page.evaluate(()=>{
+  const rows=[...document.querySelectorAll('[role="listbox"] [role="option"][data-convid]')].slice(0,12);
+  return rows.map(r=>{
+   const lines=String(r.innerText||'').split('\n').map(x=>x.trim()).filter(Boolean).slice(0,8);
+   const spans=[...r.querySelectorAll('span,div')].slice(0,25).map(el=>{const t=String(el.childElementCount===0?el.innerText||'':'').replace(/\s+/g,' ').trim().slice(0,40);return t;}).filter(Boolean);
+   return {convid:String(r.getAttribute('data-convid')||'').slice(0,40),aria:String(r.getAttribute('aria-label')||'').slice(0,160),lines,unread:/unread/i.test(String(r.getAttribute('aria-label')||''))||!!r.querySelector('[aria-label*="unread" i]'),childCount:r.querySelectorAll('*').length};
+  });
+ }).catch(()=>[]);
  const skeleton=await page.evaluate(()=>{
   const main=document.querySelector('div[role="main"],#app')||document.body;
   const out=[];
@@ -64,7 +73,7 @@ async function dumpInbox(page){
   walk(main,0);
   return out.join('\n').slice(0,12000);
  }).catch(()=>'');
- return {at:Date.now(),...(best||{}),skeleton};
+ return {at:Date.now(),...(best||{}),skeleton,rowsDetail};
 }
 
 const isInbox=s=>s&&OWA_HOST.test(s.host)&&s.appShell&&s.mailTitle&&!s.login;
@@ -138,7 +147,7 @@ async function main(){
   stage='saving session';
   try{const keep=sessionForSave(await ctx.storageState());if(keep)await FB.put('outlookProbeSession/'+hotel,keep);}catch(_){}
   stage='reading inbox structure';
-  try{const dom=await dumpInbox(page);await FB.put('outlookProbe/dom',dom);say('probe: inbox structure saved ('+String((dom&&dom.rowCount)||0)+' rows visible)');}catch(e){say('probe: structure dump skipped: '+String(e&&e.message||'').slice(0,80));}
+  try{const dom=await dumpInbox(page);await FB.put('outlookProbe/dom2',dom);say('probe: inbox structure saved ('+String((dom&&dom.rowCount)||0)+' rows visible)');}catch(e){say('probe: structure dump skipped: '+String(e&&e.message||'').slice(0,80));}
   stage='finished';
   const rows=inbox&&Number.isInteger(inbox.rows)?inbox.rows:0;
   await write({state:'done',finishedAt:Date.now(),reusedSession:reused,rows,durationMs:Date.now()-started,note:reused?'Outlook opened with the saved Opera-scan sign-in. No approval was needed.':'Outlook opened after one fresh Microsoft sign-in. Later runs should reuse it.'});
