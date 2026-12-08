@@ -3,7 +3,7 @@
 (function(W,D){
 'use strict';
 const API='https://api.github.com/repos/ahmed0088/Depature-Tool/actions/',KEY='ho_gh_start_key_v1';
-const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:'',actions:{},markAllArmed:0};
+const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:'',actions:{},markAllArmed:0,pins:{},sendArmed:{}};
 const el=id=>D.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const db=()=>{try{return W.firebase?.database?.();}catch(_){return null;}};
 const hid=()=>typeof HOTEL_ID!=='undefined'?String(HOTEL_ID||''):'';
@@ -24,6 +24,19 @@ async function brain(q,system){
 const MAIL_SYS='You are the mail assistant of Ahmed, the duty manager of ibis Styles Dubai Deira. Answer in simple, short English. Be concrete. Never invent mail content that is not given to you.';
 // Important = needs his eyes first: unread or flagged. These lead the list.
 const important=m=>!!(m&&(m.unread||m.flags&&m.flags.flagged));
+// Mail-client tabs: rule-based, reads only. Urgent = unread or flagged (leads); Managers = Accor
+// colleagues; Guests = the booking channels; Newsletters = bulk senders. Everything else lives in All.
+const OTA=/booking\.com|expedia|trip\.com|agoda|hrs\.com|hotelbeds|guest/i;
+const BULK=/no-reply|noreply|donotreply|newsletter|notification|promo|marketing|updates@|reports@/i;
+function tabOf(m){
+ const sender=String(m&&m.sender||'');
+ if(important(m))return 'urgent';
+ if(/@accor\.com/i.test(sender))return 'managers';
+ if(OTA.test(sender))return 'guests';
+ if(BULK.test(sender))return 'newsletters';
+ return 'other';
+}
+const TABS=[['all','All'],['urgent','Urgent'],['managers','Managers'],['guests','Guests'],['newsletters','Newsletters']];
 // What each mail needs, first pass (plain rules; AI wording arrives with the brain milestone).
 function needOf(m){
  if(!m)return {t:'',quiet:true};
@@ -90,12 +103,37 @@ async function queueAction(type,m){
  await ref('outlookMail/actions/'+id).set({type,convid:String(m.convid),msgKey:m._k||'',status:'queued',requestedAt:Date.now()});
  await dispatchActions();
 }
+// Pinned mails float to the top. In-app organizing only: the pin lives in HotelOps, never in Outlook.
+function togglePin(k){
+ const m=findMsg(k);if(!m||!m._k)return;
+ const on=!(S.pins&&S.pins[m._k]);
+ ref('outlookMail/pins/'+m._k).set(on?{at:Date.now()}:null).catch(()=>{});
+ if(S.pins){if(on)S.pins[m._k]=true;else delete S.pins[m._k];}
+ paint();
+}
+const pinned=m=>!!(m&&m._k&&S.pins&&S.pins[m._k]);
+const byPinThenTime=(a,b)=>((pinned(b)?1:0)-(pinned(a)?1:0))||((b.lastSeen||0)-(a.lastSeen||0));
 // His tap on a mail opens it: fetch the full text, and mark that one mail read (both approved per-open by him).
 async function openTapped(k){
  const m=findMsg(k);if(!m)return;
  try{
   if(!(m.body&&m.body.text))await queueAction('openBody',m);
   if(m.unread)await queueAction('markRead',m);
+ }catch(e){S.error=String(e.message||e);}
+ paint();
+}
+// Send the AI draft he reviewed, only on his explicit second tap. The worker sends exactly this text.
+async function sendDraft(k){
+ const m=findMsg(k);if(!m)return;
+ const text=String(S.drafts[k]||'').trim();
+ if(!text){S.error='Draft the reply first, read it, then send.';paint();return;}
+ const now=Date.now();
+ if(!S.sendArmed[k]||now-S.sendArmed[k]>8000){S.sendArmed[k]=now;paint();return;}
+ delete S.sendArmed[k];
+ try{
+  const id='oma'+now.toString(36)+Math.random().toString(36).slice(2,6);
+  await ref('outlookMail/actions/'+id).set({type:'sendMail',convid:String(m.convid),msgKey:m._k||'',body:text,status:'queued',requestedAt:now});
+  await dispatchActions();
  }catch(e){S.error=String(e.message||e);}
  paint();
 }
@@ -130,7 +168,7 @@ function row(m){
  return `<div class="olm-row${m.unread?' unread':''}${imp?' imp':''}${open?' open':''}" data-olm-key="${esc(k)}" role="button" tabindex="0">
   <span class="olm-udot" aria-hidden="true"></span>
   <div class="olm-ava" aria-hidden="true">${esc(initials(m.sender))}</div>
-  <div class="olm-body"><div class="olm-top"><span class="olm-sender">${esc(m.sender)}</span><span class="olm-time">${esc(m.timeText||'')}</span></div>
+  <div class="olm-body"><div class="olm-top"><span class="olm-sender">${esc(m.sender)}</span><button class="olm-pin${pinned(m)?' on':''}" type="button" data-olm-pin="${esc(k)}" title="${pinned(m)?'Unpin':'Pin to top'}" aria-label="${pinned(m)?'Unpin this mail':'Pin this mail to the top'}">📌</button><span class="olm-time">${esc(m.timeText||'')}</span></div>
   <div class="olm-subject">${imp?'<span class="olm-star" title="Important">★</span> ':''}${esc(m.subject||'(no subject)')}</div>
   ${m.preview?`<div class="olm-preview"${open?' style="-webkit-line-clamp:6"':''}>${esc(m.preview)}</div>`:''}
   ${chips.length?`<div class="olm-flags">${chips.map(c=>`<span class="olm-flag">${c}</span>`).join('')}</div>`:''}
@@ -143,7 +181,7 @@ function row(m){
    <button class="olm-mini gold" type="button" data-olm-draft="${esc(k)}" ${busy?'disabled':''}>${busy?'Writing…':'Draft a reply'}</button>
    <button class="olm-mini" type="button" data-olm-arch="${esc(k)}" ${act.queued?'disabled':''}>${act.queued?'Working…':'Archive'}</button>
    <a class="olm-mini" href="https://outlook.office.com/mail/" target="_blank" rel="noopener">Open in Outlook ↗</a></div>
-  ${draft?`<div class="olm-draft"><div class="olm-draft-head"><b>Draft reply · read it, then copy</b><button class="olm-mini" type="button" data-olm-copy="${esc(k)}">Copy</button></div><div class="olm-draft-text">${esc(cleanMd(draft))}</div><p class="olm-note">Nothing is sent by HotelOps. Paste it in Outlook yourself.</p></div>`:''}`:''}
+  ${draft?`<div class="olm-draft"><div class="olm-draft-head"><b>Draft reply · read it first</b><span class="olm-draft-tools"><button class="olm-mini" type="button" data-olm-copy="${esc(k)}">Copy</button><button class="olm-mini gold" type="button" data-olm-send="${esc(k)}">${S.sendArmed[k]?'Tap again to send':'Send this reply'}</button></span></div><div class="olm-draft-text">${esc(cleanMd(draft))}</div><p class="olm-note">${m.sentReply?'Sent in Outlook '+stamp(m.sentReply.at)+'.':'Sends from your real Outlook, only when you tap twice. Nothing is sent automatically.'}</p></div>`:''}`:''}
  </div></div>`;
 }
 function paint(){
@@ -156,9 +194,12 @@ function paintInner(){
  let msgs=S.msgs?Object.values(S.msgs):[];
  const q=S.q.trim().toLowerCase();
  if(q)msgs=msgs.filter(m=>(String(m.sender)+' '+String(m.subject)+' '+String(m.preview)).toLowerCase().includes(q));
- const imp=msgs.filter(important).sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0));
- const rest=msgs.filter(m=>!important(m)).sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0));
  const unread=msgs.filter(m=>m.unread).length;
+ const counts={all:msgs.length,urgent:0,managers:0,guests:0,newsletters:0};
+ for(const m of msgs){const tb=tabOf(m);if(counts[tb]!==undefined)counts[tb]++;}
+ counts.urgent=msgs.filter(important).length;
+ const tabs=el('olmTabs');
+ if(tabs)tabs.innerHTML=TABS.map(([v,l])=>`<button class="olm-tab${S.filter===v?' on':''}" type="button" role="tab" aria-selected="${S.filter===v}" data-olm-tab="${v}">${l}${counts[v]?` <em>${counts[v]}</em>`:''}</button>`).join('');
  const badge=el('mailTabCount');if(badge){badge.hidden=!unread;badge.textContent=unread;}
  const stUnread=el('olmStatUnread'),stImp=el('olmStatImp'),stAll=el('olmStatAll');
  if(stUnread)stUnread.textContent=unread;
@@ -168,9 +209,17 @@ function paintInner(){
   if(!msgs.length)list.innerHTML=q?`<div class="olm-empty"><div class="big">⌕</div><p>No mail matches “${esc(S.q.trim())}”.<br>Try another word.</p></div>`:`<div class="olm-empty"><div class="big">✉️</div><p>${running?'Reading your inbox now. This takes about a minute.':'No mails read yet.<br>Tap “Read my inbox” and the latest mails appear here.'}</p></div>`;
   else{
    const groups=[];
-   if(imp.length&&(S.filter==='all'||S.filter==='important'))groups.push(`<div class="olm-group hot">Needs attention · ${imp.length}</div>`+imp.map(row).join(''));
-   if(rest.length&&S.filter==='all')groups.push(`<div class="olm-group">Everything else · ${rest.length}</div>`+rest.map(row).join(''));
-   if(S.filter==='important'&&!imp.length)groups.push('<div class="olm-empty"><div class="big">🌤️</div><p>Nothing needs attention right now.<br>Enjoy the quiet.</p></div>');
+   if(S.filter==='all'){
+    const imp=msgs.filter(important).sort(byPinThenTime);
+    const rest=msgs.filter(m=>!important(m)).sort(byPinThenTime);
+    if(imp.length)groups.push(`<div class="olm-group hot">Needs attention · ${imp.length}</div><div class="olm-list">${imp.map(row).join('')}</div>`);
+    if(rest.length)groups.push(`<div class="olm-group">Everything else · ${rest.length}</div><div class="olm-list">${rest.map(row).join('')}</div>`);
+   }else{
+    const sel=msgs.filter(m=>S.filter==='urgent'?important(m):tabOf(m)===S.filter).sort(byPinThenTime);
+    const name=(TABS.find(t=>t[0]===S.filter)||[])[1]||'';
+    if(sel.length)groups.push(`<div class="olm-group">${name} · ${sel.length}</div><div class="olm-list">${sel.map(row).join('')}</div>`);
+    else groups.push(`<div class="olm-empty"><div class="big">🌤️</div><p>Nothing in ${esc(name)} right now.</p></div>`);
+   }
    list.innerHTML=groups.join('');
   }
  }
@@ -252,22 +301,25 @@ function shell(){
  root.innerHTML=`<header class="olm-hero"><div class="olm-mark" aria-hidden="true">✉️</div><div><p class="olm-eyebrow">OUTLOOK · WORK MAIL</p><h1>Mail assistant</h1><p>Your inbox, read for you. Important mails first, with what each one needs.</p></div><span class="olm-pill" id="olmState">Ready</span></header>
  <div class="olm-main"><section class="olm-card"><div class="olm-heading"><div><h2>Inbox</h2><p id="olmNote"></p></div></div>
  <div class="olm-stats"><div class="olm-stat"><b>Unread</b><strong id="olmStatUnread">0</strong></div><div class="olm-stat hot"><b>Needs attention</b><strong id="olmStatImp">0</strong></div><div class="olm-stat"><b>On the list</b><strong id="olmStatAll">0</strong></div></div>
- <div class="olm-ctl"><button class="btn" type="button" id="olmRefresh">Read my inbox</button><button class="btn alt" type="button" id="olmSummarize">Summarize my mails</button><button class="btn alt" type="button" id="olmMarkAll">Mark all read</button><select id="olmFilter" aria-label="Which mails to show"><option value="all">All mails</option><option value="important">Needs attention only</option></select></div>
+ <div class="olm-ctl"><button class="btn" type="button" id="olmRefresh">Read my inbox</button><button class="btn alt" type="button" id="olmSummarize">Summarize my mails</button><button class="btn alt" type="button" id="olmMarkAll">Mark all read</button></div>
+ <div class="olm-tabs" id="olmTabs" role="tablist"></div>
  <div class="olm-search"><span aria-hidden="true">⌕</span><input id="olmQ" type="search" placeholder="Search sender, subject or words…" autocomplete="off"></div>
  <div id="olmSummary"></div>
  <div id="olmError" class="olm-err" role="alert" hidden></div>
- <div id="olmList" class="olm-list"></div>
+ <div id="olmList"></div>
  <p class="olm-note">Nothing happens by itself: a mail is marked read or archived only when you tap its button. Replies are still yours to send in Outlook.</p></section></div>`;
  el('olmRefresh').onclick=()=>refresh();
  el('olmSummarize').onclick=()=>summarize();
  el('olmMarkAll').onclick=()=>markAllRead();
- el('olmFilter').onchange=e=>{S.filter=e.target.value;paint();};
+ el('olmTabs').addEventListener('click',e=>{const b=e.target.closest('[data-olm-tab]');if(b){S.filter=b.getAttribute('data-olm-tab');paint();}});
  el('olmQ').oninput=e=>{S.q=e.target.value;paint();};
  el('olmList').addEventListener('click',e=>{
   const t=e.target;
   const sum=t.closest('[data-olm-sum]'),dr=t.closest('[data-olm-draft]'),cp=t.closest('[data-olm-copy]'),arch=t.closest('[data-olm-arch]'),rw=t.closest('.olm-row');
   if(sum){mailAction(sum.getAttribute('data-olm-sum'),'sum');return;}
   if(arch){archiveMail(arch.getAttribute('data-olm-arch'));return;}
+  const pn=t.closest('[data-olm-pin]');if(pn){togglePin(pn.getAttribute('data-olm-pin'));return;}
+  const sd=t.closest('[data-olm-send]');if(sd){sendDraft(sd.getAttribute('data-olm-send'));return;}
   if(dr){mailAction(dr.getAttribute('data-olm-draft'),'draft');return;}
   if(cp){const k=cp.getAttribute('data-olm-copy');if(typeof copyToClipboard==='function')copyToClipboard(S.drafts[k]||'',cp,'Copy');return;}
   if(rw&&!t.closest('a')){const k=rw.getAttribute('data-olm-key');const opening=S.openKey!==k;S.openKey=opening?k:'';paint();if(opening)openTapped(k);}
@@ -285,6 +337,7 @@ function mount(){
  listen('outlookMail/last',v=>{S.last=v;paint();});
  listen('outlookMail/msgs',v=>{S.msgs=v||{};for(const [mk,m] of Object.entries(S.msgs)){if(m)m._k=mk;}paint();});
  listen('outlookMail/actions',v=>{S.actions=v||{};paint();});
+ listen('outlookMail/pins',v=>{S.pins=v||{};paint();});
  listen('outlookMail/summary',v=>{S.summary=v;paint();});
  paint();
 }

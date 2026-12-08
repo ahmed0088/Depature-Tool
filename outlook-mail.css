@@ -134,3 +134,15 @@
  .olm-mini{width:100%}
  .olm-full{max-height:280px}
 }
+
+/* ── v796: tabs + pinning + send-on-tap ── */
+.olm-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px;border-bottom:1px solid var(--olm-line);padding-bottom:0}
+.olm-tab{border:0;background:transparent;font:inherit;font-size:13px;font-weight:600;color:var(--olm-sub);padding:8px 12px 9px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.olm-tab em{font-style:normal;font-size:11px;font-weight:700;color:var(--olm-faint);background:#f0efec;border-radius:99px;padding:1px 7px;margin-left:2px}
+.olm-tab.on{color:var(--olm-blue);border-bottom-color:var(--olm-blue)}
+.olm-tab.on em{background:#e8ecfd;color:var(--olm-blue)}
+.olm-tab:hover{color:var(--olm-ink)}
+.olm-pin{flex:none;border:0;background:transparent;font-size:12px;line-height:1;padding:2px 3px;cursor:pointer;opacity:.28;filter:grayscale(1)}
+.olm-pin:hover{opacity:.7}
+.olm-pin.on{opacity:1;filter:none}
+.olm-draft-tools{display:inline-flex;gap:8px}
