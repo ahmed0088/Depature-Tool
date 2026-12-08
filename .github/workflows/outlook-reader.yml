@@ -1,0 +1,41 @@
+name: Outlook reader (cloud)
+run-name: Outlook reader · ${{ inputs.tag }}
+on:
+  workflow_dispatch:
+    inputs:
+      hotel:
+        description: HotelOps workspace for this private reader
+        required: true
+      tag:
+        description: Private reader reference (optional)
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: opera-cloud
+  cancel-in-progress: false
+jobs:
+  reader:
+    if: github.repository == 'ahmed0088/Depature-Tool'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - name: Prepare browser
+        run: |
+          npm install --no-save --no-audit --no-fund playwright-core@1.49.1
+          if [ -x /usr/bin/google-chrome ]; then echo "CHROME_PATH=/usr/bin/google-chrome" >> "$GITHUB_ENV"; else npx playwright-core install --with-deps chromium; fi
+      - name: Read the Outlook inbox list
+        run: node scripts/outlook-reader-cloud.js
+        env:
+          RUN_TAG: ${{ inputs.tag }}
+          HOTELOPS_HOTEL: ${{ inputs.hotel }}
+          OPERA_USER: ${{ secrets.OPERA_USER }}
+          OPERA_PASS: ${{ secrets.OPERA_PASS }}
+          OPERA_TOTP: ${{ secrets.OPERA_TOTP }}
+          HOTELOPS_EMAIL: ${{ secrets.HOTELOPS_EMAIL }}
+          HOTELOPS_PASS: ${{ secrets.HOTELOPS_PASS }}
