@@ -11,7 +11,7 @@ const {fbOpen,NO_PASSKEY,msSignIn,freshTotp,codeFromHotelOps,phoneApprovalFromHo
 const {sessionForSave,sessionForLoad}=require('./opera-scan-cloud');
 const say=m=>console.log(new Date().toISOString().slice(11,19)+'  '+String(m).replace(/\S+@\S+/g,'*@*').slice(0,200));
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
-const LOGIN_HOST=/(^|\.)(login\.microsoftonline\.com|login\.live\.com)$/i,OWA_HOST=/(^|\.)outlook\.(office|office365)\.com$/i;
+const LOGIN_HOST=/(^|\.)(login\.microsoftonline\.com|login\.live\.com)$/i,OWA_HOST=/(^|\.)outlook\.(office|office365|cloud\.microsoft)\.com$/i;
 const OWA_URL='https://outlook.office.com/mail/';
 function pageState(page){
  return page.evaluate(()=>{
