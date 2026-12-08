@@ -147,13 +147,14 @@ async function main(){
    if(/(^|\.)(login\.microsoftonline\.com|login\.live\.com)$/i.test(host)&&await page.locator('input[name="loginfmt"], input[name="passwd"], #i0118, input[name="otc"]').first().isVisible().catch(()=>false))break;
    await delay(1000);
   }
-  if(reused){await write({stage:'signin',note:'Reused the saved sign-in session. No approval needed.'});}
+  if(reused){console.log('session: reused the saved sign-in');await write({stage:'signin',note:'Reused the saved sign-in session. No approval needed.'});}
   else{
+   console.log(savedSession?'session: saved session did not open Opera signed in, fresh sign-in':'session: no saved session, fresh sign-in');
    if(savedSession)await FB.del(sessionKey).catch(()=>{});
    const reportApproval=phoneApprovalFromHotelOps(FB,tag);
    await msSignIn(page,E.OPERA_USER,E.OPERA_PASS,previous=>E.OPERA_TOTP?freshTotp(E.OPERA_TOTP,previous):codeFromHotelOps(FB,previous,tag,{cancel:cancelled}),{authMethod:job.authMethod==='push'?'push':'code',onApproval:async info=>{if(await cancelled())throw Error('SCAN_CANCELLED');return reportApproval(info);},progress:async(stage,note)=>{if(await cancelled())throw Error('SCAN_CANCELLED');await write({stage,note});}});
   }
-  try{const keep=sessionForSave(await ctx.storageState());if(keep)await FB.put(sessionKey,keep);}catch(_){/* keeping the session is best effort */}
+  try{const keep=sessionForSave(await ctx.storageState());if(keep){await FB.put(sessionKey,keep);console.log('session: saved for the next run');}else console.log('session: nothing to save');}catch(_){console.log('session: save failed (keeping the session is best effort)');}
   const [headers,screens]=await Promise.all([FB.get('operaTeach'),FB.get('operaScreens')]);
   const teach={h:{},s:{}};for(const [key,rows] of [['h',headers],['s',screens]])for(const row of Object.values(rows||{}))if(row&&typeof row.k==='string'&&typeof row.v==='string')teach[key][row.k]=row.v;
   await page.evaluate(t=>localStorage.setItem('ho_op_teach',JSON.stringify(t)),teach);
