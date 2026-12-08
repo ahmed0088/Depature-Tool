@@ -3,7 +3,7 @@
 (function(W,D){
 'use strict';
 const API='https://api.github.com/repos/ahmed0088/Depature-Tool/actions/',KEY='ho_gh_start_key_v1';
-const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:''};
+const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:'',actions:{},markAllArmed:0};
 const el=id=>D.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const db=()=>{try{return W.firebase?.database?.();}catch(_){return null;}};
 const hid=()=>typeof HOTEL_ID!=='undefined'?String(HOTEL_ID||''):'';
@@ -66,8 +66,61 @@ const initials=s=>{const w=String(s||'').trim().split(/\s+/).filter(Boolean);ret
 function detach(){for(const r of S.refs)r.off();S.refs=[];}
 function listen(path,fn){const r=ref(path);if(!r)return;r.on('value',s=>fn(s.val()),()=>{S.error='Cannot read this hotel’s private mail state.';paint();});S.refs.push(r);}
 const keyOf=m=>String(m.convid||'').slice(-24)||String(m.sender+'|'+m.subject);
+const findMsg=k=>(S.msgs?Object.values(S.msgs):[]).find(x=>x&&keyOf(x)===k);
+// Latest queued/done/failed action state for one mail, shown under it.
+function actStatus(m){
+ if(!m||!m._k)return {text:'',queued:false};
+ const a=Object.values(S.actions||{}).filter(x=>x&&x.msgKey===m._k).sort((x,y)=>(y.requestedAt||0)-(x.requestedAt||0))[0];
+ if(!a)return {text:'',queued:false};
+ if(a.status==='queued')return {text:'On its way to Outlook, about a minute…',queued:true};
+ if(a.status==='done')return {text:a.type==='archive'?'Archived in Outlook.':(a.type==='markRead'?'Marked read in Outlook.':'Done.'),queued:false};
+ if(a.status==='failed')return {text:'Could not do it in Outlook: '+String(a.error||'please try again'),queued:false};
+ return {text:'',queued:false};
+}
+// Queue one action he explicitly tapped, then start the cloud actions worker (15s dispatch debounce;
+// the worker picks up everything queued, so rapid taps land in one run).
+let lastActDispatch=0;
+async function dispatchActions(){
+ const n=Date.now();if(n-lastActDispatch<15000)return;lastActDispatch=n;
+ await api('workflows/outlook-actions.yml/dispatches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref:'main',inputs:{hotel:S.hotel,tag:'oma'+n.toString(36)}})});
+}
+async function queueAction(type,m){
+ if(!m||!m.convid)return;
+ const id='oma'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+ await ref('outlookMail/actions/'+id).set({type,convid:String(m.convid),msgKey:m._k||'',status:'queued',requestedAt:Date.now()});
+ await dispatchActions();
+}
+// His tap on a mail opens it: fetch the full text, and mark that one mail read (both approved per-open by him).
+async function openTapped(k){
+ const m=findMsg(k);if(!m)return;
+ try{
+  if(!(m.body&&m.body.text))await queueAction('openBody',m);
+  if(m.unread)await queueAction('markRead',m);
+ }catch(e){S.error=String(e.message||e);}
+ paint();
+}
+async function archiveMail(k){
+ const m=findMsg(k);if(!m)return;
+ try{await queueAction('archive',m);}catch(e){S.error=String(e.message||e);}
+ paint();
+}
+// Bulk mark-read: one deliberate tap arms it, the confirming second tap within 6s queues it.
+async function markAllRead(){
+ const unread=(S.msgs?Object.values(S.msgs):[]).filter(m=>m&&m.unread).length;
+ if(!unread){S.error='Everything is already read.';paint();return;}
+ const now=Date.now();
+ if(!S.markAllArmed||now-S.markAllArmed>6000){S.markAllArmed=now;paint();return;}
+ S.markAllArmed=0;
+ try{
+  const id='oma'+now.toString(36)+Math.random().toString(36).slice(2,6);
+  await ref('outlookMail/actions/'+id).set({type:'markAllRead',status:'queued',requestedAt:now});
+  await dispatchActions();
+ }catch(e){S.error=String(e.message||e);}
+ paint();
+}
 function row(m){
  const imp=important(m),need=needOf(m),fl=m.flags||{},k=keyOf(m),open=S.openKey===k,busy=S.busyKey===k;
+ const act=open?actStatus(m):{text:'',queued:false};
  const chips=[];
  if(fl.has_attachments)chips.push('Attachment');
  if(fl.pinned)chips.push('Pinned');
@@ -81,10 +134,13 @@ function row(m){
   ${m.preview?`<div class="olm-preview"${open?' style="-webkit-line-clamp:6"':''}>${esc(m.preview)}</div>`:''}
   ${chips.length?`<div class="olm-flags">${chips.map(c=>`<span class="olm-flag">${c}</span>`).join('')}</div>`:''}
   <div class="olm-need${need.quiet?' quiet':''}">${esc(need.t)}</div>
+  ${open?`<div class="olm-full">${m.body&&m.body.text?esc(m.body.text).replace(/\n/g,'<br>'):'<p class="olm-note">Opening the full mail… it appears here after the cloud run (about a minute).</p>'}</div>`:''}
   ${open&&S['sum_'+k]?`<div class="olm-aisum">${esc(cleanMd(S['sum_'+k]))}</div>`:''}
+  ${open&&act.text?`<p class="olm-act-status">${esc(act.text)}</p>`:''}
   ${open?`<div class="olm-actions">
    <button class="olm-mini" type="button" data-olm-sum="${esc(k)}" ${busy?'disabled':''}>${busy?'Thinking…':'Summarize this mail'}</button>
    <button class="olm-mini gold" type="button" data-olm-draft="${esc(k)}" ${busy?'disabled':''}>${busy?'Writing…':'Draft a reply'}</button>
+   <button class="olm-mini" type="button" data-olm-arch="${esc(k)}" ${act.queued?'disabled':''}>${act.queued?'Working…':'Archive'}</button>
    <a class="olm-mini" href="https://outlook.office.com/mail/" target="_blank" rel="noopener">Open in Outlook ↗</a></div>
   ${draft?`<div class="olm-draft"><div class="olm-draft-head"><b>Draft reply · read it, then copy</b><button class="olm-mini" type="button" data-olm-copy="${esc(k)}">Copy</button></div><div class="olm-draft-text">${esc(cleanMd(draft))}</div><p class="olm-note">Nothing is sent by HotelOps. Paste it in Outlook yourself.</p></div>`:''}`:''}
  </div></div>`;
@@ -119,7 +175,7 @@ function paintInner(){
  }
  if(note){
   const t=S.last&&(S.last.finishedAt||S.last.updatedAt);
-  note.textContent=S.last&&S.last.state==='done'?`Last read ${stamp(t)} · read-only, your mailbox is never changed`:(S.last&&S.last.note)||'Your inbox appears here after the first read';
+  note.textContent=S.last&&S.last.state==='done'?`Last read ${stamp(t)} · marked or archived only when you tap`:(S.last&&S.last.note)||'Your inbox appears here after the first read';
  }
  const sumBox=el('olmSummary');
  if(sumBox){
@@ -130,6 +186,7 @@ function paintInner(){
  const err=el('olmError');if(err){err.hidden=!S.error;err.textContent=S.error||'';}
  const btn=el('olmRefresh');if(btn){btn.disabled=!!running;btn.textContent=running?'Reading your inbox…':'Read my inbox';}
  const sb=el('olmSummarize');if(sb){sb.disabled=!!running||S.summarizing||!(S.msgs&&Object.keys(S.msgs).length);sb.textContent=S.summarizing?(S.sumProgress?('Summarizing '+S.sumProgress):'Summarizing…'):'Summarize my mails';}
+ const ma=el('olmMarkAll');if(ma){const armed=S.markAllArmed&&Date.now()-S.markAllArmed<6000;ma.disabled=!unread;ma.textContent=armed?('Tap again to mark '+unread+' read'):'Mark all read';ma.classList.toggle('gold',!!armed);}
 }
 async function summarize(){
  if(S.summarizing)return;
@@ -194,23 +251,25 @@ function shell(){
  root.innerHTML=`<header class="olm-hero"><div class="olm-mark" aria-hidden="true">✉️</div><div><p class="olm-eyebrow">OUTLOOK · WORK MAIL</p><h1>Mail assistant</h1><p>Your inbox, read for you. Important mails first, with what each one needs.</p></div><span class="olm-pill" id="olmState">Ready</span></header>
  <div class="olm-main"><section class="olm-card"><div class="olm-heading"><div><h2>Inbox</h2><p id="olmNote"></p></div></div>
  <div class="olm-stats"><div class="olm-stat"><b>Unread</b><strong id="olmStatUnread">0</strong></div><div class="olm-stat hot"><b>Needs attention</b><strong id="olmStatImp">0</strong></div><div class="olm-stat"><b>On the list</b><strong id="olmStatAll">0</strong></div></div>
- <div class="olm-ctl"><button class="btn" type="button" id="olmRefresh">Read my inbox</button><button class="btn alt" type="button" id="olmSummarize">Summarize my mails</button><select id="olmFilter" aria-label="Which mails to show"><option value="all">All mails</option><option value="important">Needs attention only</option></select></div>
+ <div class="olm-ctl"><button class="btn" type="button" id="olmRefresh">Read my inbox</button><button class="btn alt" type="button" id="olmSummarize">Summarize my mails</button><button class="btn alt" type="button" id="olmMarkAll">Mark all read</button><select id="olmFilter" aria-label="Which mails to show"><option value="all">All mails</option><option value="important">Needs attention only</option></select></div>
  <div class="olm-search"><span aria-hidden="true">⌕</span><input id="olmQ" type="search" placeholder="Search sender, subject or words…" autocomplete="off"></div>
  <div id="olmSummary"></div>
  <div id="olmError" class="olm-err" role="alert" hidden></div>
  <div id="olmList" class="olm-list"></div>
- <p class="olm-note">Read-only: mails are never moved, marked or answered by HotelOps. AI summaries and draft replies are next.</p></section></div>`;
+ <p class="olm-note">Nothing happens by itself: a mail is marked read or archived only when you tap its button. Replies are still yours to send in Outlook.</p></section></div>`;
  el('olmRefresh').onclick=()=>refresh();
  el('olmSummarize').onclick=()=>summarize();
+ el('olmMarkAll').onclick=()=>markAllRead();
  el('olmFilter').onchange=e=>{S.filter=e.target.value;paint();};
  el('olmQ').oninput=e=>{S.q=e.target.value;paint();};
  el('olmList').addEventListener('click',e=>{
   const t=e.target;
-  const sum=t.closest('[data-olm-sum]'),dr=t.closest('[data-olm-draft]'),cp=t.closest('[data-olm-copy]'),rw=t.closest('.olm-row');
+  const sum=t.closest('[data-olm-sum]'),dr=t.closest('[data-olm-draft]'),cp=t.closest('[data-olm-copy]'),arch=t.closest('[data-olm-arch]'),rw=t.closest('.olm-row');
   if(sum){mailAction(sum.getAttribute('data-olm-sum'),'sum');return;}
+  if(arch){archiveMail(arch.getAttribute('data-olm-arch'));return;}
   if(dr){mailAction(dr.getAttribute('data-olm-draft'),'draft');return;}
   if(cp){const k=cp.getAttribute('data-olm-copy');if(typeof copyToClipboard==='function')copyToClipboard(S.drafts[k]||'',cp,'Copy');return;}
-  if(rw&&!t.closest('a')){const k=rw.getAttribute('data-olm-key');S.openKey=S.openKey===k?'':k;paint();}
+  if(rw&&!t.closest('a')){const k=rw.getAttribute('data-olm-key');const opening=S.openKey!==k;S.openKey=opening?k:'';paint();if(opening)openTapped(k);}
  });
 }
 let lastMount=0;
@@ -223,7 +282,8 @@ function mount(){
  shell();detach();
  if(!S.hotel){S.error='Open your hotel first.';paint();return;}
  listen('outlookMail/last',v=>{S.last=v;paint();});
- listen('outlookMail/msgs',v=>{S.msgs=v||{};paint();});
+ listen('outlookMail/msgs',v=>{S.msgs=v||{};for(const [mk,m] of Object.entries(S.msgs)){if(m)m._k=mk;}paint();});
+ listen('outlookMail/actions',v=>{S.actions=v||{};paint();});
  listen('outlookMail/summary',v=>{S.summary=v;paint();});
  paint();
 }

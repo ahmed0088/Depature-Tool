@@ -101,3 +101,5 @@
 .olm-search span{font-size:18px;color:var(--text3,var(--text2))}
 .olm-search input{flex:1;border:0;outline:0;background:transparent;padding:11px 0;font:inherit;font-size:14px;color:var(--text)}
 .olm-search:focus-within{border-color:color-mix(in srgb,var(--olm-accent) 55%,var(--olm-line))}
+.olm-full{margin:10px 0 2px;padding:12px 14px;border:1px solid var(--olm-line,#e5e0d5);border-radius:12px;background:var(--bg,#fbfaf7);font-size:13.5px;line-height:1.55;max-height:300px;overflow:auto;white-space:normal}
+.olm-act-status{margin:8px 2px 0;font-size:12px;font-weight:600;color:var(--muted,#8a8578)}
