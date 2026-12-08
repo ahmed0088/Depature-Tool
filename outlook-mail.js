@@ -427,5 +427,24 @@ function open(){
  if(typeof showPanel==='function')showPanel('mail');
  mount();
 }
+// Phone: a proper "Mail assistant" tile in the More sheet (icon, label, unread badge).
+function addMoreTile(){
+ try{
+  const grid=document.querySelector('#mobMoreDrawer .mob-more-grid, .mob-more-grid');
+  if(!grid)return false;
+  let b=grid.querySelector('.mob-more-item[data-panel="mail"]');
+  if(!b){
+   b=document.createElement('button');b.className='mob-more-item';b.dataset.panel='mail';b.type='button';
+   b.setAttribute('onclick',"OutlookMail.open();(typeof closeMobMore==='function'?closeMobMore:function(){})()");
+   b.innerHTML='<span class="mob-item-icon">\u2709\uFE0F</span><span class="mob-more-badge" id="mob-badge-mail"></span>Mail assistant';
+   grid.insertBefore(b,grid.firstChild);
+   if(typeof hoApplyIcons==='function')try{hoApplyIcons();}catch(e){}
+  }
+  const src=el('mailTabCount'),bd=b.querySelector('.mob-more-badge');
+  if(src&&bd){const sync=()=>{bd.textContent=src.hidden?'':src.textContent;};sync();if(!src._olmObs){src._olmObs=1;new MutationObserver(sync).observe(src,{attributes:true,childList:true,characterData:true,subtree:true});}}
+  return true;
+ }catch(e){return false;}
+}
+let _tries=0;(function wait(){if(!addMoreTile()&&_tries++<40)setTimeout(wait,500);else setTimeout(addMoreTile,3000);})();
 W.OutlookMail={open,mount};
 })(window,document);

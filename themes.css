@@ -497,3 +497,5 @@ html[data-skin="concierge"] .nav-item.active::before { background: #8a6d1a !impo
 html[data-skin="concierge"] .nav-item.active .nav-badge { background: #8a6d1a !important; color: #ffffff !important; }
 html[data-skin="concierge"] .mob-nav-btn.active .mob-nav-icon, html[data-skin="concierge"] .mob-nav-btn.active .mob-nav-lbl { color: #8a6d1a !important; }
 html[data-skin="concierge"] .panel h1, html[data-skin="concierge"] .panel h2, html[data-skin="concierge"] .ho-greet, html[data-skin="concierge"] .greet-title { font-family: "Fraunces", Georgia, serif; letter-spacing: -0.01em; }
+html[data-skin="concierge"] .tb-away:not(.on), html[data-skin="concierge"] .tb-away:not(.on) .tba-ic { color: #3d4454 !important; }
+html[data-skin="concierge"] #authUserPill, html[data-skin="concierge"] #authUserPill * { color: #1f2430 !important; }
