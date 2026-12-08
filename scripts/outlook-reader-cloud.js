@@ -108,14 +108,14 @@ async function main(){
  const hotel=String(E.HOTELOPS_HOTEL||'').trim();
  if(!hotel)throw Error('HOTELOPS_HOTEL is missing.');
  for(const k of ['OPERA_USER','OPERA_PASS'])if(!E[k])throw Error('The Microsoft account secrets are missing.');
- const FB=await fbOpen();
+ const FB=await fbOpen(),PV=FB.priv;
  const key='outlookMail/last';
  const started=Date.now();
  let browser=null,stage='starting';
- const write=patch=>FB.patch(key,{tag,hotel,stage,updatedAt:Date.now(),...patch}).catch(()=>{});
+ const write=patch=>PV.patch(key,{tag,hotel,stage,updatedAt:Date.now(),...patch}).catch(()=>{});
  try{
   await write({at:started,state:'running',note:'Reading the Outlook inbox list.'});
-  let saved=sessionForLoad(await FB.get('outlookProbeSession/'+hotel).catch(()=>null));
+  let saved=sessionForLoad(await PV.get('outlookProbeSession/'+hotel).catch(()=>null));
   if(!saved)saved=sessionForLoad(await FB.get('operaScanSession/'+hotel).catch(()=>null));
   const {chromium}=require('playwright-core');
   browser=await chromium.launch({executablePath:[E.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&fs.existsSync(p)),headless:true,args:['--no-sandbox']});
@@ -148,14 +148,14 @@ async function main(){
    await signIn.catch(()=>{});
   }
   stage='saving session';
-  try{const keep=sessionForSave(await ctx.storageState());if(keep)await FB.put('outlookProbeSession/'+hotel,keep);}catch(_){}
+  try{const keep=sessionForSave(await ctx.storageState());if(keep)await PV.put('outlookProbeSession/'+hotel,keep);}catch(_){}
   stage='reading mails';
   const rows=await readAllRows(page,MAX_MAILS);
   say('reader: '+rows.length+' mails on the inbox list (deep read)');
   stage='storing';
   // one fetch for every previous record, then parallel writes in small batches - much faster
   // than a get+put per mail, which used to be the slowest part of the run.
-  const existing=await FB.get('outlookMail/msgs').catch(()=>null)||{};
+  const existing=await PV.get('outlookMail/msgs').catch(()=>null)||{};
   const live=new Set(rows.map(m=>keyOf(m.convid)));
   let fresh=0;
   const now=Date.now();
@@ -169,7 +169,7 @@ async function main(){
   }
   // drop records for mails no longer on the list (kept out of the inbox view)
   for(const k of Object.keys(existing)){if(!live.has(k))jobs.push(['outlookMail/msgs/'+k,null]);}
-  for(let i=0;i<jobs.length;i+=12)await Promise.all(jobs.slice(i,i+12).map(([p,v])=>v===null?FB.del(p).catch(()=>{}):FB.put(p,v).catch(()=>{})));
+  for(let i=0;i<jobs.length;i+=12)await Promise.all(jobs.slice(i,i+12).map(([p,v])=>v===null?PV.del(p).catch(()=>{}):PV.put(p,v).catch(()=>{})));
   stage='finished';
   await write({state:'done',finishedAt:Date.now(),reusedSession:reused,count:rows.length,fresh,durationMs:Date.now()-started,note:'Whole inbox list read ('+rows.length+' mails). Nothing in the mailbox was touched.'});
   say('reader: done. '+rows.length+' mails stored, '+fresh+' new.');

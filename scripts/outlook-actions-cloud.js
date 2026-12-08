@@ -202,14 +202,14 @@ async function main(){
  const hotel=String(E.HOTELOPS_HOTEL||'').trim();
  if(!hotel)throw Error('HOTELOPS_HOTEL is missing.');
  for(const k of ['OPERA_USER','OPERA_PASS'])if(!E[k])throw Error('The Microsoft account secrets are missing.');
- const FB=await fbOpen();
+ const FB=await fbOpen(),PV=FB.priv;
  const key='outlookMail/actionsRun';
  const started=Date.now();
  let browser=null,stage='starting';
- const write=patch=>FB.patch(key,{tag,hotel,stage,updatedAt:Date.now(),...patch}).catch(()=>{});
- const finish=(id,patch)=>FB.patch('outlookMail/actions/'+id,{...patch,finishedAt:Date.now()}).catch(()=>{});
+ const write=patch=>PV.patch(key,{tag,hotel,stage,updatedAt:Date.now(),...patch}).catch(()=>{});
+ const finish=(id,patch)=>PV.patch('outlookMail/actions/'+id,{...patch,finishedAt:Date.now()}).catch(()=>{});
  try{
-  const queued=Object.entries(await FB.get('outlookMail/actions').catch(()=>null)||{})
+  const queued=Object.entries(await PV.get('outlookMail/actions').catch(()=>null)||{})
    .filter(([,a])=>a&&a.status==='queued')
    .sort((a,b)=>(a[1].requestedAt||0)-(b[1].requestedAt||0));
   if(!queued.length){await write({at:started,state:'done',finishedAt:Date.now(),count:0,note:'No queued mail actions.'});say('actions: nothing queued.');return;}
@@ -218,7 +218,7 @@ async function main(){
   }
   const todo=queued.filter(([,a])=>ALLOWED.includes(a&&a.type));
   await write({at:started,state:'running',count:todo.length,note:'Doing '+todo.length+' mail action(s) he tapped in HotelOps.'});
-  let saved=sessionForLoad(await FB.get('outlookProbeSession/'+hotel).catch(()=>null));
+  let saved=sessionForLoad(await PV.get('outlookProbeSession/'+hotel).catch(()=>null));
   if(!saved)saved=sessionForLoad(await FB.get('operaScanSession/'+hotel).catch(()=>null));
   const {chromium}=require('playwright-core');
   browser=await chromium.launch({executablePath:[E.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&fs.existsSync(p)),headless:true,args:['--no-sandbox']});
@@ -251,7 +251,7 @@ async function main(){
    await signIn.catch(()=>{});
   }
   stage='saving session';
-  try{const keep=sessionForSave(await ctx.storageState());if(keep)await FB.put('outlookProbeSession/'+hotel,keep);}catch(_){}
+  try{const keep=sessionForSave(await ctx.storageState());if(keep)await PV.put('outlookProbeSession/'+hotel,keep);}catch(_){}
   stage='waiting for the mail list';
   let rowsReady=await waitRows(page);
   if(!rowsReady){
@@ -282,7 +282,7 @@ async function main(){
   stage='doing actions';
   let done=0,failed=0;
   const msgKeyByConvid=async convid=>{
-   const msgs=await FB.get('outlookMail/msgs').catch(()=>null)||{};
+   const msgs=await PV.get('outlookMail/msgs').catch(()=>null)||{};
    const hit=Object.entries(msgs).find(([,m])=>m&&m.convid===convid);
    return hit?hit[0]:keyOf(convid);
   };
@@ -300,8 +300,8 @@ async function main(){
      await delay(2500);
      const left=await page.evaluate(()=>[...document.querySelectorAll('[role="listbox"] [role="option"][data-convid]')].filter(el=>/\bUnread\b/.test(String(el.getAttribute('aria-label')||''))).length).catch(()=>-1);
      if(left>0)throw Error(left+' mail(s) still show unread after the mark-all command.');
-     const msgs=await FB.get('outlookMail/msgs').catch(()=>null)||{};
-     for(const [k,m] of Object.entries(msgs)){if(m&&m.unread)await FB.patch('outlookMail/msgs/'+k,{unread:false}).catch(()=>{});}
+     const msgs=await PV.get('outlookMail/msgs').catch(()=>null)||{};
+     for(const [k,m] of Object.entries(msgs)){if(m&&m.unread)await PV.patch('outlookMail/msgs/'+k,{unread:false}).catch(()=>{});}
      await finish(id,{status:'done'});
      done++;
      continue;
@@ -314,13 +314,13 @@ async function main(){
     if(t==='markRead'){
      const ok=await markOneRead(page,convid);
      if(!ok)throw Error('Outlook did not confirm the mail as read.');
-     await FB.patch('outlookMail/msgs/'+msgKey,{unread:false}).catch(()=>{});
+     await PV.patch('outlookMail/msgs/'+msgKey,{unread:false}).catch(()=>{});
      await finish(id,{status:'done'});
      done++;
     }else if(t==='archive'){
      const ok=await archiveOne(page,convid);
      if(!ok)throw Error('Outlook did not confirm the archive.');
-     await FB.del('outlookMail/msgs/'+msgKey).catch(()=>{});
+     await PV.del('outlookMail/msgs/'+msgKey).catch(()=>{});
      await finish(id,{status:'done'});
      done++;
     }else if(t==='sendMail'){
@@ -329,14 +329,14 @@ async function main(){
      if(text.length>4000)throw Error('The queued reply is too long.');
      const ok=await sendOne(page,convid,text);
      if(!ok)throw Error('Outlook did not confirm the send.');
-     await FB.patch('outlookMail/msgs/'+msgKey,{sentReply:{at:Date.now()}}).catch(()=>{});
+     await PV.patch('outlookMail/msgs/'+msgKey,{sentReply:{at:Date.now()}}).catch(()=>{});
      await finish(id,{status:'done'});
      done++;
     }else if(t==='openBody'){
      await clickRow(page,convid);
      const text=await readBody(page);
      if(!text||text.length<20)throw Error('The full mail text did not load in Outlook.');
-     await FB.patch('outlookMail/msgs/'+msgKey,{body:{text,at:Date.now()}}).catch(()=>{});
+     await PV.patch('outlookMail/msgs/'+msgKey,{body:{text,at:Date.now()}}).catch(()=>{});
      await finish(id,{status:'done'});
      done++;
     }

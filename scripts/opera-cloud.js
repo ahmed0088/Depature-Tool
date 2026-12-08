@@ -57,7 +57,13 @@ async function fbOpen() {
   const request=async(p,method,value)=>{const response=await fetch(at(p),{method,...(value===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(value)})});if(!response.ok)throw Error('HotelOps could not '+(method==='GET'?'read':'save')+' the private automation state ('+response.status+'). Check the worker account’s database access.');return response.json().catch(()=>null);};
   // the signed-in user's own phone setup (waGuard/{uid}/...), the same one the app's alerts use; null when unreadable
   const mine=async p=>{try{const x=await fetch(db+'/waGuard/'+a.localId+'/'+p+'.json?auth='+a.idToken);return x.ok?await x.json():null;}catch(_){return null;}};
-  return {get:p=>request(p,'GET'),put:(p,v)=>request(p,'PUT',v),patch:(p,v)=>request(p,'PATCH',v),del:p=>request(p,'DELETE'),mine};
+  // Owner-only mail space: ownerPrivate/<owner uid>/... The database rules let only the owner's own accounts touch it,
+  // so Outlook mail, the action queue and the Outlook login session never sit where other staff accounts can read them.
+  const OWNER=String(E.HOTELOPS_OWNER_UID||'5Edye5HDQtOwFRIAgChfv7pessJ3').trim();
+  const pat = p => db + '/ownerPrivate/' + OWNER + '/' + p + '.json?auth=' + a.idToken;
+  const prequest=async(p,method,value)=>{const response=await fetch(pat(p),{method,...(value===undefined?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify(value)})});if(!response.ok)throw Error('HotelOps could not '+(method==='GET'?'read':'save')+' the owner-only mail space ('+response.status+').');return response.json().catch(()=>null);};
+  const priv={get:p=>prequest(p,'GET'),put:(p,v)=>prequest(p,'PUT',v),patch:(p,v)=>prequest(p,'PATCH',v),del:p=>prequest(p,'DELETE')};
+  return {get:p=>request(p,'GET'),put:(p,v)=>request(p,'PUT',v),patch:(p,v)=>request(p,'PATCH',v),del:p=>request(p,'DELETE'),mine,priv};
 }
 // HotelOps waits five minutes for a CURRENT code; this never extends the provider's code validity.
 const CODE_WAIT_MS=5*60*1000;

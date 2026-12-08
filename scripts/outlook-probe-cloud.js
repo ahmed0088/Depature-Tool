@@ -97,7 +97,7 @@ async function main(){
  const key='outlookProbe/last';
  const started=Date.now();
  let browser=null,reused=false,stage='starting';
- const write=patch=>FB.patch(key,{tag,hotel,stage,updatedAt:Date.now(),...patch}).catch(()=>{});
+ const write=patch=>FB.priv.patch(key,{tag,hotel,stage,updatedAt:Date.now(),...patch}).catch(()=>{});
  try{
   await write({at:started,state:'running',note:'Opening Outlook web.'});
   const saved=sessionForLoad(await FB.get('operaScanSession/'+hotel).catch(()=>null));
@@ -145,9 +145,9 @@ async function main(){
    await signIn.catch(()=>{});
   }
   stage='saving session';
-  try{const keep=sessionForSave(await ctx.storageState());if(keep)await FB.put('outlookProbeSession/'+hotel,keep);}catch(_){}
+  try{const keep=sessionForSave(await ctx.storageState());if(keep)await FB.priv.put('outlookProbeSession/'+hotel,keep);}catch(_){}
   stage='reading inbox structure';
-  try{const dom=await dumpInbox(page);await FB.put('outlookProbe/dom2',dom);say('probe: inbox structure saved ('+String((dom&&dom.rowCount)||0)+' rows visible)');}catch(e){say('probe: structure dump skipped: '+String(e&&e.message||'').slice(0,80));}
+  try{const dom=await dumpInbox(page);await FB.priv.put('outlookProbe/dom2',dom);say('probe: inbox structure saved ('+String((dom&&dom.rowCount)||0)+' rows visible)');}catch(e){say('probe: structure dump skipped: '+String(e&&e.message||'').slice(0,80));}
   stage='finished';
   const rows=inbox&&Number.isInteger(inbox.rows)?inbox.rows:0;
   await write({state:'done',finishedAt:Date.now(),reusedSession:reused,rows,durationMs:Date.now()-started,note:reused?'Outlook opened with the saved Opera-scan sign-in. No approval was needed.':'Outlook opened after one fresh Microsoft sign-in. Later runs should reuse it.'});
