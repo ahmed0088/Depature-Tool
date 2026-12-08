@@ -128,6 +128,7 @@ function row(m){
  if(fl.forwarded)chips.push('Forwarded');
  const draft=S.drafts[k];
  return `<div class="olm-row${m.unread?' unread':''}${imp?' imp':''}${open?' open':''}" data-olm-key="${esc(k)}" role="button" tabindex="0">
+  <span class="olm-udot" aria-hidden="true"></span>
   <div class="olm-ava" aria-hidden="true">${esc(initials(m.sender))}</div>
   <div class="olm-body"><div class="olm-top"><span class="olm-sender">${esc(m.sender)}</span><span class="olm-time">${esc(m.timeText||'')}</span></div>
   <div class="olm-subject">${imp?'<span class="olm-star" title="Important">★</span> ':''}${esc(m.subject||'(no subject)')}</div>
