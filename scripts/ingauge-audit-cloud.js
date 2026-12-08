@@ -33,10 +33,10 @@ async function sellerPinGuard(db,plan,snapshot){
     const issue=Pins.issue(op,snapshot,pins,aliases);if(issue)throw Error(issue);
   };
 }
-async function execute(plan,snapshot,{portal,db,test,publish,stop,verifySeller}){
-  C.validatePlan(plan,snapshot);const results=[];const save=async(op,result)=>{const before=snapshot.records.find(r=>r.id===op.recordId),product=snapshot.products.find(p=>p.id===op.productId),person=snapshot.contributors.find(p=>p.id===op.contributorId);results.push({...result,action:op.action,at:Date.now(),hotel:snapshot.binding.property,currency:snapshot.settings.currency,before:before?{...C.values(before),status:before.status,product:before.product,seller:before.seller}:null,...(op.sellerFreeze?{sellerFreeze:op.sellerFreeze}:{}),...(op.reconciliation?{reconciliation:op.reconciliation}:{}),requested:{...op.values,status:({approve:'APPROVED',deny:'DENIED',delete:'PURGED'})[op.action]||op.statusAfter,product:product?.name||'',seller:person?.name||''},reason:op.reason||[op.evidence,op.sellerFreezeEvidence].filter(Boolean).join(' · ')});await publish(results);};
+async function execute(plan,snapshot,{portal,db,test,publish,stop,verifySeller,continueAfterUncertain}){
+  C.validatePlan(plan,snapshot);const results=[];let sawUncertain=false;const save=async(op,result)=>{const before=snapshot.records.find(r=>r.id===op.recordId),product=snapshot.products.find(p=>p.id===op.productId),person=snapshot.contributors.find(p=>p.id===op.contributorId);results.push({...result,action:op.action,at:Date.now(),hotel:snapshot.binding.property,currency:snapshot.settings.currency,before:before?{...C.values(before),status:before.status,product:before.product,seller:before.seller}:null,...(op.sellerFreeze?{sellerFreeze:op.sellerFreeze}:{}),...(op.reconciliation?{reconciliation:op.reconciliation}:{}),requested:{...op.values,status:({approve:'APPROVED',deny:'DENIED',delete:'PURGED'})[op.action]||op.statusAfter,product:product?.name||'',seller:person?.name||''},reason:op.reason||[op.evidence,op.sellerFreezeEvidence].filter(Boolean).join(' · ')});await publish(results);};
   for(const [index,op] of plan.operations.entries()){
-    if(await stop())return {results,stopped:true};
+    if(await stop())return {results,stopped:true,...(sawUncertain?{uncertain:true}:{})};
     const ledgerKey=sha(C.stable(C.binding(plan.binding))+'|'+(op.action==='add'?'transaction:'+op.transaction:'record:'+op.recordId+'|'+op.expected+'|'+op.action));
     let attempted=false;
     try{
@@ -46,28 +46,28 @@ async function execute(plan,snapshot,{portal,db,test,publish,stop,verifySeller})
       await portal.progress?.('preflight','Checking change '+(index+1)+' of '+plan.operations.length,{index:index+1,total:plan.operations.length,action:op.action,confirmation:op.confirmation,recordId:op.recordId||'',room:op.values?.room||'',product:snapshot.products.find(p=>p.id===op.productId)?.name||'',seller:snapshot.contributors.find(p=>p.id===op.contributorId)?.name||'',currency:snapshot.settings.currency,beforeCents:snapshot.records.find(r=>r.id===op.recordId)?.totalCents??null,requestedCents:op.values?.totalCents??null});
       const checked=await portal.testOperation(op,snapshot);
       if(['edit','approve'].includes(op.action)&&C.matches(op,checked.current)){await save(op,{key:op.key,confirmation:op.confirmation,state:'unchanged',after:checked.current,note:op.action==='approve'?'Already Approved. The existing sale matches your review; no change was sent.':'The selected record already has the reviewed values.',recordId:op.recordId});continue;}
-      if(test){if(await stop())return {results,stopped:true};await save(op,{key:op.key,confirmation:op.confirmation,state:'tested',note:'Hotel, permissions, product, contributor, record version, duplicates and period lock checked. No financial change sent.'});continue;}
-      if(await stop())return {results,stopped:true};
+      if(test){if(await stop())return {results,stopped:true,...(sawUncertain?{uncertain:true}:{})};await save(op,{key:op.key,confirmation:op.confirmation,state:'tested',note:'Hotel, permissions, product, contributor, record version, duplicates and period lock checked. No financial change sent.'});continue;}
+      if(await stop())return {results,stopped:true,...(sawUncertain?{uncertain:true}:{})};
       if(verifySeller)await verifySeller(op);
       await portal.progress?.('apply','Applying and verifying change '+(index+1)+' of '+plan.operations.length);
       await db.put('ingauge/ledger/'+ledgerKey,{state:'intent',at:Date.now(),job:plan.jobTag||'',action:op.action,recordId:op.recordId||'',confirmation:op.confirmation});
-      if(await stop()){await db.patch('ingauge/ledger/'+ledgerKey,{state:'cancelled_before_send'});return {results,stopped:true};}
+      if(await stop()){await db.patch('ingauge/ledger/'+ledgerKey,{state:'cancelled_before_send'});return {results,stopped:true,...(sawUncertain?{uncertain:true}:{})};}
       attempted=true;const outcome=await portal.apply(op,snapshot);
       await db.patch('ingauge/ledger/'+ledgerKey,{state:outcome.unchanged?'unchanged':'applied',at:Date.now(),recordId:outcome.recordId});
       await save(op,{key:op.key,confirmation:op.confirmation,state:outcome.unchanged?'unchanged':'applied',recordId:outcome.recordId,after:outcome.after,note:outcome.systemNote||'The final IN-Gauge record was reread and matches the reviewed change.'});
     }catch(error){
-      if(error.cancelled&&(!attempted||!portal.sent)){if(attempted)await db.patch('ingauge/ledger/'+ledgerKey,{state:'cancelled_before_send',at:Date.now()});return {results,stopped:true};}
+      if(error.cancelled&&(!attempted||!portal.sent)){if(attempted)await db.patch('ingauge/ledger/'+ledgerKey,{state:'cancelled_before_send',at:Date.now()});return {results,stopped:true,...(sawUncertain?{uncertain:true}:{})};}
       const uncertain=!!error.uncertain||(attempted&&portal.sent);
       if(attempted)await db.patch('ingauge/ledger/'+ledgerKey,{state:uncertain?'uncertain':'blocked_before_send',at:Date.now()});
       await save(op,{key:op.key,confirmation:op.confirmation,state:uncertain?'uncertain':'held',recordId:error.recordId||op.recordId||'',after:error.observed||null,differences:error.differences||[],note:portalError(error)});
-      if(uncertain)return {results,stopped:true,uncertain:true};
+      if(uncertain){sawUncertain=true;if(!continueAfterUncertain)return {results,stopped:true,uncertain:true};}
     }
-  }return {results,stopped:false};
+  }return {results,stopped:false,...(sawUncertain?{uncertain:true}:{})};
 }
 function completionNote(outcome,test,total){
   const rows=outcome.results,counts={};for(const r of rows)counts[r.state]=(counts[r.state]||0)+1;
   const changes=Object.entries({add:'added',edit:'edited / fixed',approve:'approved',deny:'denied',delete:'removed'}).map(([action,label])=>{const n=rows.filter(r=>r.state==='applied'&&r.action===action).length;return n?n+' '+label:'';}).filter(Boolean);
-  const parts=[...changes,...(counts.tested?[counts.tested+' readiness checks passed']:[]),...(counts.unchanged?[counts.unchanged+' already correct']:[]),...(counts.held?[counts.held+' held; not sent']:[]),...(counts.uncertain?[counts.uncertain+' need verification']:[]),...(total>rows.length?[total-rows.length+' not attempted']:[])];
+  const parts=[...changes,...(counts.tested?[counts.tested+' readiness checks passed']:[]),...(counts.unchanged?[counts.unchanged+' already correct']:[]),...(counts.held?[counts.held+' held; not sent']:[]),...(counts.uncertain?[counts.uncertain+' need verification']:[]),...(total>rows.length?[total-rows.length+' left for review']:[])];
   return (outcome.stopped?'Stopped: ':'Finished: ')+(parts.join(' · ')||'no changes')+'. '+(outcome.uncertain?'Check the returned values before retrying.':test?'No financial changes sent.':counts.applied?'Successful changes were reread and verified in IN-Gauge.':counts.unchanged?'Existing matching records were verified in IN-Gauge.':'No financial changes were confirmed. Review the held results before another run.');
 }
 async function refreshAfterApply({db,portal,plan,snapshot,results,tag,stop=async()=>false,progress=async()=>{}}){
@@ -135,7 +135,7 @@ async function main(){
       await publish([],'done',result.records.length+' live records retrieved with all statuses and complete pagination.');return;
     }
     const verifySeller=await sellerPinGuard(db,plan,snapshot);
-    const outcome=await execute(plan,snapshot,{portal,db,test,publish,verifySeller,stop:async()=>!!(await db.get(node))?.stopRequested});
+    const outcome=await execute(plan,snapshot,{portal,db,test,publish,verifySeller,continueAfterUncertain:true,stop:async()=>!!(await db.get(node))?.stopRequested});
     await invalidateSnapshot(outcome.results);
     const ready=test&&!outcome.stopped&&outcome.results.every(r=>['tested','unchanged'].includes(r.state));
     if(test)await db.put('ingauge/tests/'+hash,{ready,at:Date.now(),tag});
