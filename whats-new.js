@@ -20,6 +20,7 @@
 // ═══════════════════════════════════════════════════════════
 
 const WHATS_NEW = [
+  { v: 784, date: "2026-12-08", title: "Switching apps no longer shows a database error", groups: {fixed: ["When you come back from another app, HotelOps reconnects quietly and finishes any saved entry that was mid-write. The red database banner only appears if the retry truly fails.", "A log entry that could not be saved is kept on your phone and sent again on reconnect - never lost, never duplicated."] } },
   { v: 783, date: "2026-12-08", title: "One bad entry no longer stops the run", groups: {fixed: ["A problem entry is skipped and the rest of your reviewed changes finish in the same run. Ones to check are listed at the end.", "Your denials are final: when the entry shows DENIED in IN-Gauge, the run counts it as done - no re-run, even if the memo wording differs."] } },
   { v: 782, date: "2026-12-08", title: "Assistant promises less, points to the tap instead", groups: {fixed: ["The assistant no longer says it will move, change or fix something for you later. It answers and names the button that does it - your tap is always the action."] } },
   { v: 781, date: "2026-12-08", title: "IN-Gauge fetch: a finished run no longer says it failed", groups: {fixed: ["Fixed a completed IN-Gauge fetch being marked Stopped with a problem when the app came back from the background or a quiet connection: the app now rechecks the run state on the next pass instead of trusting one missed read, so a healthy run shows Completed."] } },

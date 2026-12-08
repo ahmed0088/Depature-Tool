@@ -184,6 +184,7 @@ function fbRetryConnection(forceFallback) {
       failed.forEach(([path, cb]) => fbListen(path, cb));
       const paths = Array.from(_dbFaults.keys()).filter(k => k.startsWith('reading ')).map(k => k.slice(8));
       await Promise.all(paths.map(path => fbGet(path)));
+      await _dbReplayLogQueue();
       _dbClearError('connection');
       return _online && !_dbError;
     } catch (e) { _dbNoteError('connection', e); return false; }
@@ -352,6 +353,30 @@ async function saveFeedback(log) {
   await fbSet('feedback', { log, updatedAt: new Date().toISOString() });
 }
 
+// Log entries whose server write failed wait here for the next reconnect,
+// so a dropped connection (e.g. switching apps on the phone) never silently
+// loses one. The local copy is saved first either way.
+const _dbLogQueue = [];
+function _dbLogKey(entry) { try { return String((entry && entry.ts) || '') + '|' + JSON.stringify(entry); } catch (_) { return String(entry); } }
+async function _dbReplayLogQueue() {
+  if (!_dbLogQueue.length || !_ref || !_fbSignedIn()) return;
+  const pending = _dbLogQueue.splice(0);
+  for (const item of pending) {
+    try {
+      const id = _dbLogKey(item.entry);
+      const top = cur => {
+        const arr = Array.isArray(cur) ? cur.filter(Boolean) : (cur && typeof cur === 'object') ? Object.values(cur) : [];
+        if (arr.some(e => _dbLogKey(e) === id)) return arr.slice(0, item.max || 100);   // the first write did land after all
+        return [item.entry].concat(arr).slice(0, item.max || 100);
+      };
+      const r = await _ref.child(item.path).transaction(top);
+      const v = r && r.snapshot ? r.snapshot.val() : null;
+      if (v) lsSave(item.path, v);
+      _dbClearError('saving ' + item.path);
+    } catch (e) { _dbLogQueue.push(item); _dbNoteError('saving ' + item.path, e); }
+  }
+}
+
 /** Add one entry to the top of a shared log, in one step on the server (a transaction), so two
  *  people writing at once both keep theirs. Saving the whole array from this device instead wiped
  *  every entry a colleague added since this device loaded. Resolves with the log as now saved. */
@@ -364,7 +389,15 @@ async function fbPushLog(path, entry, max) {
     if (v) lsSave(path, v);
     _dbClearError('saving ' + path);
     return Array.isArray(v) ? v : (v && typeof v === 'object') ? Object.values(v) : null;
-  } catch (e) { _dbNoteError('saving ' + path, e); return null; }
+  } catch (e) {
+    _dbLogQueue.push({ path, entry, max });
+    if (_dbLogQueue.length > 50) _dbLogQueue.shift();
+    const v = top(lsLoad(path));
+    lsSave(path, v);
+    if (_online) fbRetryConnection();   // quiet self-heal; the replay only raises the banner if it fails again
+    else _dbNoteError('saving ' + path, e);
+    return v;
+  }
 }
 
 async function saveArrLog(log) {
