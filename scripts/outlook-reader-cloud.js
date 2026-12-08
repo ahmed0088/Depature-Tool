@@ -14,7 +14,7 @@ const say=m=>console.log(new Date().toISOString().slice(11,19)+'  '+String(m).re
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const LOGIN_HOST=/(^|\.)(login\.microsoftonline\.com|login\.live\.com)$/i,OWA_HOST=/(^|\.)outlook\.(office|office365)\.com$|(^|\.)outlook\.cloud\.microsoft$/i;
 const OWA_URL='https://outlook.office.com/mail/';
-const MAX_ROWS=25;
+const MAX_MAILS=200; // deep read: scroll the whole inbox list, newest first, up to this many mails
 function pageState(page){
  return page.evaluate(()=>{
   const host=location.hostname;
@@ -75,6 +75,33 @@ async function readRows(page,maxRows){
   }).filter(x=>x.convid&&x.sender);
  },maxRows).catch(()=>[]);
 }
+// Deep read: OWA virtualizes the list, so only a window of rows is rendered at once.
+// Extract the rendered window, scroll the last row into view to load more, and merge by
+// conversation id until the list stops growing (or we hit the cap).
+async function readAllRows(page,cap){
+ const seen=new Map();let stagnant=0;
+ for(let round=0;round<80&&seen.size<cap;round++){
+  const batch=await readRows(page,cap+50);
+  let added=0;
+  for(const m of batch){if(!seen.has(m.convid)){seen.set(m.convid,m);added++;}}
+  stagnant=added?0:stagnant+1;
+  if(stagnant>=3)break;
+  const moved=await page.evaluate(()=>{
+   const rows=[...document.querySelectorAll('[role="listbox"] [role="option"][data-convid]')];
+   const last=rows[rows.length-1];
+   if(!last)return false;
+   last.scrollIntoView({block:'end'});
+   const sc=last.closest('[data-scrollable], .scrollable')||last.parentElement;
+   let el=last.parentElement,hops=0;
+   while(el&&el.scrollHeight<=el.clientHeight&&hops++<6)el=el.parentElement;
+   if(el)el.scrollTop=el.scrollHeight;
+   return true;
+  }).catch(()=>false);
+  if(!moved)break;
+  await delay(1800);
+ }
+ return [...seen.values()].slice(0,cap);
+}
 const keyOf=c=>crypto.createHash('sha1').update(c).digest('hex').slice(0,24);
 async function main(){
  const tag=String(E.RUN_TAG||'').trim()||'osr'+Date.now().toString(36);
@@ -123,8 +150,8 @@ async function main(){
   stage='saving session';
   try{const keep=sessionForSave(await ctx.storageState());if(keep)await FB.put('outlookProbeSession/'+hotel,keep);}catch(_){}
   stage='reading mails';
-  const rows=await readRows(page,MAX_ROWS);
-  say('reader: '+rows.length+' mails on the inbox list');
+  const rows=await readAllRows(page,MAX_MAILS);
+  say('reader: '+rows.length+' mails on the inbox list (deep read)');
   stage='storing';
   let fresh=0;
   const now=Date.now();
@@ -141,7 +168,7 @@ async function main(){
   const live=new Set(rows.map(m=>keyOf(m.convid)));
   for(const k of Object.keys(existing)){if(!live.has(k))await FB.del('outlookMail/msgs/'+k).catch(()=>{});}
   stage='finished';
-  await write({state:'done',finishedAt:Date.now(),reusedSession:reused,count:rows.length,fresh,durationMs:Date.now()-started,note:'Inbox list read. Nothing in the mailbox was touched.'});
+  await write({state:'done',finishedAt:Date.now(),reusedSession:reused,count:rows.length,fresh,durationMs:Date.now()-started,note:'Whole inbox list read ('+rows.length+' mails). Nothing in the mailbox was touched.'});
   say('reader: done. '+rows.length+' mails stored, '+fresh+' new.');
  }catch(e){
   const note=String(e&&e.message||'The reader stopped.').replace(/[^\x20-\x7E]/g,' ').slice(0,220);
