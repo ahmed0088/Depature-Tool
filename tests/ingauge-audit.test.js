@@ -81,7 +81,23 @@ test('changed records are held before sending and uncertain operations stop subs
   const s=snapshot(),p=plan(s,[edit(s,{action:'approve'})]),changed=deps(s,{changed:true});assert.equal((await execute(p,s,changed)).results[0].state,'held');assert.equal(changed.calls.sent,0);
   const d=deps(s,{uncertain:true});const result=await execute(p,s,d);assert(result.uncertain);assert.equal(d.calls.sent,1);assert.equal((await execute(p,s,d)).results[0].state,'held');assert.equal(d.calls.sent,1);
 });
-test('stop requests do not send a next operation',async()=>{const s=snapshot(),d=deps(s);d.stop=async()=>true;const r=await execute(plan(s,[edit(s,{action:'approve'})]),s,d);assert(r.stopped);assert.equal(d.calls.sent,0);});
+test('an uncertain entry is skipped and the manual run continues past it',async()=>{
+  const s=snapshot();s.records=[s.records[0],{...s.records[0],id:'101',confirmation:'CONF2'}];s.pagination={...s.pagination,total:2,read:2};
+  const op1=edit(s,{action:'approve'}),op2={...edit(s),key:'r-101',recordId:'101',confirmation:'CONF2',expected:C.fingerprint(s.records[1]),values:{...C.values(s.records[1]),unitCents:11000,totalCents:11000}};
+  const d=deps(s);let n=0;d.portal.apply=async op=>{n++;d.portal.sent=true;if(n===1){const e=Error('Outcome uncertain');e.uncertain=true;throw e;}return {recordId:'101',after:{...s.records[1],status:'APPROVED'}};};
+  const result=await execute(plan(s,[op1,op2]),s,{...d,continueAfterUncertain:true});
+  assert.equal(result.results[0].state,'uncertain');assert.equal(result.results[1].state,'applied');assert.equal(result.stopped,false);assert(result.uncertain);assert.equal(n,2);
+  const {completionNote:cn}=require('../scripts/ingauge-audit-cloud');const note=cn(result,false,2);assert(note.startsWith('Finished:'));assert(note.includes('1 edited / fixed'));assert(note.includes('1 need verification'));assert(!note.includes('left for review'));
+});
+test('a user denial is final when the saved record shows DENIED, even if the memo wording differs',async()=>{
+  const s=snapshot(),op=edit(s,{action:'deny',reason:'Entry not supported by the checked Opera bill'});
+  const portal=new InGaugeAccount({context:()=>({request:{post:async()=>({ok:()=>true,json:async()=>({status:'SUCCESS',data:{}})})}})},'https://app.fpg-ingauge.com');
+  let reads=0;portal.readRecord=async()=>{reads++;return reads>1?{...s.records[0],status:'DENIED',memo:'IN-Gauge keeps its own wording'}:s.records[0];};
+  portal.testOperation=async()=>({current:s.records[0]});
+  const out=await portal.apply(op,s);
+  assert.equal(out.recordId,'100');assert.match(out.systemNote,/Denied as you decided/);
+});
+test('stop requests do not send a next operation' ,async()=>{const s=snapshot(),d=deps(s);d.stop=async()=>true;const r=await execute(plan(s,[edit(s,{action:'approve'})]),s,d);assert(r.stopped);assert.equal(d.calls.sent,0);});
 test('Package Audit resolves a middle-name login and refuses duplicate contributor identities in live scope',()=>{
   const noop=()=>{},sb={InGaugeAuditCore:C,console,setTimeout:()=>0,clearTimeout:noop,setInterval:()=>0,localStorage:{getItem:()=>null,setItem:noop},document:{readyState:'loading',addEventListener:noop,getElementById:()=>null,querySelectorAll:()=>[]},addEventListener:noop};sb.window=sb;vm.createContext(sb);vm.runInContext(fs.readFileSync(require.resolve('../package-audit.js'),'utf8'),sb);
   sb.InGaugeWorkspace={state:{snapshot:snapshot()}};
@@ -148,7 +164,7 @@ test('verified changes and uncertain outcomes retain before, requested, observed
 
 test('the final summary counts edited, denied, held and unattempted operations explicitly',()=>{
  const {completionNote}=require('../scripts/ingauge-audit-cloud');const note=completionNote({stopped:true,uncertain:true,results:[{state:'applied',action:'edit'},{state:'applied',action:'deny'},{state:'held'},{state:'uncertain'}]},false,5);
- for(const part of ['1 edited / fixed','1 denied','1 held; not sent','1 need verification','1 not attempted'])assert(note.includes(part));assert(!completionNote({stopped:false,results:[{state:'tested',action:'add'}]},true,1).includes('1 added'));
+ for(const part of ['1 edited / fixed','1 denied','1 held; not sent','1 need verification','1 left for review'])assert(note.includes(part));assert(!completionNote({stopped:false,results:[{state:'tested',action:'add'}]},true,1).includes('1 added'));
 });
 
  test('a snapshot invalidated by an applied or uncertain change cannot authorize another plan',()=>{const s=snapshot();s.invalidatedAt=Date.now();assert.throws(()=>C.validatePlan(plan(s,[edit(s)]),s),/Refresh live IN-Gauge/);});
