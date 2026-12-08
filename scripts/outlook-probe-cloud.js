@@ -27,6 +27,46 @@ function pageState(page){
   return {host,login,appShell,mailTitle:/mail|outlook|inbox/i.test(title),rows,buttons};
  }).catch(()=>({host:'',login:false,appShell:false,mailTitle:false,rows:0,buttons:[]}));
 }
+
+// Waits for real mail rows (the probe's success is the shell, the list renders later), then
+// records selector counts, the first row's shape, and a text-free skeleton of the main region
+// so the reader can be built on the real markup. Mail text stays in the private database.
+async function dumpInbox(page){
+ const t0=Date.now();let best=null;
+ while(Date.now()-t0<90000){
+  const s=await page.evaluate(()=>{
+   const q=x=>document.querySelectorAll(x).length;
+   const counts={listbox:q('[role="listbox"]'),option:q('[role="option"]'),tree:q('[role="tree"]'),treeitem:q('[role="treeitem"]'),grid:q('[role="grid"]'),row:q('[role="row"]'),convid:q('[data-convid]'),listitem:q('[role="listitem"]')};
+   const rows=document.querySelectorAll('[role="option"],[role="treeitem"],[data-convid]');
+   const first=rows[0]||null;
+   const textOf=el=>el?String(el.innerText||'').replace(/\s+/g,' ').slice(0,80):'';
+   const path=el=>{const p=[];let n=el;while(n&&p.length<7){const id=n.id?'#'+n.id:'';const cls=(typeof n.className==='string'?n.className:'').split(' ')[0];const role=n.getAttribute&&n.getAttribute('role');p.unshift(n.tagName.toLowerCase()+id+(cls?'.'+cls:'')+(role?'[role='+role+']':''));n=n.parentElement;}return p.join(' > ');};
+   const attrs=first?['aria-label','data-convid','data-item-id','id','tabindex','aria-selected','aria-read','aria-describedby'].reduce((o,a)=>{const v=first.getAttribute(a);if(v)o[a]=String(v).slice(0,60);return o;},{}):{};
+   return {counts,rowCount:rows.length,firstText:textOf(first),firstPath:path(first),firstAttrs:attrs,url:location.pathname};
+  }).catch(()=>null);
+  if(s){best=s;if((s.rowCount||0)>0)break;}
+  await delay(3000);
+ }
+ const skeleton=await page.evaluate(()=>{
+  const main=document.querySelector('div[role="main"],#app')||document.body;
+  const out=[];
+  const walk=(n,d)=>{
+   if(!n||out.length>380||d>9)return;
+   const tag=n.tagName?n.tagName.toLowerCase():'';
+   if(!tag||['script','style','svg','path','img','span'].includes(tag))return;
+   const role=n.getAttribute&&n.getAttribute('role');
+   const al=(n.getAttribute&&(n.getAttribute('aria-label')||'')).slice(0,50);
+   const cls=(typeof n.className==='string'?n.className:'').split(' ').filter(c=>/list|mail|message|conv|row|item|pane/i.test(c)).slice(0,2).join('.');
+   const kids=n.children?n.children.length:0;
+   if(role||cls||kids>2)out.push('  '.repeat(d)+tag+(role?'[role='+role+']':'')+(al?'("'+al+'")':'')+(cls?'.'+cls:'')+' x'+kids);
+   for(const c of Array.from(n.children||[]))walk(c,d+1);
+  };
+  walk(main,0);
+  return out.join('\n').slice(0,12000);
+ }).catch(()=>'');
+ return {at:Date.now(),...(best||{}),skeleton};
+}
+
 const isInbox=s=>s&&OWA_HOST.test(s.host)&&s.appShell&&s.mailTitle&&!s.login;
 // Poll until the inbox shows, a login form is ready (only when wantLogin matters), or timeout. Never bails on the login host.
 async function waitFor(page,timeoutMs,{stopOnLogin=false}={}){
@@ -97,6 +137,8 @@ async function main(){
   }
   stage='saving session';
   try{const keep=sessionForSave(await ctx.storageState());if(keep)await FB.put('outlookProbeSession/'+hotel,keep);}catch(_){}
+  stage='reading inbox structure';
+  try{const dom=await dumpInbox(page);await FB.put('outlookProbe/dom',dom);say('probe: inbox structure saved ('+String((dom&&dom.rowCount)||0)+' rows visible)');}catch(e){say('probe: structure dump skipped: '+String(e&&e.message||'').slice(0,80));}
   stage='finished';
   const rows=inbox&&Number.isInteger(inbox.rows)?inbox.rows:0;
   await write({state:'done',finishedAt:Date.now(),reusedSession:reused,rows,durationMs:Date.now()-started,note:reused?'Outlook opened with the saved Opera-scan sign-in. No approval was needed.':'Outlook opened after one fresh Microsoft sign-in. Later runs should reuse it.'});
