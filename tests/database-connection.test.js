@@ -4,7 +4,7 @@ const snap=value=>({val:()=>value,exists:()=>value!==null});
 function harness(auth=false){
  const store=new Map(),timers=new Map(),reads=[],writes=[],callbacks=new Map(),failures=new Map(),values=new Map(),events=[];let next=0;
  const user={uid:'user-one',email:'owner@example.test'},firebaseAuth={currentUser:user,signOut:async()=>{events.push('signOut');firebaseAuth.currentUser=null;},onAuthStateChanged:fn=>{firebaseAuth.emit=fn;},setPersistence:async()=>{},signInWithEmailAndPassword:async()=>{events.push('password');return{user};}};
- const ref=path=>({child:p=>ref(path+'/'+p),once:async()=>{reads.push(path);if(failures.has(path))throw failures.get(path);return snap(values.has(path)?values.get(path):null);},on:(name,fn,error)=>{callbacks.set(path,{fn,error});return fn;},off:()=>{},set:async value=>{writes.push({path,value});},update:async value=>{writes.push({path,value});},limitToFirst(){return this;}});
+ const ref=path=>({child:p=>ref(path+'/'+p),once:async()=>{reads.push(path);if(failures.has(path))throw failures.get(path);return snap(values.has(path)?values.get(path):null);},on:(name,fn,error)=>{callbacks.set(path,{fn,error});return fn;},off:()=>{},set:async value=>{writes.push({path,value});},update:async value=>{writes.push({path,value});},limitToFirst(){return this;},transaction:async fn=>{if(failures.has(path))throw failures.get(path);const cur=values.has(path)?values.get(path):null;const next=fn(cur);values.set(path,next);return{snapshot:snap(next)};}});
  const db={ref,INTERNAL:{forceLongPolling:()=>events.push('longPolling')},goOffline:()=>{events.push('offline');callbacks.get('.info/connected')?.fn(snap(false));},goOnline:()=>{events.push('online');if(!ctx.blockConnection)callbacks.get('.info/connected')?.fn(snap(true));}};
  values.set('hotels/hotel_a/users/user-one',{active:true,role:'owner'});
  const elements=new Map();function el(id){if(!elements.has(id))elements.set(id,{value:'',checked:false,style:{},dataset:{},textContent:'',classList:{add(){},remove(){},toggle(){}},setAttribute(){},removeAttribute(){},addEventListener(){}});return elements.get(id);}
@@ -27,6 +27,20 @@ test('pre-login reads and listeners wait for the verified profile without exposi
  assert.equal(h.reads.length,0);assert.equal(h.ctx.result,'pending');assert.equal(h.ctx.changes.length,0);assert.equal(h.run('dbError()'),'');
  h.values.set('hotels/hotel_a/departures',{date:'2026-11-21'});h.callbacks.get('.info/connected').fn(snap(true));h.run('currentUser={uid:"user-one"};fbSignedInNow();');await flush();
  assert.equal(h.ctx.result.date,'2026-11-21');assert(h.callbacks.has('hotels/hotel_a/departures'));assert.equal(h.timers.size,0);
+});
+test('a failed log push is saved locally, queued, replayed on reconnect and never duplicated',async()=>{
+ const h=harness();h.run('dbInit();currentUser={uid:"user-one"};');
+ h.failures.set('hotels/hotel_a/purposeLog/log',Error('network'));
+ const v=await h.run('fbPushLog("purposeLog/log",{action:"Exported",ts:111},100)');
+ assert.equal(v[0].ts,111);assert.equal(h.run('_dbLogQueue.length'),1);assert.match(h.run('dbError()'),/purposeLog/);
+ assert.equal(h.run('lsLoad("purposeLog/log")[0].ts'),111);
+ h.failures.delete('hotels/hotel_a/purposeLog/log');
+ await h.run('fbRetryConnection()');
+ assert.equal(h.run('_dbLogQueue.length'),0);assert.equal(h.run('dbError()'),'');
+ assert.equal(h.values.get('hotels/hotel_a/purposeLog/log')[0].ts,111);
+ h.run('_dbLogQueue.push({path:"purposeLog/log",entry:{action:"Exported",ts:111},max:100});');
+ await h.run('_dbReplayLogQueue()');
+ assert.equal(h.values.get('hotels/hotel_a/purposeLog/log').length,1);
 });
 test('successful reads do not hide failed writes or an access refusal on another path',async()=>{
  const h=harness();h.run('dbInit();currentUser={uid:"user-one"};');h.failures.set('hotels/hotel_a/settings',Object.assign(Error('refused'),{code:'PERMISSION_DENIED'}));
