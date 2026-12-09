@@ -90,8 +90,9 @@ function actStatus(m){
  const a=Object.values(S.actions||{}).filter(x=>x&&x.msgKey===m._k).sort((x,y)=>(y.requestedAt||0)-(x.requestedAt||0))[0];
  if(!a)return {text:'',queued:false};
  if(a.status==='queued')return {text:'On its way to Outlook, about a minute…',queued:true};
+ if(a.status==='done'&&a.skipped)return {text:'',queued:false};
  if(a.status==='done')return {text:a.type==='archive'?'Archived in Outlook.':(a.type==='markRead'?'Marked read in Outlook.':'Done.'),queued:false};
- if(a.status==='failed')return {text:'Could not do it in Outlook: '+String(a.error||'please try again'),queued:false};
+ if(a.status==='failed')return {text:'Could not do it in Outlook: '+String(a.error||'please try again'),queued:false,failed:true,type:a.type};
  return {text:'',queued:false};
 }
 // Queue one action he explicitly tapped, then start the cloud actions worker (15s dispatch debounce;
@@ -243,7 +244,7 @@ function row(m){
   ${chips.length?`<div class="olm-flags">${chips.map(c=>`<span class="olm-flag">${c}</span>`).join('')}</div>`:''}
   <div class="olm-need${need.quiet?' quiet':''}">${esc(need.t)}</div>
   ${open?gymCardHtml(m,k):''}
-  ${open?`<div class="olm-full">${m.body&&m.body.text?esc(m.body.text).replace(/\n/g,'<br>'):'<p class="olm-note">Opening the full mail… it appears here after the cloud run (about a minute).</p>'}</div>`:''}
+  ${open?`<div class="olm-full">${m.body&&m.body.text?esc(m.body.text).replace(/\n/g,'<br>'):(act.failed&&act.type==='openBody'?'<p class="olm-note">The full text could not be loaded this time. The preview above is what Outlook showed. Close it and tap the mail again to retry.</p>':'<p class="olm-note">Opening the full mail… it appears here after the cloud run (about a minute).</p>')}</div>`:''}
   ${open&&S['sum_'+k]?`<div class="olm-aisum">${esc(cleanMd(S['sum_'+k]))}</div>`:''}
   ${open&&act.text?`<p class="olm-act-status">${esc(act.text)}</p>`:''}
   ${open?`<div class="olm-actions">
@@ -375,9 +376,9 @@ function shell(){
  <div class="olm-ctl"><button class="btn" type="button" id="olmRefresh">Read my inbox</button><button class="btn alt" type="button" id="olmSummarize">Summarize my mails</button><button class="btn alt" type="button" id="olmMarkAll">Mark all read</button></div>
  <div class="olm-tabs" id="olmTabs" role="tablist"></div>
  <div class="olm-search"><span aria-hidden="true">⌕</span><input id="olmQ" type="search" placeholder="Search sender, subject or words…" autocomplete="off"><select id="olmSort" class="olm-sortsel" aria-label="Sort mails"><option value="new">Newest first</option><option value="unread">Unread first</option><option value="sender">Sender A–Z</option><option value="old">Oldest first</option></select></div>
- <div id="olmSummary"></div>
  <div id="olmError" class="olm-err" role="alert" hidden></div>
  <div id="olmList"></div>
+ <div id="olmSummary" class="olm-sum-end"></div>
  <p class="olm-note">Nothing happens by itself: a mail is marked read or archived only when you tap its button. Replies are still yours to send in Outlook.</p></section></div>`;
  el('olmRefresh').onclick=()=>refresh();
  el('olmSummarize').onclick=()=>summarize();

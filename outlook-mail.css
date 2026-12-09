@@ -159,3 +159,6 @@
 .olm-sortsel{flex:none;border:1px solid var(--olm-line);background:#fff;border-radius:8px;font:inherit;font-size:12px;font-weight:600;color:var(--olm-sub);padding:6px 8px;cursor:pointer}
 .olm-search{display:flex;align-items:center;gap:8px}
 .olm-search input{flex:1;min-width:0}
+
+.olm-sum-end{margin-top:16px}
+.olm-sum-end:empty{display:none}
