@@ -161,6 +161,73 @@ async function readBody(page){
   return String(text||'').replace(/ /g,' ').replace(/\n{3,}/g,'\n\n').trim().slice(0,6000);
  }).catch(()=>'');
 }
+
+// A mail that is not on the inbox list (archived, another folder, or older than what the list loads):
+// find it by its conversation link first, then by searching all folders. Read-only unless his tap was markRead.
+const subjectKey=v=>String(v||'').replace(/^(\s*(re|fw|fwd)\s*:\s*)+/i,'').replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').trim().toLowerCase().slice(0,40);
+async function paneShows(page,subject){
+ const key=subjectKey(subject);if(key.length<6)return true;
+ return page.evaluate(k=>String(document.body.innerText||'').replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').toLowerCase().includes(k),key).catch(()=>false);
+}
+async function openByLink(page,convid,subject){
+ for(const base of [OWA_URL+'inbox/id/',OWA_URL+'id/']){
+  try{
+   await page.goto(base+encodeURIComponent(convid),{waitUntil:'domcontentloaded',timeout:30000});
+   for(let i=0;i<8;i++){
+    await delay(2000);
+    const text=await readBody(page);
+    if(text&&text.length>=20&&await paneShows(page,subject))return {text};
+   }
+  }catch(_){}
+ }
+ return null;
+}
+async function openBySearch(page,convid,subject){
+ try{
+  await page.goto(OWA_URL,{waitUntil:'domcontentloaded',timeout:30000});
+  if(!(await waitRows(page)))return null;
+  const box=await page.evaluate(()=>{
+   const i=[...document.querySelectorAll('input')].find(x=>/search/i.test((x.getAttribute('aria-label')||'')+' '+(x.getAttribute('placeholder')||'')+' '+(x.id||'')));
+   if(!i)return false;i.focus();i.click();return true;
+  }).catch(()=>false);
+  if(!box)return null;
+  const q=String(subject||'').replace(/^(\s*(re|fw|fwd)\s*:\s*)+/i,'').slice(0,80);
+  if(!q.trim())return null;
+  await page.keyboard.press('Control+a').catch(()=>{});
+  await page.keyboard.type(q,{delay:20});
+  await page.keyboard.press('Enter');
+  await delay(4000);
+  // widen the scope to every folder when Outlook offers the choice
+  await page.evaluate(()=>{
+   const b=[...document.querySelectorAll('button[aria-label], [role="button"][aria-label], [role="tab"], [role="menuitemradio"]')].find(x=>/all folders|search scope/i.test((x.getAttribute('aria-label')||'')+' '+String(x.innerText||'')));
+   if(b)b.click();
+  }).catch(()=>{});
+  await delay(3000);
+  const all=await page.evaluate(()=>{
+   const o=[...document.querySelectorAll('[role="menuitem"],[role="option"],[role="menuitemradio"]')].find(x=>/^\s*all folders\s*$/i.test(String(x.innerText||'')));
+   if(o){o.click();return true;}return false;
+  }).catch(()=>false);
+  if(all)await delay(3000);
+  const key=subjectKey(subject);
+  const rowSel=await page.evaluate(({cid,k})=>{
+   const rows=[...document.querySelectorAll('[role="listbox"] [role="option"]')];
+   const norm=t=>String(t||'').replace(/[^\p{L}\p{N} ]/gu,' ').replace(/\s+/g,' ').toLowerCase();
+   const byId=rows.find(r=>r.getAttribute('data-convid')===cid);
+   const hit=byId||(k.length>=6?rows.find(r=>norm(r.innerText).includes(k)):null);
+   if(!hit)return '';
+   hit.setAttribute('data-ho-open','1');hit.scrollIntoView({block:'center'});hit.click();
+   return 'row';
+  },{cid:convid,k:key}).catch(()=> '');
+  if(!rowSel)return null;
+  await delay(3500);
+  const text=await readBody(page);
+  if(text&&text.length>=20)return {text,searched:true};
+ }catch(_){}
+ return null;
+}
+async function openAnywhere(page,convid,subject){
+ return (await openByLink(page,convid,subject))||(await openBySearch(page,convid,subject));
+}
 // Reply to the open mail with exactly the text he approved in HotelOps, then send.
 // Runs only from his queued tap; the text is never logged or altered.
 async function sendOne(page,convid,bodyText){
@@ -309,8 +376,25 @@ async function main(){
     const convid=String(a.convid||'');
     if(!convid)throw Error('The queued action has no mail reference.');
     const found=await findRow(page,convid);
-    if(!found)throw Error('The mail is not on the inbox list (it may have moved to another folder).');
     const msgKey=await msgKeyByConvid(convid);
+    if(!found){
+     const stored=await PV.get('outlookMail/msgs/'+msgKey).catch(()=>null)||{};
+     if(t==='openBody'){
+      const hit=await openAnywhere(page,convid,stored.subject);
+      if(!hit)throw Error('Could not find this mail in any Outlook folder. Open it in Outlook.');
+      await PV.patch('outlookMail/msgs/'+msgKey,{body:{text:hit.text,at:Date.now()}}).catch(()=>{});
+      await finish(id,{status:'done'});
+      done++;
+      continue;
+     }
+     if(t==='markRead'){
+      // It is not on the inbox list (moved or archived). Nothing to mark there; do not report a false failure.
+      await finish(id,{status:'done',skipped:'not-in-inbox'});
+      done++;
+      continue;
+     }
+     throw Error('The mail is not on the inbox list (it may have moved to another folder).');
+    }
     if(t==='markRead'){
      const ok=await markOneRead(page,convid);
      if(!ok)throw Error('Outlook did not confirm the mail as read.');
