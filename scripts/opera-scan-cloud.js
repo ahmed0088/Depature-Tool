@@ -136,7 +136,7 @@ async function main(){
   if(await cancelled())throw Error('SCAN_CANCELLED');
   await write({state:'running',stage:'starting',note:'Opening the selected hotel in Opera.'});
   const {chromium}=require('playwright-core');
-  const sessionKey='operaScanSession/'+job.hotel,savedSession=sessionForLoad(await FB.get(sessionKey).catch(()=>null));
+  const sessionKey='operaScanSession/'+job.hotel,savedSession=sessionForLoad(await FB.priv.get(sessionKey).catch(()=>null)||await FB.get(sessionKey).catch(()=>null));
   browser=await chromium.launch({executablePath:[E.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&fs.existsSync(p)),headless:true,args:['--no-sandbox']});
   const ctx=await browser.newContext({viewport:{width:1400,height:900},acceptDownloads:true,...(savedSession?{storageState:savedSession}:{})});await ctx.addInitScript(NO_PASSKEY);const page=await ctx.newPage();page.setDefaultTimeout(15000);
   await page.goto(job.target.url,{waitUntil:'domcontentloaded'});
@@ -150,11 +150,11 @@ async function main(){
   if(reused){console.log('session: reused the saved sign-in');await write({stage:'signin',note:'Reused the saved sign-in session. No approval needed.'});}
   else{
    console.log(savedSession?'session: saved session did not open Opera signed in, fresh sign-in':'session: no saved session, fresh sign-in');
-   if(savedSession)await FB.del(sessionKey).catch(()=>{});
+   if(savedSession){await FB.priv.del(sessionKey).catch(()=>{});await FB.del(sessionKey).catch(()=>{});}
    const reportApproval=phoneApprovalFromHotelOps(FB,tag);
    await msSignIn(page,E.OPERA_USER,E.OPERA_PASS,previous=>E.OPERA_TOTP?freshTotp(E.OPERA_TOTP,previous):codeFromHotelOps(FB,previous,tag,{cancel:cancelled}),{authMethod:job.authMethod==='push'?'push':'code',onApproval:async info=>{if(await cancelled())throw Error('SCAN_CANCELLED');return reportApproval(info);},progress:async(stage,note)=>{if(await cancelled())throw Error('SCAN_CANCELLED');await write({stage,note});}});
   }
-  try{const keep=sessionForSave(await ctx.storageState());if(keep){await FB.put(sessionKey,keep);console.log('session: saved for the next run');}else console.log('session: nothing to save');}catch(_){console.log('session: save failed (keeping the session is best effort)');}
+  try{const keep=sessionForSave(await ctx.storageState());if(keep){await FB.priv.put(sessionKey,keep);console.log('session: saved for the next run');}else console.log('session: nothing to save');}catch(_){console.log('session: save failed (keeping the session is best effort)');}
   const [headers,screens]=await Promise.all([FB.get('operaTeach'),FB.get('operaScreens')]);
   const teach={h:{},s:{}};for(const [key,rows] of [['h',headers],['s',screens]])for(const row of Object.values(rows||{}))if(row&&typeof row.k==='string'&&typeof row.v==='string')teach[key][row.k]=row.v;
   await page.evaluate(t=>localStorage.setItem('ho_op_teach',JSON.stringify(t)),teach);

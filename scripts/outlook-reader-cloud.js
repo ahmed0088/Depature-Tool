@@ -15,6 +15,8 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const LOGIN_HOST=/(^|\.)(login\.microsoftonline\.com|login\.live\.com)$/i,OWA_HOST=/(^|\.)outlook\.(office|office365)\.com$|(^|\.)outlook\.cloud\.microsoft$/i;
 const OWA_URL='https://outlook.office.com/mail/';
 const MAX_MAILS=200; // deep read: scroll the whole inbox list, newest first, up to this many mails
+const MAX_SENT=60; // Sent Items: one shallow rendered window, no deep scroll - the list is newest-first
+const SENT_KEEP=150, SENT_MAX_AGE=45*24*3600e3; // stored sent metadata stays bounded
 function pageState(page){
  return page.evaluate(()=>{
   const host=location.hostname;
@@ -116,7 +118,7 @@ async function main(){
  try{
   await write({at:started,state:'running',note:'Reading the Outlook inbox list.'});
   let saved=sessionForLoad(await PV.get('outlookProbeSession/'+hotel).catch(()=>null));
-  if(!saved)saved=sessionForLoad(await FB.get('operaScanSession/'+hotel).catch(()=>null));
+  if(!saved)saved=sessionForLoad(await FB.priv.get('operaScanSession/'+hotel).catch(()=>null)||await FB.get('operaScanSession/'+hotel).catch(()=>null));
   const {chromium}=require('playwright-core');
   browser=await chromium.launch({executablePath:[E.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&fs.existsSync(p)),headless:true,args:['--no-sandbox']});
   const ctx=await browser.newContext({viewport:{width:1400,height:900},...(saved?{storageState:saved}:{})});
@@ -170,8 +172,29 @@ async function main(){
   // drop records for mails no longer on the list (kept out of the inbox view)
   for(const k of Object.keys(existing)){if(!live.has(k))jobs.push(['outlookMail/msgs/'+k,null]);}
   for(let i=0;i<jobs.length;i+=12)await Promise.all(jobs.slice(i,i+12).map(([p,v])=>v===null?PV.del(p).catch(()=>{}):PV.put(p,v).catch(()=>{})));
+  // Sent Items, bounded and read-only: one shallow window (no deep scroll), merged into outlookMail/sent
+  // with age and count pruning. Wrapped so a Sent hiccup never costs the inbox read.
+  let sentCount=0;
+  try{
+   stage='reading sent';
+   await page.goto(OWA_URL+'sentitems',{waitUntil:'domcontentloaded'});
+   const srows=await readRows(page,MAX_SENT);
+   const sExisting=await PV.get('outlookMail/sent').catch(()=>null)||{};
+   const now2=Date.now();
+   const merged={};
+   for(const m of srows){const k=keyOf(m.convid);const prev=sExisting[k];
+    merged[k]={convid:m.convid,sender:m.sender,subject:m.subject,timeText:m.timeText,preview:m.preview,flags:m.flags,unread:false,folder:'sent',firstSeen:prev&&prev.firstSeen?prev.firstSeen:now2,lastSeen:now2};}
+   for(const [k,p] of Object.entries(sExisting)){if(p&&p.convid&&!merged[k]&&(now2-(p.firstSeen||0))<SENT_MAX_AGE)merged[k]=p;}
+   const keep=Object.entries(merged).sort((a,b)=>((b[1].firstSeen||0)-(a[1].firstSeen||0))).slice(0,SENT_KEEP);
+   const keepSet=new Set(keep.map(([k])=>k));
+   const sjobs=keep.map(([k,v])=>['outlookMail/sent/'+k,v]);
+   for(const k of Object.keys(sExisting)){if(!keepSet.has(k))sjobs.push(['outlookMail/sent/'+k,null]);}
+   for(let i=0;i<sjobs.length;i+=12)await Promise.all(sjobs.slice(i,i+12).map(([p,v])=>v===null?PV.del(p).catch(()=>{}):PV.put(p,v).catch(()=>{})));
+   sentCount=srows.length;
+   say('reader: '+srows.length+' sent mails on the list (shallow read, '+keep.length+' kept)');
+  }catch(e){say('reader: sent read skipped ('+String(e&&e.message||'').replace(/[^\x20-\x7E]/g,' ').slice(0,80)+')');}
   stage='finished';
-  await write({state:'done',finishedAt:Date.now(),reusedSession:reused,count:rows.length,fresh,durationMs:Date.now()-started,note:'Whole inbox list read ('+rows.length+' mails). Nothing in the mailbox was touched.'});
+  await write({state:'done',finishedAt:Date.now(),reusedSession:reused,count:rows.length,sentCount,fresh,durationMs:Date.now()-started,note:'Whole inbox list read ('+rows.length+' mails'+(sentCount?', '+sentCount+' sent':'')+'). Nothing in the mailbox was touched.'});
   say('reader: done. '+rows.length+' mails stored, '+fresh+' new.');
  }catch(e){
   const note=String(e&&e.message||'The reader stopped.').replace(/[^\x20-\x7E]/g,' ').slice(0,220);

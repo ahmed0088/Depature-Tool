@@ -13,7 +13,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
 const LOGIN_HOST=/(^|\.)(login\.microsoftonline\.com|login\.live\.com)$/i,OWA_HOST=/(^|\.)outlook\.(office|office365)\.com$|(^|\.)outlook\.cloud\.microsoft$/i;
 const OWA_URL='https://outlook.office.com/mail/';
 // The only actions this worker will ever perform. Anything else in the queue is refused.
-const ALLOWED=['openBody','markRead','markAllRead','archive','sendMail'];
+const ALLOWED=['openBody','markRead','markAllRead','archive','sendMail','searchMail'];
 const keyOf=c=>crypto.createHash('sha1').update(c).digest('hex').slice(0,24);
 function pageState(page){
  return page.evaluate(()=>{
@@ -228,6 +228,55 @@ async function openBySearch(page,convid,subject){
 async function openAnywhere(page,convid,subject){
  return (await openByLink(page,convid,subject))||(await openBySearch(page,convid,subject));
 }
+// Targeted read-only search of Sent Items, for mails older than the mirrored window.
+// Runs only from his queued tap; metadata (sender, subject, date, preview) of the top hits is stored.
+async function searchSent(page,q){
+ try{
+  await page.goto(OWA_URL+'sentitems',{waitUntil:'domcontentloaded',timeout:30000});
+  if(!(await waitRows(page)))return [];
+  const box=await page.evaluate(()=>{
+   const i=[...document.querySelectorAll('input')].find(x=>/search/i.test((x.getAttribute('aria-label')||'')+' '+(x.getAttribute('placeholder')||'')+' '+(x.id||'')));
+   if(!i)return false;i.focus();i.click();return true;
+  }).catch(()=>false);
+  if(!box)return [];
+  await page.keyboard.press('Control+a').catch(()=>{});
+  await page.keyboard.type(String(q).slice(0,80),{delay:20});
+  await page.keyboard.press('Enter');
+  await delay(5000);
+  const seen=new Map();
+  for(let round=0;round<3&&seen.size<15;round++){
+   const batch=await page.evaluate(()=>{
+    const TIME=/^((Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?\d{1,2}:\d{2}\s?(AM|PM)$|^((Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?\d{1,2}\/\d{1,2}\/\d{4}$/i;
+    return [...document.querySelectorAll('[role="listbox"] [role="option"][data-convid]')].map(r=>{
+     const lines=String(r.innerText||'').split('\n').map(x=>x.trim()).filter(x=>x&&x.length>1);
+     let sender='',subject='',timeText='',preview='';
+     if(lines.length){
+      sender=lines[0]||'';
+      const ti=lines.findIndex((x,i)=>i>0&&TIME.test(x));
+      if(ti>0){subject=lines.slice(1,ti).join(' ');timeText=lines[ti];preview=lines.slice(ti+1).join(' ');}
+      else{subject=lines[1]||'';preview=lines.slice(2).join(' ');}
+     }
+     // drop the trailing folder label line Outlook adds on search results
+     preview=preview.replace(/\s*(Sent Items|Inbox|Drafts|Deleted Items|Archive)\s*$/,'');
+     return {convid:String(r.getAttribute('data-convid')||''),sender,subject,timeText,preview:preview.slice(0,300)};
+    }).filter(x=>x.convid&&x.subject);
+   }).catch(()=>[]);
+   let added=0;
+   for(const m of batch){if(!seen.has(m.convid)){seen.set(m.convid,m);added++;}}
+   if(!added)break;
+   await page.evaluate(()=>{
+    const rows=[...document.querySelectorAll('[role="listbox"] [role="option"][data-convid]')];
+    const last=rows[rows.length-1];if(!last)return;
+    last.scrollIntoView({block:'end'});let el=last.parentElement,h=0;
+    while(el&&el.scrollHeight<=el.clientHeight&&h++<6)el=el.parentElement;
+    if(el)el.scrollTop=el.scrollHeight;
+   }).catch(()=>{});
+   await delay(2200);
+  }
+  return [...seen.values()].slice(0,15);
+ }catch(_){}
+ return [];
+}
 // Reply to the open mail with exactly the text he approved in HotelOps, then send.
 // Runs only from his queued tap; the text is never logged or altered.
 async function sendOne(page,convid,bodyText){
@@ -286,7 +335,7 @@ async function main(){
   const todo=queued.filter(([,a])=>ALLOWED.includes(a&&a.type));
   await write({at:started,state:'running',count:todo.length,note:'Doing '+todo.length+' mail action(s) he tapped in HotelOps.'});
   let saved=sessionForLoad(await PV.get('outlookProbeSession/'+hotel).catch(()=>null));
-  if(!saved)saved=sessionForLoad(await FB.get('operaScanSession/'+hotel).catch(()=>null));
+  if(!saved)saved=sessionForLoad(await FB.priv.get('operaScanSession/'+hotel).catch(()=>null)||await FB.get('operaScanSession/'+hotel).catch(()=>null));
   const {chromium}=require('playwright-core');
   browser=await chromium.launch({executablePath:[E.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&fs.existsSync(p)),headless:true,args:['--no-sandbox']});
   const ctx=await browser.newContext({viewport:{width:1400,height:900},...(saved?{storageState:saved}:{})});
@@ -348,10 +397,14 @@ async function main(){
   await clearListFilter(page);
   stage='doing actions';
   let done=0,failed=0;
-  const msgKeyByConvid=async convid=>{
+  // Resolve a conversation to its stored record: inbox first, then Sent Items (searched there too now).
+  const msgRefByConvid=async convid=>{
    const msgs=await PV.get('outlookMail/msgs').catch(()=>null)||{};
    const hit=Object.entries(msgs).find(([,m])=>m&&m.convid===convid);
-   return hit?hit[0]:keyOf(convid);
+   if(hit)return {base:'outlookMail/msgs',key:hit[0]};
+   const sent=await PV.get('outlookMail/sent').catch(()=>null)||{};
+   const hit2=Object.entries(sent).find(([,m])=>m&&m.convid===convid);
+   return {base:'outlookMail/sent',key:hit2?hit2[0]:keyOf(convid)};
   };
   for(const [id,a] of todo){
    const t=a.type;
@@ -373,16 +426,28 @@ async function main(){
      done++;
      continue;
     }
+    if(t==='searchMail'){
+     const q=String(a.query||'').trim();
+     if(q.length<2)throw Error('The search text is too short.');
+     const hits=await searchSent(page,q);
+     const now3=Date.now();
+     for(const m of hits){
+      await PV.put('outlookMail/sent/'+keyOf(m.convid),{convid:m.convid,sender:m.sender,subject:m.subject,timeText:m.timeText,preview:m.preview,flags:{},unread:false,folder:'sent',via:'search',firstSeen:now3,lastSeen:now3}).catch(()=>{});
+     }
+     await finish(id,{status:'done',found:hits.length});
+     done++;
+     continue;
+    }
     const convid=String(a.convid||'');
     if(!convid)throw Error('The queued action has no mail reference.');
     const found=await findRow(page,convid);
-    const msgKey=await msgKeyByConvid(convid);
+    const mr=await msgRefByConvid(convid),msgKey=mr.key,msgBase=mr.base;
     if(!found){
-     const stored=await PV.get('outlookMail/msgs/'+msgKey).catch(()=>null)||{};
+     const stored=await PV.get(msgBase+'/'+msgKey).catch(()=>null)||{};
      if(t==='openBody'){
       const hit=await openAnywhere(page,convid,stored.subject);
       if(!hit)throw Error('Could not find this mail in any Outlook folder. Open it in Outlook.');
-      await PV.patch('outlookMail/msgs/'+msgKey,{body:{text:hit.text,at:Date.now()}}).catch(()=>{});
+      await PV.patch(msgBase+'/'+msgKey,{body:{text:hit.text,at:Date.now()}}).catch(()=>{});
       await finish(id,{status:'done'});
       done++;
       continue;
@@ -398,13 +463,13 @@ async function main(){
     if(t==='markRead'){
      const ok=await markOneRead(page,convid);
      if(!ok)throw Error('Outlook did not confirm the mail as read.');
-     await PV.patch('outlookMail/msgs/'+msgKey,{unread:false}).catch(()=>{});
+     await PV.patch(msgBase+'/'+msgKey,{unread:false}).catch(()=>{});
      await finish(id,{status:'done'});
      done++;
     }else if(t==='archive'){
      const ok=await archiveOne(page,convid);
      if(!ok)throw Error('Outlook did not confirm the archive.');
-     await PV.del('outlookMail/msgs/'+msgKey).catch(()=>{});
+     await PV.del(msgBase+'/'+msgKey).catch(()=>{});
      await finish(id,{status:'done'});
      done++;
     }else if(t==='sendMail'){
@@ -413,14 +478,14 @@ async function main(){
      if(text.length>4000)throw Error('The queued reply is too long.');
      const ok=await sendOne(page,convid,text);
      if(!ok)throw Error('Outlook did not confirm the send.');
-     await PV.patch('outlookMail/msgs/'+msgKey,{sentReply:{at:Date.now()}}).catch(()=>{});
+     await PV.patch(msgBase+'/'+msgKey,{sentReply:{at:Date.now()}}).catch(()=>{});
      await finish(id,{status:'done'});
      done++;
     }else if(t==='openBody'){
      await clickRow(page,convid);
      const text=await readBody(page);
      if(!text||text.length<20)throw Error('The full mail text did not load in Outlook.');
-     await PV.patch('outlookMail/msgs/'+msgKey,{body:{text,at:Date.now()}}).catch(()=>{});
+     await PV.patch(msgBase+'/'+msgKey,{body:{text,at:Date.now()}}).catch(()=>{});
      await finish(id,{status:'done'});
      done++;
     }

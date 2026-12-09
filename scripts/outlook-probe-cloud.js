@@ -100,7 +100,7 @@ async function main(){
  const write=patch=>FB.priv.patch(key,{tag,hotel,stage,updatedAt:Date.now(),...patch}).catch(()=>{});
  try{
   await write({at:started,state:'running',note:'Opening Outlook web.'});
-  const saved=sessionForLoad(await FB.get('operaScanSession/'+hotel).catch(()=>null));
+  const saved=sessionForLoad(await FB.priv.get('operaScanSession/'+hotel).catch(()=>null)||await FB.get('operaScanSession/'+hotel).catch(()=>null));
   const {chromium}=require('playwright-core');
   browser=await chromium.launch({executablePath:[E.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&fs.existsSync(p)),headless:true,args:['--no-sandbox']});
   const ctx=await browser.newContext({viewport:{width:1400,height:900},...(saved?{storageState:saved}:{})});
