@@ -83,6 +83,22 @@ test('journal totals are ignored, identical IDs deduplicated and conflicting IDs
   assert.throws(()=>M.parseJournal('Not a journal'),/Wrong report/);
   assert.throws(()=>M.parseJournal(headers.join('\t')+'\n123\t1061'),/truncated/);
 });
+test('journal rows wrapped by multi-line remarks are rejoined, ambiguous wraps still refused', () => {
+  const headers=['IS_INTERNAL_YN','GUEST_FULL_NAME','BUSINESS_DATE','REFERENCE','TRX_NO','CASHIER_DEBIT','CASHIER_CREDIT','ROOM','CREDIT_CARD_SUPPLEMENT','CURRENCY1','TRX_CODE','CASHIER_ID','REMARK','INSERT_USER','INSERT_DATE','PRINT_CASHIER_DEBIT','PRINT_CASHIER_CREDIT'];
+  const row=(supp,remark)=>['N','Bailo Diallo,Mariame,Mr.','02-DEC-26','[NA Fixed Charge] ','328766286','60.75','0','0205',supp,'AED','1010','999',remark,'784480','02-DEC-26','60.75','0'];
+  const clean=headers.join('\t')+'\n'+row('bb upsell - 1 day only','bb upsell').join('\t');
+  const parsed=M.parseJournal(clean);
+  assert.equal(parsed.rows.length,1);assert.equal(parsed.warnings.length,0,'clean file gains no warnings');
+  const wrapped=headers.join('\t')+'\n'+row('ROOM UPGRADE \nAWC TO CA1A \nYUKTA [NA Fixed Charge]','ROOM UPGRADE \nAWC TO CA1A \nYUKTA').join('\t');
+  const joined=M.parseJournal(wrapped);
+  assert.equal(joined.rows.length,1,'wrapped row survives');
+  const r=joined.rows[0];
+  assert.equal(r.TRX_NO,'328766286');assert.equal(r.CURRENCY1,'AED');assert.equal(r.TRX_CODE,'1010');assert.equal(r.CASHIER_DEBIT,'60.75');assert.equal(r.ROOM,'0205');
+  assert.match(r.CREDIT_CARD_SUPPLEMENT,/AWC TO CA1A/);assert.match(r.REMARK,/YUKTA/);
+  assert.equal(joined.warnings.length,1);assert.match(joined.warnings[0],/joined automatically/);
+  const ambiguous=headers.join('\t')+'\n'+row('ROOM UPGRADE \nPAID\tAED\t101\tCASH','NOTE').join('\t');
+  assert.throws(()=>M.parseJournal(ambiguous),/truncated/,'an alignment that fits twice is refused, never guessed');
+});
 test('reservation parser retains identity across multiline address fields', () => {
   const headers=['SORT_DATE','ADDRESS','CONFIRMATION_NO','FULL_NAME','TRUNC_BEGIN','TRUNC_END','ROOM_NO','SHORT_RESV_STATUS'];
   const report=headers.join('\t')+'\n20261101\tFirst line\nSecond line\t12345678\tTest Guest\t01-NOV-26\t03-NOV-26\t0318\tCKIN\n20261102\tOther address\t12345679\tOther Guest\t02-NOV-26\t04-NOV-26\t0319\tCKOT';
