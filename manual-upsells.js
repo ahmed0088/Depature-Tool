@@ -51,20 +51,51 @@
   }
   function parseJournal(text) {
     const lines = textLines(text), { hi, fields } = header(lines, ['TRX_NO','TRX_CODE','BUSINESS_DATE','CASHIER_DEBIT','CASHIER_CREDIT','GUEST_FULL_NAME','ROOM','CURRENCY1']);
-    const rows = [], warnings = [], seen = new Map();
+    const rows = [], warnings = [], seen = new Map(), col = k => fields.indexOf(k);
+    const iSupp = col('CREDIT_CARD_SUPPLEMENT'), iCur = col('CURRENCY1'), iCode = col('TRX_CODE'), iRemark = col('REMARK'), iInsDate = col('INSERT_DATE'), iPrintD = col('PRINT_CASHIER_DEBIT'), iPrintC = col('PRINT_CASHIER_CREDIT');
+    const exact=v=>{const n=clean(v).replace(/,/g,'').replace(/^\((.*)\)$/,'-$1');return !n||/^-?(?:\d+(?:\.\d{1,12})?|\.\d{1,12})$/.test(n)&&Math.abs(Number(n))*100<=Number.MAX_SAFE_INTEGER;};
+    // Opera free-text columns (CREDIT_CARD_SUPPLEMENT, REMARK) can contain real line breaks, which wraps one transaction over several physical lines. Rejoin only when exactly one alignment fits and the rebuilt row passes the same checks an intact row does; ambiguous wraps keep the refusal below.
+    const stretchy = iSupp > 0 && iRemark > iSupp + 1 && iCur > iSupp && iCur < iRemark && iCode > iSupp && iCode < iRemark;
+    const unroll = f => {
+      if (!stretchy || f.length <= fields.length) return null;
+      const tail = fields.length - iRemark - 1, mid = iRemark - iSupp - 1, last = f.length - tail, fits = [];
+      for (let n = iSupp; n <= last - mid - 1; n++) if (/^[A-Z]{3}$/.test(clean(f[n])) && /^\d+$/.test(clean(f[n + 1]))) fits.push(n);
+      if (fits.length !== 1) return null;
+      const n = fits[0], out = f.slice(0, iSupp).concat([f.slice(iSupp, n).map(clean).join(' ')], f.slice(n, n + mid), [f.slice(n + mid, last).map(clean).join(' ')], f.slice(last));
+      if (out.length !== fields.length) return null;
+      const r = Object.fromEntries(fields.map((k, x) => [k, clean(out[x])]));
+      if (!/^\d+$/.test(r.TRX_NO) || !exact(r.CASHIER_DEBIT) || !exact(r.CASHIER_CREDIT) || !/^[A-Z]{3}$/.test(r.CURRENCY1) || !/^\d+$/.test(r.TRX_CODE)) return null;
+      if (iInsDate >= 0 && !date(r.INSERT_DATE)) return null;
+      if (iPrintD >= 0 && clean(out[iPrintD]) !== clean(out[col('CASHIER_DEBIT')])) return null;
+      if (iPrintC >= 0 && clean(out[iPrintC]) !== clean(out[col('CASHIER_CREDIT')])) return null;
+      return out;
+    };
+    const rowStart = cells => cells.length >= Math.min(26, fields.length) && /^\d+$/.test(clean(cells[col('TRX_NO')] || ''));
     for (let i = hi + 1; i < lines.length; i++) {
-      const cells = lines[i].split('\t'), r = Object.fromEntries(fields.map((k, n) => [k, clean(cells[n])]));
+      let cells = lines[i].split('\t'), r = Object.fromEntries(fields.map((k, n) => [k, clean(cells[n])]));
       if (!/^\d+$/.test(r.TRX_NO)) continue; // Opera totals and footer, not transactions.
-      if (cells.length < fields.length) throw new Error(`Journal line ${i + 1} is truncated. Export the report again before reconciling.`);
+      const startLine = i + 1;
+      if (cells.length < fields.length) {
+        let joined = cells.slice(), fixed = null, j = i;
+        while (j + 1 < lines.length && joined.length < fields.length + 100) {
+          const next = lines[j + 1].split('\t');
+          if (rowStart(next)) break; // never swallow the following transaction
+          j++; joined = joined.concat(next);
+          fixed = unroll(joined);
+          if (fixed) break;
+        }
+        if (!fixed) throw new Error(`Journal line ${startLine} is truncated. Export the report again before reconciling.`);
+        cells = fixed; r = Object.fromEntries(fields.map((k, n) => [k, clean(cells[n])])); i = j;
+        warnings.push(`Journal line ${startLine} was wrapped over several lines by a multi-line remark; the row was joined automatically.`);
+      }
       if (seen.has(r.TRX_NO)) {
-        if (seen.get(r.TRX_NO) !== lines[i]) throw new Error(`Conflicting copies of transaction ${r.TRX_NO}. Check the journal export.`);
+        if (seen.get(r.TRX_NO) !== cells.join('\t')) throw new Error(`Conflicting copies of transaction ${r.TRX_NO}. Check the journal export.`);
         warnings.push(`Identical duplicate transaction ${r.TRX_NO} excluded.`); continue;
       }
-      const exact=v=>{const n=clean(v).replace(/,/g,'').replace(/^\((.*)\)$/,'-$1');return !n||/^-?(?:\d+(?:\.\d{1,12})?|\.\d{1,12})$/.test(n)&&Math.abs(Number(n))*100<=Number.MAX_SAFE_INTEGER;};
       if (!exact(r.CASHIER_DEBIT) || !exact(r.CASHIER_CREDIT)) throw new Error(`Unrecognized amount on journal line ${i + 1}.`);
       for(const key of ['CASHIER_DEBIT','CASHIER_CREDIT'])r[key]=r[key].replace(/^\((.*)\)$/,'-$1').replace(/^(-?)\./,'$10.');
       if(amount(r.CASHIER_DEBIT)===null||amount(r.CASHIER_CREDIT)===null)warnings.push(`Journal line ${i+1} contains sub-cent precision. Its original amount is preserved; currency corrections require an exact amount check.`);
-      seen.set(r.TRX_NO, lines[i]); rows.push({ ...r, line: i + 1 });
+      seen.set(r.TRX_NO, cells.join('\t')); rows.push({ ...r, line: startLine });
     }
     if (!rows.length) throw new Error('No transactions found in this journal.');
     return { rows, warnings };

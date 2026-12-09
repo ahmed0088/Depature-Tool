@@ -3,7 +3,7 @@
 (function(W,D){
 'use strict';
 const API='https://api.github.com/repos/ahmed0088/Depature-Tool/actions/',KEY='ho_gh_start_key_v1';
-const S={hotel:'',msgs:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:'',actions:{},markAllArmed:0,pins:{},sendArmed:{},gymLoaded:false,gymLoading:false,gymMembers:{},gymError:'',sort:'new',autoT:0,autoDispatched:0};
+const S={hotel:'',msgs:null,sent:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:'',actions:{},markAllArmed:0,pins:{},sendArmed:{},gymLoaded:false,gymLoading:false,gymMembers:{},gymError:'',sort:'new',autoT:0,autoDispatched:0};
 const el=id=>D.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const db=()=>{try{return W.firebase?.database?.();}catch(_){return null;}};
 const hid=()=>typeof HOTEL_ID!=='undefined'?String(HOTEL_ID||''):'';
@@ -82,8 +82,8 @@ function summaryHtml(){
 const initials=s=>{const w=String(s||'').trim().split(/\s+/).filter(Boolean);return ((w[0]||'?')[0]+(w.length>1?w[w.length-1][0]:'')).toUpperCase();};
 function detach(){for(const r of S.refs)r.off();S.refs=[];clearInterval(S.autoT);}
 function listen(path,fn){const r=/^outlookMail\//.test(path)?oref(path):ref(path);if(!r)return;r.on('value',s=>fn(s.val()),()=>{S.error='Cannot read this hotel’s private mail state.';paint();});S.refs.push(r);}
-const keyOf=m=>String(m.convid||'').slice(-24)||String(m.sender+'|'+m.subject);
-const findMsg=k=>(S.msgs?Object.values(S.msgs):[]).find(x=>x&&keyOf(x)===k);
+const keyOf=m=>String(m&&m._k||'')||String(m.convid||'').slice(-24)||String(m.sender+'|'+m.subject);
+const findMsg=k=>[...(S.msgs?Object.values(S.msgs):[]),...(S.sent?Object.values(S.sent):[])].find(x=>x&&keyOf(x)===k);
 // Latest queued/done/failed action state for one mail, shown under it.
 function actStatus(m){
  if(!m||!m._k)return {text:'',queued:false};
@@ -206,6 +206,18 @@ async function sendDraft(k){
  }catch(e){S.error=String(e.message||e);}
  paint();
 }
+// His tap searches Sent Items in Outlook for older mails the mirror has not seen. Read-only.
+async function searchSentOutlook(){
+ const q=S.q.trim();if(q.length<2)return;
+ const now=Date.now();
+ try{
+  const id='oma'+now.toString(36)+Math.random().toString(36).slice(2,6);
+  S.actHold=now+8*60e3;
+  await oref('outlookMail/actions/'+id).set({type:'searchMail',query:q.slice(0,80),status:'queued',requestedAt:now});
+  await dispatchActions();
+ }catch(e){S.error=String(e.message||e);}
+ paint();
+}
 async function archiveMail(k){
  const m=findMsg(k);if(!m)return;
  try{await queueAction('archive',m);}catch(e){S.error=String(e.message||e);}
@@ -229,6 +241,7 @@ function row(m){
  const imp=important(m),need=needOf(m),fl=m.flags||{},k=keyOf(m),open=S.openKey===k,busy=S.busyKey===k;
  const act=open?actStatus(m):{text:'',queued:false};
  const chips=[];
+ if(m._sent)chips.push('Sent by you');
  if(fl.has_attachments)chips.push('Attachment');
  if(isGymMail(m))chips.push('Gym');
  if(fl.pinned)chips.push('Pinned');
@@ -249,9 +262,9 @@ function row(m){
   ${open&&act.text?`<p class="olm-act-status">${esc(act.text)}</p>`:''}
   ${open?`<div class="olm-actions">
    <button class="olm-mini" type="button" data-olm-sum="${esc(k)}" ${busy?'disabled':''}>${busy?'Thinking…':'Summarize this mail'}</button>
-   <button class="olm-mini gold" type="button" data-olm-draft="${esc(k)}" ${busy?'disabled':''}>${busy?'Writing…':'Draft a reply'}</button>
-   <button class="olm-mini" type="button" data-olm-arch="${esc(k)}" ${act.queued?'disabled':''}>${act.queued?'Working…':'Archive'}</button>
-   <a class="olm-mini" href="https://outlook.office.com/mail/" target="_blank" rel="noopener">Open in Outlook ↗</a></div>
+   ${m._sent?'':`<button class="olm-mini gold" type="button" data-olm-draft="${esc(k)}" ${busy?'disabled':''}>${busy?'Writing…':'Draft a reply'}</button>
+   <button class="olm-mini" type="button" data-olm-arch="${esc(k)}" ${act.queued?'disabled':''}>${act.queued?'Working…':'Archive'}</button>`}
+   <a class="olm-mini" href="https://outlook.office.com/mail/${m._sent?'sentitems':''}" target="_blank" rel="noopener">Open in Outlook ↗</a></div>
   ${draft?`<div class="olm-draft"><div class="olm-draft-head"><b>Draft reply · read it first</b><span class="olm-draft-tools"><button class="olm-mini" type="button" data-olm-copy="${esc(k)}">Copy</button><button class="olm-mini gold" type="button" data-olm-send="${esc(k)}">${S.sendArmed[k]?'Tap again to send':'Send this reply'}</button></span></div><div class="olm-draft-text">${esc(cleanMd(draft))}</div><p class="olm-note">${m.sentReply?'Sent in Outlook '+stamp(m.sentReply.at)+'.':'Sends from your real Outlook, only when you tap twice. Nothing is sent automatically.'}</p></div>`:''}`:''}
  </div></div>`;
 }
@@ -265,6 +278,11 @@ function paintInner(){
  let msgs=S.msgs?Object.values(S.msgs):[];
  const q=S.q.trim().toLowerCase();
  if(q)msgs=msgs.filter(m=>(String(m.sender)+' '+String(m.subject)+' '+String(m.preview)).toLowerCase().includes(q));
+ const sentHits=q?sortRows(Object.values(S.sent||{}).filter(m=>m&&(String(m.sender)+' '+String(m.subject)+' '+String(m.preview)).toLowerCase().includes(q))):[];
+ const lastSearch=Object.values(S.actions||{}).filter(x=>x&&x.type==='searchMail').sort((a,b)=>(b.requestedAt||0)-(a.requestedAt||0))[0];
+ const searchBusy=lastSearch&&lastSearch.status==='queued';
+ const searchBtn=q.length>=3?`<div class="olm-searcholder"><button class="olm-mini" type="button" data-olm-searcholder="1" ${searchBusy?'disabled':''}>${searchBusy?'Searching Outlook…':'Search older sent mails in Outlook'}</button>${lastSearch&&lastSearch.status==='done'&&lastSearch.found!==undefined?`<span class="olm-note-inline">Last Outlook search found ${lastSearch.found}.</span>`:''}</div>`:'';
+ const sentSection=(sentHits.length?`<div class="olm-group sent">Sent by you · ${sentHits.length}</div><div class="olm-list">${sentHits.map(row).join('')}</div>`:'')+searchBtn;
  const unread=msgs.filter(m=>m.unread).length;
  const imp=msgs.filter(important);
  const counts={all:msgs.length,urgent:0,managers:0,guests:0,newsletters:0};
@@ -278,7 +296,7 @@ function paintInner(){
  if(stImp)stImp.textContent=imp.length;
  if(stAll)stAll.textContent=msgs.length;
  if(list){
-  if(!msgs.length)list.innerHTML=q?`<div class="olm-empty"><div class="big">⌕</div><p>No mail matches “${esc(S.q.trim())}”.<br>Try another word.</p></div>`:`<div class="olm-empty"><div class="big">✉️</div><p>${running?'Reading your inbox now. This takes about a minute.':'No mails read yet.<br>Tap “Read my inbox” and the latest mails appear here.'}</p></div>`;
+  if(!msgs.length)list.innerHTML=q?(sentSection||`<div class="olm-empty"><div class="big">⌕</div><p>No mail matches “${esc(S.q.trim())}”.<br>Try another word.</p></div>`):`<div class="olm-empty"><div class="big">✉️</div><p>${running?'Reading your inbox now. This takes about a minute.':'No mails read yet.<br>Tap “Read my inbox” and the latest mails appear here.'}</p></div>`;
   else{
    const groups=[];
    if(S.filter==='all'){
@@ -292,7 +310,7 @@ function paintInner(){
     if(sel.length)groups.push(`<div class="olm-group">${name} · ${sel.length}</div><div class="olm-list">${sel.map(row).join('')}</div>`);
     else groups.push(`<div class="olm-empty"><div class="big">🌤️</div><p>Nothing in ${esc(name)} right now.</p></div>`);
    }
-   list.innerHTML=groups.join('');
+   list.innerHTML=groups.join('')+sentSection;
   }
  }
  if(note){
@@ -343,8 +361,7 @@ async function summarize(){
  S.summarizing=false;S.sumProgress='';paint();
 }
 async function mailAction(k,kind){
- const msgs=S.msgs?Object.values(S.msgs):[];
- const m=msgs.find(x=>keyOf(x)===k);if(!m||S.busyKey)return;
+ const m=findMsg(k);if(!m||S.busyKey)return;
  S.busyKey=k;S.error='';paint();
  try{
   const base=`Mail from: ${m.sender}\nSubject: ${m.subject||'(none)'}\nPreview: ${String(m.preview||'(no preview)').slice(0,400)}`;
@@ -390,6 +407,7 @@ function shell(){
  el('olmList').addEventListener('click',e=>{
   const t=e.target;
   const sum=t.closest('[data-olm-sum]'),dr=t.closest('[data-olm-draft]'),cp=t.closest('[data-olm-copy]'),arch=t.closest('[data-olm-arch]'),rw=t.closest('.olm-row');
+  const so=t.closest('[data-olm-searcholder]');if(so){searchSentOutlook();return;}
   if(sum){mailAction(sum.getAttribute('data-olm-sum'),'sum');return;}
   if(arch){archiveMail(arch.getAttribute('data-olm-arch'));return;}
   const ga=t.closest('[data-olm-gymadd]');if(ga){gymAdd(ga.getAttribute('data-olm-gymadd'));return;}
@@ -413,6 +431,7 @@ function mount(){
  if(!S.hotel){S.error='Open your hotel first.';paint();return;}
  listen('outlookMail/last',v=>{S.last=v;paint();});
  listen('outlookMail/msgs',v=>{S.msgs=v||{};for(const [mk,m] of Object.entries(S.msgs)){if(m)m._k=mk;}paint();});
+ listen('outlookMail/sent',v=>{S.sent=v||{};for(const [mk,m] of Object.entries(S.sent)){if(m){m._k='s_'+mk;m._sent=true;}}paint();});
  listen('outlookMail/actions',v=>{S.actions=v||{};paint();});
  listen('outlookMail/pins',v=>{S.pins=v||{};paint();});
  listen('outlookMail/summary',v=>{S.summary=v;paint();});

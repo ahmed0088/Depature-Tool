@@ -114,7 +114,8 @@
     '.ul-rm b{display:block;font-size:1rem;color:#e5e9f2}.ul-rm small{color:#93a1bd;font-size:.78rem}' +
     '.ul-sw{grid-column:1/3;display:grid;grid-template-columns:1fr 1fr;border-radius:14px;overflow:hidden;border:1px solid #334463}.ul-sw button{height:48px;border:0;background:#16213a;color:#8b9bb8;font-size:1rem;font-weight:700;cursor:pointer}.ul-sw .k.on{background:#10b981;color:#06251b}.ul-sw .x.on{background:#64748b;color:#fff}' +
     '.ul-btn{border:1px solid #3a4d78;background:#1e2d52;color:#e5e9f2;border-radius:12px;padding:10px 16px;font-weight:600;cursor:pointer;min-height:44px}' +
-    '.ul-btn.pri{background:linear-gradient(135deg,#0ea5e9,#6366f1);border-color:transparent}';
+    '.ul-btn.pri{background:linear-gradient(135deg,#0ea5e9,#6366f1);border-color:transparent}' +
+    '.ul-deny{grid-column:1/3;background:#2a1616;border:1px solid #5c2b2b;color:#f3b3b3}';
 
   function money2(n, c) { return (c || 'AED') + ' ' + ((n || 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function open(opts) {
@@ -161,7 +162,8 @@
           var off = boxOf(l) === 'ignore', label = l.pkg || (l.manual ? 'Manual postings' : l.label || l.code);
           return '<div class="ul-r' + (off ? ' off' : '') + '"><div class="ul-rm"><b>' + esc(label) + '</b><small>' + l.count + ' posting' + (l.count === 1 ? '' : 's') + ' · ' + esc(money2(l.cents, opts.currency)) + '</small><small>' + esc(why(l)) + '</small></div>' +
             '<button type="button" class="ul-eye" data-view="' + esc(l.key) + '">Lines</button>' +
-            '<div class="ul-sw" role="group" aria-label="' + esc(label) + '"><button type="button" class="k' + (off ? '' : ' on') + '" data-move="' + esc(l.key) + '" data-to="count" aria-pressed="' + (!off) + '">Keep</button><button type="button" class="x' + (off ? ' on' : '') + '" data-move="' + esc(l.key) + '" data-to="ignore" aria-pressed="' + off + '">Remove</button></div></div>';
+            '<div class="ul-sw" role="group" aria-label="' + esc(label) + '"><button type="button" class="k' + (off ? '' : ' on') + '" data-move="' + esc(l.key) + '" data-to="count" aria-pressed="' + (!off) + '">Keep</button><button type="button" class="x' + (off ? ' on' : '') + '" data-move="' + esc(l.key) + '" data-to="ignore" aria-pressed="' + off + '">Remove</button></div>' +
+            (typeof opts.onDeny === 'function' ? '<button type="button" class="ul-btn ul-deny" data-deny="' + esc(l.key) + '">Deny these in IN-Gauge\u2026</button>' : '') + '</div>';
         }).join('') + '</section>';
       }).join('') + '</div>';
     }
@@ -212,6 +214,7 @@
       if (t === ov || (t.closest && t.closest('[data-close]'))) { ov.remove(); return; }
       var md = t.closest && t.closest('[data-mode]'); if (md) { mode = md.dataset.mode; paint(); return; }
       var vw = t.closest && t.closest('[data-view]'); if (vw) { viewLines(vw.dataset.view); return; }
+      var dn = t.closest && t.closest('[data-deny]'); if (dn && typeof opts.onDeny === 'function') { opts.onDeny(dn.dataset.deny, dn); return; }
       var m = t.closest && t.closest('[data-move]'); if (m) { move(m.dataset.move, m.dataset.to); return; }
       if (t.closest && t.closest('[data-auto]')) { save(hotel, {}); opts.onChange({}); paint(); }
     });

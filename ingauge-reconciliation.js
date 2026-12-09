@@ -296,5 +296,53 @@ function analyse(input){
   return op;
  }
  function approvedDelta(op,s){const before=s.records.find(r=>r.id===String(op.recordId||'')),old=C.isRevenueStatus(before?.status)?before.totalCents:0,nextStatus=op.action==='approve'?'APPROVED':['deny','delete'].includes(op.action)?'':op.statusAfter,next=C.isRevenueStatus(nextStatus)?(op.action==='approve'?before?.totalCents:op.values?.totalCents):0;return Number.isSafeInteger(next)?next-old:0;}
- return {learnedStays,analyse,proposal,seller,approvedDelta,bookingDetails,resolveBooking,suggestBookings,nameMatch,bulkProofs};
+ // Match live IN-Gauge records to one journal sub-line (a package inside a code, such as
+ // 2090|BBWIN), so the reviewer can deny exactly that sub-type in one reviewed batch. Exact means an
+ // Opera memo link, a saved booking confirmation, or a unique amount+date+room fit that no other
+ // line shares. Anything doubtful comes back ambiguous and is never pre-ticked. Read-only.
+ function packageDenyMatches(input,comparison,lineKey){
+  const line=(comparison?.lines||[]).find(l=>l.key===lineKey),out={line:line||null,lineKey,exact:[],ambiguous:[]};
+  if(!line||!input?.snapshot?.records)return out;
+  const period=input.period||{},postings=(line.rows||[]).map(r=>({id:text(r.t),day:reportDate(r.d),room:room(r.m),cents:Number(r.c)||0})).filter(p=>p.id),byId=new Map(postings.map(p=>[p.id,p]));
+  const others=(comparison.lines||[]).filter(l=>l.key!==lineKey).flatMap(l=>(l.rows||[]).map(r=>({day:reportDate(r.d),room:room(r.m),cents:Number(r.c)||0})));
+  const links=input.bookingLinks||{},verdicts=[];
+  for(const raw of input.snapshot.records){
+   const r=C.reportingRecord(raw);
+   if(!r.id||!['APPROVED','REVIEWED','PENDING','ERROR'].includes(String(r.status||'').toUpperCase()))continue;
+   if(period.from&&String(r.businessDate)<period.from||period.to&&String(r.businessDate)>period.to)continue;
+   const family=C.kind(r.product)||'';if(line.family&&family&&family!==line.family)continue;
+   const rec={id:String(r.id),raw,confirmation:text(r.confirmation),day:String(r.businessDate||''),room:text(r.room),seller:text(r.seller),product:text(r.product),status:String(r.status||''),cents:r.totalCents};
+   if(!Number.isSafeInteger(rec.cents))continue;
+   const memoIds=C.journalIds(raw.memo),inLine=memoIds.filter(id=>byId.has(id));
+   if(memoIds.length){
+    if(!inLine.length)continue;
+    const matched=inLine.map(id=>byId.get(id));
+    if(inLine.length!==memoIds.length)verdicts.push({...rec,postings:matched,ok:false,why:'its Opera links point inside and outside this line'});
+    else if(matched.reduce((n,p)=>n+p.cents,0)!==rec.cents)verdicts.push({...rec,postings:matched,ok:false,why:'its linked Opera postings total a different amount'});
+    else verdicts.push({...rec,postings:matched,ok:true,via:'Opera journal link'});
+    continue;
+   }
+   const confirmed=rec.confirmation?postings.filter(p=>String(links[p.id]?.confirmation||'')===rec.confirmation):[];
+   if(confirmed.length){
+    if(confirmed.reduce((n,p)=>n+p.cents,0)===rec.cents)verdicts.push({...rec,postings:confirmed,ok:true,via:'saved booking confirmation'});
+    else verdicts.push({...rec,postings:confirmed,ok:false,why:'the saved booking postings total a different amount'});
+    continue;
+   }
+   const same=postings.filter(p=>p.cents===rec.cents&&(!room(rec.room)||!p.room||p.room===room(rec.room))&&(!rec.day||p.day===rec.day));
+   if(same.length===1){
+    const p=same[0],clash=others.some(o=>o.cents===p.cents&&o.day===p.day&&(!o.room||!p.room||o.room===p.room));
+    verdicts.push(clash?{...rec,postings:[p],ok:false,why:'the same amount also appears in another line that day'}:{...rec,postings:[p],ok:true,via:'unique amount, date and room'});
+   }else if(same.length>1)verdicts.push({...rec,postings:same,ok:false,why:same.length+' identical postings that day'});
+   else{const byRoom=postings.filter(p=>p.room&&room(rec.room)&&p.room===room(rec.room));if(byRoom.length>1&&byRoom.reduce((n,p)=>n+p.cents,0)===rec.cents)verdicts.push({...rec,postings:byRoom,ok:false,why:'one entry covering several postings; tick it only after checking the bill'});}
+  }
+  const claims=new Map();
+  for(const v of verdicts)if(v.ok)for(const p of v.postings)claims.set(p.id,(claims.get(p.id)||0)+1);
+  for(const v of verdicts){
+   if(v.ok&&!v.postings.some(p=>claims.get(p.id)>1))out.exact.push(v);
+   else if(v.ok)out.ambiguous.push({...v,ok:false,why:'another entry matches the same Opera posting'});
+   else out.ambiguous.push(v);
+  }
+  return out;
+ }
+ return {learnedStays,analyse,proposal,seller,approvedDelta,bookingDetails,resolveBooking,suggestBookings,nameMatch,bulkProofs,packageDenyMatches};
 });

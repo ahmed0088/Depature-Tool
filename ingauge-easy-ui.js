@@ -31,7 +31,7 @@
     const day=FS.date==='today'?todayIso():FS.date==='yesterday'?dayShift(-1):FS.date==='pick'?FS.day:'',q=FS.q.trim().toLowerCase();let shown=0;
     const ok=el=>{let f;try{f=JSON.parse(el.dataset.fl);}catch(_){return true;}return (FS.st==='all'||f.st===FS.st)&&(!day||f.day===day)&&(!FS.seller||f.seller===FS.seller)&&(!FS.prod||PRODRX[FS.prod].test(f.t))&&(!q||f.t.includes(q));};
     for(const el of root.querySelectorAll('[data-fl]')){if(el.closest('.iga-recent')&&el.tagName!=='LI')continue;const v=ok(el);el.hidden=!v;if(v)shown++;}
-    const g=root.querySelector('.iga-recent');if(g){const any=[...g.querySelectorAll('li[data-fl]')].some(l=>!l.hidden);g.hidden=!any;}
+    const g=root.querySelector('.iga-recent');if(g){const any=[...g.querySelectorAll('li[data-fl]')].some(l=>!l.hidden);g.hidden=!any;if(FS.st==='new'&&any)g.open=true;}
     root.querySelectorAll('[data-f-st]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.fSt===FS.st)));
     const chips=[];if(FS.st!=='all')chips.push(['st',({fix:'Needs fix',held:'Held',new:'New today',net:'Net 0'})[FS.st]]);if(FS.date)chips.push(['date',FS.date==='pick'?(FS.day||'Pick a day'):FS.date==='today'?'Today':'Yesterday']);if(FS.seller)chips.push(['seller',FS.seller]);if(FS.prod)chips.push(['prod',PRODUCTS[FS.prod]]);if(q)chips.push(['q','"'+FS.q.trim()+'"']);
     root.querySelector('[data-f-active]').innerHTML=chips.map(c=>'<button type="button" class="iga-fchip on" data-f-drop="'+c[0]+'">'+esc(c[1])+' ×</button>').join('');
@@ -45,6 +45,7 @@
       syncFilterInputs(root);applyFilters(root);});
     const on=e=>{const i=e.target.closest('[data-f-in]');if(!i)return;FS[i.dataset.fIn]=i.value;if(i.dataset.fIn==='date')root.querySelector('[data-f-in="day"]').hidden=i.value!=='pick';applyFilters(root);};
     root.addEventListener('input',on);root.addEventListener('change',on);
+    applyFilters(root);
   }
   function syncFilterInputs(root){for(const i of root.querySelectorAll('[data-f-in]'))i.value=FS[i.dataset.fIn]||'';const d=root.querySelector('[data-f-in="day"]');if(d)d.hidden=FS.date!=='pick';}
   function recentGroup(data){
@@ -91,8 +92,9 @@
       if(a==='ignore'){try{if(!W.UpsellLines)throw Error('Refresh HotelOps to load ignore.');for(const p of st.c.one.ps)(W.UpsellLines.setRuleSynced?W.UpsellLines.setRuleSynced(WS().state,'trx:'+p.id,'ignore'):W.UpsellLines.setRule(hotelKey(),'trx:'+p.id,'ignore'));dec['held'+i]='ignore';}catch(err){const el=root.querySelector('[data-easy-error]');if(el){el.textContent=err.message;el.hidden=false;}}i++;return step();}});
   }
   function withTimeout(promise,ms){return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error('This is taking too long. Check the internet, close this window and try again.')),ms))]);}
-  async function open(button){
+  async function open(button,opts){
     Object.assign(FS,{st:'all',date:'',day:'',seller:'',prod:'',q:''});
+    if(opts&&typeof opts.filter==='string'&&['all','fix','held','new','net'].includes(opts.filter))FS.st=opts.filter;
     const root=shell('Review suggested fixes',button);pending=true;
     try{const data=await withTimeout(WS().suggestedFixes(),20000);if(dialog!==root)return;preview=data;const S=WS().state,person=id=>S.snapshot.contributors.find(p=>String(p.id)===String(id))?.name||'Unidentified seller';
       const rows=[...(data.existingOperations||[]),...data.operations].map(op=>{const already=(data.existingOperations||[]).some(o=>o.key===op.key),before=S.snapshot.records.find(r=>r.id===op.recordId),product=S.snapshot.products.find(p=>p.id===op.productId)?.name||before?.product||'Package',after=['add','edit'].includes(op.action)?op.values.totalCents:before?.totalCents;

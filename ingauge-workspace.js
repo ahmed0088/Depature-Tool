@@ -563,6 +563,63 @@
     if(S.scope!==context.scope){if(S.selected.size)throw Error('Apply or unselect the saved changes before changing the audit mode.');setScope(context.scope);}
     editRecord(id,action,source);S.editing.source='Monthly check';if(action==='edit'){const group=W.MonthlyTally?.roomLedger(el('igMonthlyTally')?._mtComparison,S).find(g=>g.suggestions[row.id]),suggestion=group?.suggestions[row.id];if(suggestion&&!S.selected.has(S.editing.key)){S.editing.values.unitCents=S.editing.values.totalCents=suggestion.cents;S.editing.evidence+=' · Opera charge '+suggestion.transaction+' is '+S.snapshot.settings.currency+' '+money(suggestion.cents)+'; the other room charge already matches.';}}S.editing.monthlyReview={snapshotId:S.snapshot.id,binding:C.binding(S.binding),period:{...context.period}};S.editing.recordReview=C.recordReview(S.editing,S.snapshot,activePeriod());paintEditor();
   }
+  let pkgDenySession=null;
+  function closePkgDeny(restore=true){const focus=pkgDenySession?.returnFocus,modal=el('igPkgDeny');if(modal)modal.hidden=true;pkgDenySession=null;if(restore&&focus?.isConnected)focus.focus({preventScroll:true});}
+  function pkgDenyCount(){const modal=el('igPkgDeny'),session=pkgDenySession;if(!modal||!session)return;const ids=[...modal.querySelectorAll('[data-pkgdeny-record]:checked')].map(n=>n.dataset.pkgdenyRecord),total=ids.reduce((n,id)=>n+(session.rows.find(m=>m.id===id)?.cents||0),0);modal.querySelector('#igPkgDenyCount').textContent=ids.length+' of '+session.rows.length+' selected';modal.querySelector('#igPkgDenyTotal').textContent=money(total,S.snapshot.settings.currency);modal.querySelector('[data-ig-pkgdeny-apply]').textContent='Select '+ids.length+' denial'+(ids.length===1?'':'s');}
+  // Review one journal sub-line's matching IN-Gauge entries and stage their denial as one reviewed
+  // batch. Nothing is sent here: the batch lands in the normal selection and needs his Apply tap.
+  function reviewPackageDenials(lineKey,source){
+    if(!allowed()||!actionEnabled('deny'))throw Error('An owner or manager must review these denials.');
+    if(S.busy||S.switching||S.uploading||restoring)throw Error('Wait for the current run, hotel change or upload.');
+    const root=el('igMonthlyTally'),context=root?._mtMoney,comparison=root?._mtComparison;
+    if(!context||!comparison||context.snapshot!==S.snapshot||context.result?.snapshotId!==S.snapshot?.id||!C.sameBinding(context.result?.binding,S.binding))throw Error('Refresh this monthly comparison before denying its entries.');
+    const journal=S.independent?S.reports?.journal:W.ManualUpsells?.state.data.journal,reservations=S.independent?S.reports?.reservations:W.ManualUpsells?.state.data.reservations;
+    if(journal?.rows!==context.journal||reservations?.rows!==context.reservations)throw Error('The source reports changed. Refresh Monthly Check.');
+    if(context.coverageVerified!==true)throw Error('Confirm the journal covers this hotel and the whole period first. Unsupported entries can only be denied with full coverage.');
+    if(!W.InGaugeReconciliation?.packageDenyMatches)throw Error('Refresh HotelOps to load the package denial review.');
+    const matches=W.InGaugeReconciliation.packageDenyMatches({...context,bookingLinks:S.targetContext?.bookingLinks||{}},comparison,lineKey),line=matches.line;
+    if(!line)throw Error('This line is no longer in the comparison. Refresh Monthly Check.');
+    const label=line.pkg||(line.manual?'Manual postings':line.label||line.code),currency=S.snapshot.settings.currency,all=[...matches.exact,...matches.ambiguous];
+    if(!all.length)throw Error('No approved, reviewed or pending IN-Gauge entries match the '+label+' postings under code '+line.code+'.');
+    const capacity=Math.max(0,100-S.selected.size),rows=all.map(m=>({...m,access:recordAccess(m.id,'deny',{period:context.period,scope:context.scope}),already:S.selected.has('r-'+m.id)&&S.drafts.get('r-'+m.id)?.action==='deny'}));
+    let pre=0;for(const m of rows)m.pre=m.access.allowed&&!m.already&&!m.why&&pre++<capacity;
+    const prefill=line.pkg?'Rate-included package '+line.pkg+', posted automatically with the booking - not a sold upsell.':'Imported under code '+line.code+' by mistake - not a sold upsell.';
+    pkgDenySession={lineKey,line,label,rows,returnFocus:D.activeElement};
+    let modal=el('igPkgDeny');
+    if(!modal){modal=D.createElement('div');modal.id='igPkgDeny';modal.className='iga-overlay';D.body.appendChild(modal);
+      modal.addEventListener('click',e=>{if(e.target===modal||e.target.closest('[data-ig-pkgdeny-close]'))closePkgDeny();else if(e.target.closest('[data-ig-pkgdeny-apply]'))selectPackageDenials();});
+      modal.addEventListener('change',e=>{if(e.target.matches('[data-pkgdeny-record]'))pkgDenyCount();});
+      modal.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closePkgDeny();}});
+    }
+    const rowHtml=m=>{const blocked=!m.access.allowed&&!m.already,tag=m.already?'Already selected for denial':blocked?'Blocked: '+m.access.reason:m.why?'Check first: '+m.why:'';return `<label class="iga-confirm igp-row${tag&&!m.why?' igp-off':''}"><input type="checkbox" data-pkgdeny-record="${E(m.id)}" ${m.pre?'checked':''} ${m.already||blocked?'disabled':''}><span><b>${money(m.cents,currency)}</b> · ${E(m.product||'Sale')} · ${E(m.seller||'Unassigned')}<small>Confirmation ${E(m.confirmation)} · ${E(m.day)}${m.room?' · Room '+E(m.room):''} · #${E(m.id)} · ${E(m.status)}${m.postings?.length?' · Opera '+m.postings.map(p=>'#'+E(p.id)).join(', '):''}${m.via?' · matched by '+E(m.via):''}${tag?' · '+E(tag):''}</small></span></label>`;};
+    const exact=rows.filter(m=>!m.why),uncertain=rows.filter(m=>m.why);
+    modal.innerHTML=`<section class="iga-editor iga-pkgdeny-editor" role="dialog" aria-modal="true" aria-labelledby="igPkgDenyTitle"><header><div><span class="iga-eyebrow">Package line · code ${E(line.code)}</span><h2 id="igPkgDenyTitle">Deny ${E(label)} entries</h2><p>${rows.length} IN-Gauge entr${rows.length===1?'y matches':'ies match'} these journal postings · ${money(rows.reduce((n,m)=>n+m.cents,0),currency)}</p></div><button type="button" data-ig-pkgdeny-close aria-label="Close">×</button></header><div class="iga-editor-body"><p class="iga-hint">Tick only the entries you verified against the Opera bill. They join your selection here; nothing is sent to IN-Gauge until you tap Apply in Review &amp; apply.${rows.length>capacity?' The next run takes up to 100 changes'+(S.selected.size?' minus your current selection':'')+'; the rest wait for the following batch.':''}</p><label class="igp-reason">Denial reason<textarea id="igPkgDenyReason" rows="2">${E(prefill)}</textarea></label><h5>${exact.length?'Matched entries':'No exact matches'}</h5><div class="igp-list">${exact.map(rowHtml).join('')||'<p class="iga-hint">Every match needs a manual check; see below.</p>'}</div>${uncertain.length?`<h5>Needs a manual check</h5><div class="igp-list">${uncertain.map(rowHtml).join('')}</div>`:''}<div class="igp-sum"><span id="igPkgDenyCount"></span><span id="igPkgDenyTotal"></span></div><p id="igPkgDenyError" class="iga-error" role="alert"></p><footer><button type="button" class="btn" data-ig-pkgdeny-close>Cancel</button><button type="button" class="btn gold" data-ig-pkgdeny-apply>Select denials</button></footer></div></section>`;
+    modal.hidden=false;pkgDenyCount();modal.querySelector('#igPkgDenyReason')?.focus({preventScroll:true});
+  }
+  function selectPackageDenials(){
+    const session=pkgDenySession;if(!session)return;
+    try{
+      const modal=el('igPkgDeny'),ids=[...modal.querySelectorAll('[data-pkgdeny-record]:checked')].map(n=>n.dataset.pkgdenyRecord);
+      if(!ids.length)throw Error('Tick at least one entry to deny.');
+      if(ids.length+S.selected.size>100)throw Error('The next run takes up to 100 changes. Untick some entries or apply the current selection first.');
+      const root=el('igMonthlyTally'),context=root?._mtMoney;
+      if(!context||context.snapshot!==S.snapshot||context.coverageVerified!==true)throw Error('Refresh this monthly comparison before selecting.');
+      if(S.scope!==context.scope){if(S.selected.size)throw Error('Apply or unselect the saved changes before changing the audit mode.');setScope(context.scope);}
+      const reason=(modal.querySelector('#igPkgDenyReason')?.value||'').trim(),byId=new Map(session.rows.map(m=>[m.id,m]));
+      const ops=ids.map(id=>{
+        const m=byId.get(id);if(!m)throw Error('Refresh this list before selecting.');
+        const access=recordAccess(id,'deny',{period:context.period,scope:context.scope});if(!access.allowed)throw Error(access.reason);
+        if(S.selected.has('r-'+id))throw Error('Entry #'+id+' is already selected. Unselect it there first.');
+        const op=W.InGaugeReconciliation.proposal({kind:'ingauge-only',canReview:true,coverageVerified:true,key:'pkgdeny-'+id,posts:[],records:[{id:String(id)}],reason:'',how:'',family:session.line.family||''},S.snapshot,context.period,{recordId:id},Object.values(aliases()));
+        op.reason=reason;op.source='Package line deny';op.reconciliation.reviewed=true;
+        op.evidence='Package line '+session.label+' under code '+session.line.code+' · matched by '+(m.via||'a manual tick after the shown warning')+(m.postings?.length?' · Opera '+m.postings.map(p=>'#'+p.id+(p.day?' '+p.day:'')).join(', '):'')+' · Denied together with '+(ids.length-1)+' related entr'+(ids.length===2?'y':'ies')+'.';
+        return op;
+      });
+      C.validatePlan({schema:2,mode:'apply',hotelId:hotel(),binding:S.binding,snapshotId:S.snapshot.id,scope:S.scope,period:activePeriod(),operations:[...[...S.selected].map(k=>S.drafts.get(k)).filter(Boolean),...ops]},S.snapshot);
+      for(const op of ops){S.drafts.set(op.key,op);S.selected.add(op.key);}
+      S.analysisDone=true;S.analysisScope=S.scope;S.cycleAt=Date.now();invalidate();const count=ops.length;closePkgDeny(false);notify(count+' denial'+(count===1?'':'s')+' selected · review and apply this batch','ok');showReviewSelection();
+    }catch(error){const n=el('igPkgDenyError');if(n)n.textContent=error.message;}
+  }
   function editSelectedChange(key,source){if(!S.selected.has(key))throw Error('This change is no longer selected. Review its remaining case.');edit(key,source);}
   function unselectChange(key){if(S.busy||S.switching||S.uploading||restoring)throw Error('Wait for the current run or report upload before changing your selection.');if(!S.selected.delete(key))return;invalidate();renderProposals();renderControls();notify('Unselected · no change was sent to IN-Gauge','ok');}
   function operaReportContext({automatic=false}={}){
@@ -1131,6 +1188,6 @@ ${W.HoAutomationHelp?.html('audit')||''}
   function overviewError(message){S.error=message;renderControls();notify(message,'err');}
   async function fetchMonth(p){if(!preferences().monthly)throw Error('Monthly totals is turned off in IN-Gauge settings.');if(S.busy)throw Error('Wait for the current run.');if(S.selected.size)throw Error('Apply or unselect your saved changes before refreshing the monthly comparison.');choosePeriod(p);return fetchSnapshot();}
   D.addEventListener('click',e=>{const b=e.target.closest?.('[data-ig-copy]');if(!b)return;const number=b.dataset.igCopy;(W.InGaugeMonthlyAssistant?W.InGaugeMonthlyAssistant.copy(number):navigator.clipboard.writeText(number)).then(()=>notify('Confirmation copied','ok')).catch(error=>notify(error.message,'err'));});
-  W.InGaugeWorkspace={saveSellerAlias,sellerTransferHistory,previewSellerHistory,applySellerHistory,operaReportContext,operaReportIssue,renderOperaReports,previewSellerTransfer,applySellerTransfer,openSellerTransfer,suggestedFixes,acceptSuggestedFixes,readSellerRules,saveSellerRules,reviewListApprovalIssue,showQuickReview,refreshReviewList,changeReviewScope,reviewListRecord,reviewListDraft:edit,queueReviewApprovals,recordAccess,showOverview,chooseOverviewMonth,refreshOverview,saveOverviewGoal,showOverviewPending,overviewError,auditStep,settingsLocked:()=>restoring||!S.independent&&!!W.ManualUpsells?.state.busy,preferences,updateSettings,updateJournalCodes,reviewMoneyDifference,reviewMonthlyRecord,chooseMoneyBooking,matchBookings,deleteBookingLink,editSelectedChange,unselectChange,showReviewSelection,activePeriod,choosePeriod,restorePeriod,openSettings,openPackageChoices,openHotelSettings,sameTarget,showMonthly,fetchMonth,state:S,setTask,findPackage,setScope,checkReports,reportRequirements,loadHistory,renderHistory,verifiedHistoryResult,renderGuide,runSteps,runAnimation,liveConsole,open,openRun,closeRun,cancelRun,renderRun,fromAudit,upload,mount,tableRows,buildProposals,hydrate};
+  W.InGaugeWorkspace={saveSellerAlias,sellerTransferHistory,previewSellerHistory,applySellerHistory,operaReportContext,operaReportIssue,renderOperaReports,previewSellerTransfer,applySellerTransfer,openSellerTransfer,suggestedFixes,acceptSuggestedFixes,readSellerRules,saveSellerRules,reviewListApprovalIssue,showQuickReview,refreshReviewList,changeReviewScope,reviewListRecord,reviewListDraft:edit,queueReviewApprovals,recordAccess,showOverview,chooseOverviewMonth,refreshOverview,saveOverviewGoal,showOverviewPending,overviewError,auditStep,settingsLocked:()=>restoring||!S.independent&&!!W.ManualUpsells?.state.busy,preferences,updateSettings,updateJournalCodes,reviewMoneyDifference,reviewMonthlyRecord,reviewPackageDenials,chooseMoneyBooking,matchBookings,deleteBookingLink,editSelectedChange,unselectChange,showReviewSelection,activePeriod,choosePeriod,restorePeriod,openSettings,openPackageChoices,openHotelSettings,sameTarget,showMonthly,fetchMonth,state:S,setTask,findPackage,setScope,checkReports,reportRequirements,loadHistory,renderHistory,verifiedHistoryResult,renderGuide,runSteps,runAnimation,liveConsole,open,openRun,closeRun,cancelRun,renderRun,fromAudit,upload,mount,tableRows,buildProposals,hydrate};
   if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',mount);else mount();
 })(window);
