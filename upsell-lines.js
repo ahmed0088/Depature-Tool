@@ -115,7 +115,8 @@
     '.ul-sw{grid-column:1/3;display:grid;grid-template-columns:1fr 1fr;border-radius:14px;overflow:hidden;border:1px solid #334463}.ul-sw button{height:48px;border:0;background:#16213a;color:#8b9bb8;font-size:1rem;font-weight:700;cursor:pointer}.ul-sw .k.on{background:#10b981;color:#06251b}.ul-sw .x.on{background:#64748b;color:#fff}' +
     '.ul-btn{border:1px solid #3a4d78;background:#1e2d52;color:#e5e9f2;border-radius:12px;padding:10px 16px;font-weight:600;cursor:pointer;min-height:44px}' +
     '.ul-btn.pri{background:linear-gradient(135deg,#0ea5e9,#6366f1);border-color:transparent}' +
-    '.ul-deny{grid-column:1/3;background:#2a1616;border:1px solid #5c2b2b;color:#f3b3b3}';
+    '.ul-deny{grid-column:1/3;background:#2a1616;border:1px solid #5c2b2b;color:#f3b3b3}' +
+    '.ul-deny-error{margin:12px 16px 0;padding:12px 14px;border-radius:12px;background:rgba(240,107,122,.14);border:1px solid rgba(240,107,122,.55);color:#ffd7d7;font-size:.98rem;line-height:1.5;font-weight:600}';
 
   function money2(n, c) { return (c || 'AED') + ' ' + ((n || 0) / 100).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function open(opts) {
