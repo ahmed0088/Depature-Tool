@@ -228,12 +228,18 @@ async function openBySearch(page,convid,subject){
 async function openAnywhere(page,convid,subject){
  return (await openByLink(page,convid,subject))||(await openBySearch(page,convid,subject));
 }
-// Targeted read-only search of Sent Items, for mails older than the mirrored window.
-// Runs only from his queued tap; metadata (sender, subject, date, preview) of the top hits is stored.
-async function searchSent(page,q){
+// Targeted read-only search, for mails older than the mirrored window. Runs only from his
+// queued tap; metadata (sender, subject, date, preview, folder) of the top hits is stored.
+// scope 'sent' searches Sent Items only; anything else widens the Outlook search to every
+// folder, including Deleted Items, so mails a rule moved away (or he deleted) are found too.
+const FOLDER_LABELS='Sent Items|Inbox|Drafts|Deleted Items|Archive|Junk Email|Outbox|Conversation History';
+const FOLDER_KEY={'sent items':'sent','inbox':'inbox','deleted items':'deleted','archive':'archive','drafts':'drafts','junk email':'junk','outbox':'outbox','conversation history':'conversation history'};
+async function searchOutlook(page,q,scope){
  try{
-  await page.goto(OWA_URL+'sentitems',{waitUntil:'domcontentloaded',timeout:30000});
-  if(!(await waitRows(page)))return [];
+  if(scope!=='all'){
+   await page.goto(OWA_URL+'sentitems',{waitUntil:'domcontentloaded',timeout:30000});
+   if(!(await waitRows(page)))return [];
+  }
   const box=await page.evaluate(()=>{
    const i=[...document.querySelectorAll('input')].find(x=>/search/i.test((x.getAttribute('aria-label')||'')+' '+(x.getAttribute('placeholder')||'')+' '+(x.id||'')));
    if(!i)return false;i.focus();i.click();return true;
@@ -243,24 +249,39 @@ async function searchSent(page,q){
   await page.keyboard.type(String(q).slice(0,80),{delay:20});
   await page.keyboard.press('Enter');
   await delay(5000);
+  if(scope==='all'){
+   // widen the scope to every folder when Outlook offers the choice
+   await page.evaluate(()=>{
+    const b=[...document.querySelectorAll('button[aria-label], [role="button"][aria-label], [role="tab"], [role="menuitemradio"]')].find(x=>/all folders|search scope/i.test((x.getAttribute('aria-label')||'')+' '+String(x.innerText||'')));
+    if(b)b.click();
+   }).catch(()=>{});
+   await delay(3000);
+   const all=await page.evaluate(()=>{
+    const o=[...document.querySelectorAll('[role="menuitem"],[role="option"],[role="menuitemradio"]')].find(x=>/^\s*all folders\s*$/i.test(String(x.innerText||'')));
+    if(o){o.click();return true;}return false;
+   }).catch(()=>false);
+   if(all)await delay(3000);
+  }
   const seen=new Map();
   for(let round=0;round<3&&seen.size<15;round++){
-   const batch=await page.evaluate(()=>{
+   const batch=await page.evaluate((FOLDER_SRC)=>{
     const TIME=/^((Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?\d{1,2}:\d{2}\s?(AM|PM)$|^((Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+)?\d{1,2}\/\d{1,2}\/\d{4}$/i;
+    const FOLDER=new RegExp('^('+FOLDER_SRC+')$','i');
     return [...document.querySelectorAll('[role="listbox"] [role="option"][data-convid]')].map(r=>{
      const lines=String(r.innerText||'').split('\n').map(x=>x.trim()).filter(x=>x&&x.length>1);
-     let sender='',subject='',timeText='',preview='';
+     let sender='',subject='',timeText='',preview='',folder='';
+     // Outlook adds the folder as the last line on search results
+     if(lines.length&&FOLDER.test(lines[lines.length-1]))folder=lines.pop();
      if(lines.length){
       sender=lines[0]||'';
       const ti=lines.findIndex((x,i)=>i>0&&TIME.test(x));
       if(ti>0){subject=lines.slice(1,ti).join(' ');timeText=lines[ti];preview=lines.slice(ti+1).join(' ');}
       else{subject=lines[1]||'';preview=lines.slice(2).join(' ');}
      }
-     // drop the trailing folder label line Outlook adds on search results
-     preview=preview.replace(/\s*(Sent Items|Inbox|Drafts|Deleted Items|Archive)\s*$/,'');
-     return {convid:String(r.getAttribute('data-convid')||''),sender,subject,timeText,preview:preview.slice(0,300)};
+     preview=preview.replace(new RegExp('\\s*('+FOLDER_SRC+')\\s*$'),'');
+     return {convid:String(r.getAttribute('data-convid')||''),sender,subject,timeText,preview:preview.slice(0,300),folder};
     }).filter(x=>x.convid&&x.subject);
-   }).catch(()=>[]);
+   },FOLDER_LABELS).catch(()=>[]);
    let added=0;
    for(const m of batch){if(!seen.has(m.convid)){seen.set(m.convid,m);added++;}}
    if(!added)break;
@@ -429,10 +450,11 @@ async function main(){
     if(t==='searchMail'){
      const q=String(a.query||'').trim();
      if(q.length<2)throw Error('The search text is too short.');
-     const hits=await searchSent(page,q);
+     const hits=await searchOutlook(page,q,String(a.scope||'all'));
      const now3=Date.now();
      for(const m of hits){
-      await PV.put('outlookMail/sent/'+keyOf(m.convid),{convid:m.convid,sender:m.sender,subject:m.subject,timeText:m.timeText,preview:m.preview,flags:{},unread:false,folder:'sent',via:'search',firstSeen:now3,lastSeen:now3}).catch(()=>{});
+      const folder=FOLDER_KEY[String(m.folder||'').toLowerCase()]||(m.folder?String(m.folder).toLowerCase().slice(0,30):'sent');
+      await PV.put('outlookMail/sent/'+keyOf(m.convid),{convid:m.convid,sender:m.sender,subject:m.subject,timeText:m.timeText,preview:m.preview,flags:{},unread:false,folder,via:'search',firstSeen:now3,lastSeen:now3}).catch(()=>{});
      }
      await finish(id,{status:'done',found:hits.length});
      done++;
