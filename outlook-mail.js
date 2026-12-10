@@ -242,7 +242,7 @@ function row(m){
  const act=open?actStatus(m):{text:'',queued:false};
  const chips=[];
  const FOLDER_NAME={sent:'Sent Items',inbox:'Inbox',deleted:'Deleted Items',archive:'Archive',drafts:'Drafts',junk:'Junk Email',outbox:'Outbox','conversation history':'Conversation History'};
- if(m._sent)chips.push(!m.folder||m.folder==='sent'?'Sent by you':'In '+(FOLDER_NAME[m.folder]||m.folder));
+ if(m._sent)chips.push(!m.folder||m.folder==='sent'?'Sent by you':(FOLDER_NAME[m.folder]?'In '+FOLDER_NAME[m.folder]:'Found in Outlook'));
  if(fl.has_attachments)chips.push('Attachment');
  if(isGymMail(m))chips.push('Gym');
  if(fl.pinned)chips.push('Pinned');
