@@ -575,7 +575,7 @@
     if(!context||!comparison||context.snapshot!==S.snapshot||context.result?.snapshotId!==S.snapshot?.id||!C.sameBinding(context.result?.binding,S.binding))throw Error('Refresh this monthly comparison before denying its entries.');
     const journal=S.independent?S.reports?.journal:W.ManualUpsells?.state.data.journal,reservations=S.independent?S.reports?.reservations:W.ManualUpsells?.state.data.reservations;
     if(journal?.rows!==context.journal||reservations?.rows!==context.reservations)throw Error('The source reports changed. Refresh Monthly Check.');
-    if(context.coverageVerified!==true)throw Error('Confirm the journal covers this hotel and the whole period first. Unsupported entries can only be denied with full coverage.');
+    if(context.coverageVerified!==true){if(comparison&&!comparison.snapshotReady)throw Error('The comparison is still Provisional: the IN-Gauge read does not cover the whole selected period yet. Close this panel and tap Compare my reports at the top of the page; when the Provisional line clears, tap Deny again.');throw Error('Confirm the journal covers this hotel and the whole period first. Unsupported entries can only be denied with full coverage.');}
     if(!W.InGaugeReconciliation?.packageDenyMatches)throw Error('Refresh HotelOps to load the package denial review.');
     const matches=W.InGaugeReconciliation.packageDenyMatches({...context,bookingLinks:S.targetContext?.bookingLinks||{}},comparison,lineKey),line=matches.line;
     if(!line)throw Error('This line is no longer in the comparison. Refresh Monthly Check.');
