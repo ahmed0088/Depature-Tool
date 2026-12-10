@@ -72,3 +72,6 @@
 
 @media(min-width:761px){.osc-tabs{grid-template-columns:repeat(7,minmax(0,1fr))}}
 @media(max-width:480px){#oscFnbPull > label{display:grid;justify-items:start;gap:5px}}
+.osc-fnb-only .osc-tabs,.osc-fnb-only .osc-context button,.osc-fnb-only .osc-hero{display:none!important}
+.osc-fnb-only #oscLiveProgress:not([hidden]){margin-top:10px}
+.osc-fnb-only #oscFnbPullStatus:not(:empty){padding:10px 12px;border-inline-start:3px solid var(--accent,#477b6f);background:color-mix(in srgb,var(--accent,#477b6f) 10%,transparent);border-radius:4px}

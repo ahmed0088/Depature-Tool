@@ -91,7 +91,7 @@ function buildWorkspace(root){
  main.replaceChildren(...VIEWS.map(([key])=>panels[key]));root.insertBefore(bar,main);root.insertBefore(progress,main);root.insertBefore(nav,main);
 }
 function setView(view,{user=false,scroll=false,focus=false}={}){
- if(!VIEWS.some(v=>v[0]===view))return;S.view=view;if(user){S.viewRev++;smallSet('ho_opera_scan_view_v1_'+S.hotel,view);}
+ if(!VIEWS.some(v=>v[0]===view)||S.fnbHost&&view!=='fnb')return;S.view=view;if(user){S.viewRev++;smallSet('ho_opera_scan_view_v1_'+S.hotel,view);}
  for(const button of D.querySelectorAll('#operaScanRoot .osc-tabs [role=tab]')){const selected=button.dataset.oscTab===view;button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;if(selected&&focus)button.focus({preventScroll:true});}
  D.querySelectorAll('[data-osc-view]').forEach(panel=>panel.hidden=panel.dataset.oscView!==view);
  if(view==='settings')el('oscSettings').open=true;if(view==='lists'){D.querySelector('.osc-records').open=true;paintListView();}
@@ -139,7 +139,7 @@ async function save(){if(busy()||!permitted())throw Error('Finish the current sc
 async function api(path,options={}){const key=W.HoCloudKey?W.HoCloudKey.get():smallGet(KEY)||'';if(!key){el('oscSettings').open=true;setView('settings');throw Error('Save your GitHub start key in Connection settings first.');}const r=await fetch(API+path,{...options,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+key,'X-GitHub-Api-Version':'2022-11-28',...(options.headers||{})}});if(!r.ok&&W.HoCloudKey&&[401,403,404].includes(r.status))throw Error(W.HoCloudKey.problem(r.status,r.headers?.get?.('x-ratelimit-remaining'))+' Open Settings → Cloud automation.');if(!r.ok)throw Error(r.status===401||r.status===403?'The GitHub start key needs access to Depature-Tool with Actions read and write.':'GitHub could not process this request ('+r.status+').');return r.status===204?null:r.json();}
 async function bind(){
  const hotel=hid();if(!profileReady()||!hotel||!db()||hotel===S.hotel)return;
- detach();tpls={};S.token++;S.hotel=hotel;S.settings=null;S.active=null;S.result=null;S.want=null;S.run=null;S.starting=false;S.error='';S.imported='';S.codeSending='';S.focusedCode='';S.sentCode='';S.autoCode='';S.autoCodeErr='';S.keyForm=false;S.lastTotp='';S.evidencePending=null;S.resultSig=null;S.evidenceKey='';S.evidenceLevel='';S.history=[];S.balanceMin='';S.balanceScope='guests';S.balanceQuery='';S.balanceKey='';S.useKinds=[];S.updating=false;S.receiptStates={};S.view=smallGet('ho_opera_scan_view_v1_'+hotel)||'overview';if(!VIEWS.some(v=>v[0]===S.view))S.view='overview';S.viewRev=0;S.nextResultView=null;S.listView='inhouse';shell();setView(S.view);const tok=S.token;
+ detach();tpls={};S.token++;S.hotel=hotel;S.settings=null;S.active=null;S.result=null;S.want=null;S.run=null;S.starting=false;S.error='';S.imported='';S.codeSending='';S.focusedCode='';S.sentCode='';S.autoCode='';S.autoCodeErr='';S.keyForm=false;S.lastTotp='';S.evidencePending=null;S.resultSig=null;S.evidenceKey='';S.evidenceLevel='';S.history=[];S.balanceMin='';S.balanceScope='guests';S.balanceQuery='';S.balanceKey='';S.useKinds=[];S.updating=false;S.receiptStates={};S.view=S.fnbHost?'fnb':smallGet('ho_opera_scan_view_v1_'+hotel)||'overview';if(!VIEWS.some(v=>v[0]===S.view))S.view='overview';S.viewRev=0;S.nextResultView=null;S.listView='inhouse';shell();setView(S.view);const tok=S.token;
  try{
   const prefs=(await ref('operaScanSettings').once('value')).val();if(tok!==S.token)return;
   const url=W.hoOpera?.operaUrl?.()||'',property=W.hoOpera?.prop?.()||'';
@@ -150,7 +150,7 @@ async function bind(){
  }catch(e){error(e.message);}
 }
 let resultRefs=[];
-const scanVisible=()=>!!D.getElementById('panel-opera-scan')?.getClientRects().length;
+const scanVisible=()=>!!el('operaScanRoot')?.getClientRects().length;
 function shouldSync(tag){return S.settings?.sync===true&&S.settings?.useSelectionV===1&&S.useKinds.some(kind=>!S.receiptStates[tag]?.[kind]);}
 
 function follow(tag){
@@ -165,7 +165,7 @@ function follow(tag){
   if(terminal(meta)){
    if(historyKey!==key){historyKey=key;history().catch(e=>error(e.message));}
    if(!S.active?.fnbPeriod)phoneBackup(tag,meta);
-   if(scanVisible()||(!S.active?.fnbPeriod&&shouldSync(tag))||W.OperaAuditBridge?.wants(S.active))loadEvidence(scanVisible()||W.OperaAuditBridge?.wants(S.active)?'full':'daily').catch(e=>error(e.message));
+   if(scanVisible()||S.active?.fnbPeriod||(!S.active?.fnbPeriod&&shouldSync(tag))||W.OperaAuditBridge?.wants(S.active))loadEvidence(scanVisible()||S.active?.fnbPeriod||W.OperaAuditBridge?.wants(S.active)?'full':'daily').catch(e=>error(e.message));
   }
  });};
  for(const field of ['state','stage','note','error','finishedAt','updatedAt','requestedReports','businessDate','scopes','trace','failedStage']){
@@ -398,9 +398,16 @@ async function openFnb({fresh=false}={}){
 function paintFnb(){
  const button=el('oscFnbPullBtn'),fresh=el('oscFnbFresh');if(!button||!fresh)return;
  const r=S.result,pending=busy(),active=S.active?.fnbPeriod;
- button.disabled=pending||!permitted()||!canExportBalances();el('oscFnbFrom').disabled=el('oscFnbTo').disabled=pending;
+ if(active&&button.dataset.recoveredTag!==S.active.tag){button.dataset.recoveredTag=S.active.tag;el('oscFnbFrom').value=active.from;el('oscFnbTo').value=active.to===active.from?'':active.to;}
+ button.disabled=pending||!S.settings||!permitted()||!canExportBalances();el('oscFnbFrom').disabled=el('oscFnbTo').disabled=pending;
  const belongs=!!active&&r?.tag===S.active.tag,ready=belongs&&S.evidenceLevel==='full'&&['done','partial'].includes(r.state)&&r.reports?.some(f=>f.kind==='journal'&&f.state==='collected');
- const status=el('oscFnbPullStatus');status.textContent=S.view==='fnb'&&S.error?S.error:pending?(active?'Reading Opera. Use Stop above if needed.':'Another Opera scan is already running.'):(belongs?ready?'Journal ready. Choose the posting descriptions to print.':r.error||r.reports?.find(x=>x.kind==='journal')?.reason||r.note||'No verified Journal was returned.':'');
+ const status=el('oscFnbPullStatus'),journal=r?.reports?.find(x=>x.kind==='journal'),stay=r?.reports?.find(x=>x.kind==='reservations');
+ const future=belongs&&C.iso(r.businessDate)&&active.from>r.businessDate;
+ status.textContent=S.view==='fnb'&&S.error?S.error:pending?(active?'Reading Opera. Use Stop above if needed.':'Another Opera scan is already running.'):
+  !belongs?'':ready?'Choose the package descriptions to print.'+(stay?.state==='collected'?'':' Stay details were not returned and will show Unknown.'):
+  S.evidenceLevel!=='full'&&['done','partial','failed','cancelled'].includes(r.state)?'Opening the saved result…':
+  r.state==='cancelled'?'Stopped. No PDF was made.':future?'No PDF was made. Opera business date: '+r.businessDate+'. Your selected dates are later. The journal cannot forecast meals. Choose a date on or before the Opera business date to pull postings.':
+  'No PDF was made. '+(journal?.reason||r.error||'No verified journal was returned.');
  if(!ready){fresh.hidden=true;fresh._result=null;return;}
  if(fresh._result===r)return;fresh._result=r;openFnb({fresh:true}).catch(e=>{if(fresh.isConnected&&fresh._result===r){fresh.hidden=false;fresh.textContent=e.message;}});
 }
@@ -476,9 +483,20 @@ D.addEventListener('click',action);
 D.addEventListener('keydown',e=>{if(!e.target.closest?.('#operaScanRoot .osc-tabs [role=tab]')||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const index=VIEWS.findIndex(v=>v[0]===S.view),next=e.key==='Home'?0:e.key==='End'?VIEWS.length-1:(index+(e.key==='ArrowRight'?1:-1)+VIEWS.length)%VIEWS.length;setView(VIEWS[next][0],{user:true,focus:true});});
 D.addEventListener('change',e=>{if(e.target?.id==='oscTplSel'){applyTemplate(e.target.value).catch(x=>error(x.message||'Could not use this template.'));return;}const input=e.target.closest?.('[data-osc-use]');if(!input)return;S.useKinds=[...D.querySelectorAll('[data-osc-use]:checked')].map(x=>x.dataset.oscUse);if(S.settings)S.settings.useKinds=[...S.useKinds];paintUseChoices();});
 function shortcuts(){for(const [parent,id] of [['#panel-opera','oscOperaShortcut'],['#panel-departures','oscDeparturesShortcut']]){const p=D.querySelector(parent);if(p&&!el(id)){const b=D.createElement('button');b.id=id;b.className='btn osc-shortcut';b.type='button';b.textContent='◉ Run Opera scan';b.onclick=()=>open();p.prepend(b);}}}
-async function openFnbTool(){await open();if(!el('oscFnbPullBtn'))return;setView('fnb',{user:true});paint();}
-async function open(){W.showPanel?.('opera-scan');W.closeMobMore?.();await bind();if(terminal(S.result))await loadEvidence('full').catch(e=>error(e.message));paint();}
-W.OperaScan={open,openFnbTool,start,stop,recoverResult,update,useAudit,useTd,exportBalances,setView,state:S,bind};
+function setPanelHost(fnb){
+ const root=el('operaScanRoot'),host=el(fnb?'panel-fnb-handover':'panel-opera-scan');if(!root||!host)return;
+ if(root.parentElement!==host)host.append(root);
+ root.classList.toggle('osc-fnb-only',fnb);
+ if(fnb){S.fnbHost=true;setView('fnb');}else if(S.fnbHost){S.fnbHost=false;setView('overview');}
+}
+async function openFnbTool(){
+ if(!permitted()||!canExportBalances()){W.showToast?.('Not available for your role','err');return;}
+ if(W.hoPanelAllowed&&!W.hoPanelAllowed('fnb-handover')){W.showToast?.('Not available for your role','err');return;}
+ W.showPanel?.('fnb-handover');W.closeMobMore?.();setPanelHost(true);
+ await bind();if(!el('oscFnbPullBtn'))return;setView('fnb',{user:true});if(terminal(S.result))await loadEvidence('full').catch(e=>error(e.message));paint();
+}
+async function open(){W.showPanel?.('opera-scan');setPanelHost(false);W.closeMobMore?.();await bind();if(terminal(S.result))await loadEvidence('full').catch(e=>error(e.message));paint();}
+W.OperaScan={open,openFnbTool,setPanelHost,start,stop,recoverResult,update,useAudit,useTd,exportBalances,setView,state:S,bind};
 function tick(){if((!hid()||!profileReady())&&S.hotel){detach();S.token++;S.hotel='';if(el('operaScanRoot'))el('operaScanRoot').innerHTML='Sign in to view Opera scans.';return;}if(hid()!==S.hotel){bind();return;}if(scanVisible()&&terminal(S.result)&&S.result.tag===S.active?.tag&&S.evidenceLevel!=='full'&&!S.evidencePending)loadEvidence('full').catch(e=>error(e.message));if(terminal(S.result)&&S.evidenceLevel==='full'&&W.OperaAuditBridge?.wants(S.active))W.OperaAuditBridge.complete(S.result,S.active);if(scanVisible()&&terminal(S.result)&&S.evidenceLevel==='full'&&Date.now()-Number(S.balancePaintAt||0)>60000)paintBalances();shortcuts();}
 if(D.readyState==='loading')D.addEventListener('DOMContentLoaded',tick);else tick();setInterval(tick,2000);
 })(window,document);

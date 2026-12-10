@@ -16,6 +16,7 @@ function updateClock() {
 /** Whether the signed-in person's role may open this page (the menu hides the others; this stops
  *  Ops Brain, home tiles and links from opening them anyway). */
 function hoPanelAllowed(name) {
+  if (name === 'fnb-handover') name = 'opera-scan';
   if (typeof currentProfile === 'undefined' || !currentProfile || typeof ROLES === 'undefined') return true;
   const role = currentProfile.role, def = typeof myRoleDef === 'function' ? myRoleDef() : (ROLES[role] || ROLES.readonly);   // role rules + this person's own access
   if (role === 'owner' || name === 'guestmem' || (def.panels || []).includes(name)) return true;
@@ -37,6 +38,8 @@ function showPanel(name) {
     const rb = document.getElementById('shiftResetBtn'); if (rb && typeof SHIFTS !== 'undefined' && SHIFTS[activeShift]) rb.textContent = '↺ Reset ' + SHIFTS[activeShift].label;
   }
   // Read history every time Trends is opened, so a run in another panel shows up without a reload.
+  if (name === 'fnb-handover') window.OperaScan?.setPanelHost?.(true);
+  if (name === 'opera-scan') window.OperaScan?.setPanelHost?.(false);
   if (name === 'trends' && typeof trLoad === 'function') trLoad();
   if (name === 'adagio' && typeof window._adgBoot === 'function') window._adgBoot();
   if (name === 'pipeline') { if (typeof gpLoadLog === 'function') gpLoadLog(); window.GPExcelEnrollment?.mount(); }
@@ -670,7 +673,7 @@ document.addEventListener('DOMContentLoaded', () => {
 //  a one-tap way to drop the cache and reload.
 //
 //  Keep in step with CACHE_NAME in sw.js.
-const APP_VERSION = 'v814';
+const APP_VERSION = 'v815';
 window.APP_VERSION = APP_VERSION;   // 'const' is a lexical global, not a window property — expose it so late scripts and guards can read it
 
 async function appForceUpdate() {
