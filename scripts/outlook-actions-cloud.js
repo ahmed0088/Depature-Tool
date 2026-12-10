@@ -269,6 +269,8 @@ async function searchOutlook(page,q,scope){
     const FOLDER=new RegExp('^('+FOLDER_SRC+')$','i');
     return [...document.querySelectorAll('[role="listbox"] [role="option"][data-convid]')].map(r=>{
      const lines=String(r.innerText||'').split('\n').map(x=>x.trim()).filter(x=>x&&x.length>1);
+     // search result rows can lead with sender initials (the avatar); drop that line
+     if(lines.length>2&&/^[A-Z]{1,3}$/.test(lines[0]))lines.shift();
      let sender='',subject='',timeText='',preview='',folder='';
      // Outlook adds the folder as the last line on search results
      if(lines.length&&FOLDER.test(lines[lines.length-1]))folder=lines.pop();
@@ -453,7 +455,7 @@ async function main(){
      const hits=await searchOutlook(page,q,String(a.scope||'all'));
      const now3=Date.now();
      for(const m of hits){
-      const folder=FOLDER_KEY[String(m.folder||'').toLowerCase()]||(m.folder?String(m.folder).toLowerCase().slice(0,30):'sent');
+      const folder=FOLDER_KEY[String(m.folder||'').toLowerCase()]||(m.folder?String(m.folder).toLowerCase().slice(0,30):'other');
       await PV.put('outlookMail/sent/'+keyOf(m.convid),{convid:m.convid,sender:m.sender,subject:m.subject,timeText:m.timeText,preview:m.preview,flags:{},unread:false,folder,via:'search',firstSeen:now3,lastSeen:now3}).catch(()=>{});
      }
      await finish(id,{status:'done',found:hits.length});
