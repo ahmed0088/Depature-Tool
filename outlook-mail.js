@@ -206,7 +206,7 @@ async function sendDraft(k){
  }catch(e){S.error=String(e.message||e);}
  paint();
 }
-// His tap searches Sent Items in Outlook for older mails the mirror has not seen. Read-only.
+// His tap searches all of Outlook (every folder, incl. Deleted Items) for mails the mirror has not seen. Read-only.
 async function searchSentOutlook(){
  const q=S.q.trim();if(q.length<2)return;
  const now=Date.now();
@@ -241,7 +241,8 @@ function row(m){
  const imp=important(m),need=needOf(m),fl=m.flags||{},k=keyOf(m),open=S.openKey===k,busy=S.busyKey===k;
  const act=open?actStatus(m):{text:'',queued:false};
  const chips=[];
- if(m._sent)chips.push('Sent by you');
+ const FOLDER_NAME={sent:'Sent Items',inbox:'Inbox',deleted:'Deleted Items',archive:'Archive',drafts:'Drafts',junk:'Junk Email',outbox:'Outbox','conversation history':'Conversation History'};
+ if(m._sent)chips.push(!m.folder||m.folder==='sent'?'Sent by you':'In '+(FOLDER_NAME[m.folder]||m.folder));
  if(fl.has_attachments)chips.push('Attachment');
  if(isGymMail(m))chips.push('Gym');
  if(fl.pinned)chips.push('Pinned');
@@ -264,7 +265,7 @@ function row(m){
    <button class="olm-mini" type="button" data-olm-sum="${esc(k)}" ${busy?'disabled':''}>${busy?'Thinking…':'Summarize this mail'}</button>
    ${m._sent?'':`<button class="olm-mini gold" type="button" data-olm-draft="${esc(k)}" ${busy?'disabled':''}>${busy?'Writing…':'Draft a reply'}</button>
    <button class="olm-mini" type="button" data-olm-arch="${esc(k)}" ${act.queued?'disabled':''}>${act.queued?'Working…':'Archive'}</button>`}
-   <a class="olm-mini" href="https://outlook.office.com/mail/${m._sent?'sentitems':''}" target="_blank" rel="noopener">Open in Outlook ↗</a></div>
+   <a class="olm-mini" href="https://outlook.office.com/mail/${m._sent&&(!m.folder||m.folder==='sent')?'sentitems':''}" target="_blank" rel="noopener">Open in Outlook ↗</a></div>
   ${draft?`<div class="olm-draft"><div class="olm-draft-head"><b>Draft reply · read it first</b><span class="olm-draft-tools"><button class="olm-mini" type="button" data-olm-copy="${esc(k)}">Copy</button><button class="olm-mini gold" type="button" data-olm-send="${esc(k)}">${S.sendArmed[k]?'Tap again to send':'Send this reply'}</button></span></div><div class="olm-draft-text">${esc(cleanMd(draft))}</div><p class="olm-note">${m.sentReply?'Sent in Outlook '+stamp(m.sentReply.at)+'.':'Sends from your real Outlook, only when you tap twice. Nothing is sent automatically.'}</p></div>`:''}`:''}
  </div></div>`;
 }
@@ -281,8 +282,9 @@ function paintInner(){
  const sentHits=q?sortRows(Object.values(S.sent||{}).filter(m=>m&&(String(m.sender)+' '+String(m.subject)+' '+String(m.preview)).toLowerCase().includes(q))):[];
  const lastSearch=Object.values(S.actions||{}).filter(x=>x&&x.type==='searchMail').sort((a,b)=>(b.requestedAt||0)-(a.requestedAt||0))[0];
  const searchBusy=lastSearch&&lastSearch.status==='queued';
- const searchBtn=q.length>=3?`<div class="olm-searcholder"><button class="olm-mini" type="button" data-olm-searcholder="1" ${searchBusy?'disabled':''}>${searchBusy?'Searching Outlook…':'Search older sent mails in Outlook'}</button>${lastSearch&&lastSearch.status==='done'&&lastSearch.found!==undefined?`<span class="olm-note-inline">Last Outlook search found ${lastSearch.found}.</span>`:''}</div>`:'';
- const sentSection=(sentHits.length?`<div class="olm-group sent">Sent by you · ${sentHits.length}</div><div class="olm-list">${sentHits.map(row).join('')}</div>`:'')+searchBtn;
+ const searchBtn=q.length>=3?`<div class="olm-searcholder"><button class="olm-mini" type="button" data-olm-searcholder="1" ${searchBusy?'disabled':''}>${searchBusy?'Searching Outlook…':'Search all of Outlook (incl. Deleted)'}</button>${lastSearch&&lastSearch.status==='done'&&lastSearch.found!==undefined?`<span class="olm-note-inline">Last Outlook search found ${lastSearch.found}.</span>`:''}</div>`:'';
+ const foundMoved=sentHits.some(m=>m&&m.folder&&m.folder!=='sent');
+ const sentSection=(sentHits.length?`<div class="olm-group sent">${foundMoved?'Found in Outlook':'Sent by you'} · ${sentHits.length}</div><div class="olm-list">${sentHits.map(row).join('')}</div>`:'')+searchBtn;
  const unread=msgs.filter(m=>m.unread).length;
  const imp=msgs.filter(important);
  const counts={all:msgs.length,urgent:0,managers:0,guests:0,newsletters:0};
