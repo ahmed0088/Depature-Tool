@@ -5,8 +5,9 @@ const worker = fs.readFileSync(__dirname + '/../scripts/outlook-actions-cloud.js
 const wf = fs.readFileSync(__dirname + '/../.github/workflows/outlook-actions.yml', 'utf8');
 const app = fs.readFileSync(__dirname + '/../outlook-mail.js', 'utf8');
 assert(/ALLOWED=\['openBody','markRead','markAllRead','archive','sendMail','searchMail'\]/.test(worker), 'the worker allow-lists exactly the six tapped actions');
-assert(/searchSent\(page,q\)/.test(worker) && /outlookMail\/sent/.test(worker) && /via:'search'/.test(worker), 'searchMail is a read-only Sent Items search storing metadata only');
-assert(!/markRead|archive|sendMail/.test(worker.split('searchSent(page,q)')[1].split('async function')[0]), 'the Sent search never marks, moves or sends');
+assert(/searchOutlook\(page,q,String\(a\.scope\|\|'all'\)\)/.test(worker) && /outlookMail\/sent/.test(worker) && /via:'search'/.test(worker), 'searchMail is a read-only all-folders search storing metadata only');
+assert(/all folders/i.test(worker) && /Deleted Items/.test(worker), 'the search can widen to every folder, including Deleted Items');
+assert(!/markRead|archive|sendMail/.test(worker.split('async function searchOutlook')[1].split('async function')[0]), 'the Outlook search never marks, moves or sends');
 assert(/!ALLOWED\.includes/.test(worker) && /Unknown action type\. Refused\./.test(worker), 'anything else in the queue is refused');
 assert(/workflow_dispatch/.test(wf) && /outlook-actions-cloud\.js/.test(wf), 'the workflow runs the actions worker');
 assert(/group: opera-cloud/.test(wf), 'shares the cloud sign-in group with the reader');
