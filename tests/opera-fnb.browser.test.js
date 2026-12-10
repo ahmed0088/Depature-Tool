@@ -1,0 +1,63 @@
+'use strict';
+const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=require('playwright-core'),F=require('../opera-fnb.js');
+const read=f=>fs.readFileSync(f,'utf8');
+const Core=require('../opera-scan-core.js'),selected={from:'2026-12-09',to:'2026-12-10'};
+assert.deepEqual(Core.fnbReportPeriod(selected,'2026-12-09','journal'),{from:'2026-12-09',to:'2026-12-09'});assert.deepEqual(Core.fnbReportPeriod(selected,'2026-12-09','reservations'),selected);assert.equal(Core.fnbReportPeriod(selected,'2026-12-08','journal'),null);assert.equal(Core.fnbPeriod({from:'2026-12-09',to:'2026-12-11'}),false);
+const header=['TRX_NO','TRX_CODE','TRX_DESC','BUSINESS_DATE','ROOM','CASHIER_DEBIT','CASHIER_CREDIT','CURRENCY1','GUEST_FULL_NAME','REMARK'];
+const row=(n,room,code='9831',desc='Dinner buffet',debit='50',credit='',day='09-DEC-26')=>[n,code,desc,day,room,debit,credit,'AED','Synthetic Guest','Do not share this note'];
+const rows=[row(1,'0408'),row(1,'0408'),row(2,'0408'),row(3,'0408','9831','Dinner buffet','','50'),row(4,'0516'),row(5,''),row(6,'0516','9832','Breakfast and coffee','0'),row(7,'0303','9832','Breakfast and coffee','50','','08-DEC-26'),row(8,'0601','9832','<Express> breakfast')];
+const text=[header,...rows].map(r=>r.join('\t')).join('\n');
+const meta={kind:'journal',state:'collected',period:{from:'2026-12-07',to:'2026-12-09'},codeScope:'selected',codes:['9831','9832']};
+const stayHeader=['CONFIRMATION_NO','FULL_NAME','TRUNC_BEGIN','TRUNC_END','ROOM_NO','SHORT_RESV_STATUS','NO_OF_ROOMS','ADULTS','CHILDREN','NO_OF_NIGHTS'];
+const stay=(i,rm,a,b,ad,ch,n)=>[i,'Unprinted Name',a,b,rm,'CKIN','1',ad,ch,n];
+const stayText=[stayHeader,stay(100001,'0408','07-DEC-26','11-DEC-26',2,1,4),stay(100002,'0516','08-DEC-26','09-DEC-26',1,0,1),stay(100003,'0516','09-DEC-26','13-DEC-26',1,0,4),stay(100004,'0601','08-DEC-26','10-DEC-26',1,0,2)].map(r=>r.join('\t')).join('\n');
+const stayMeta={kind:'reservations',state:'collected',period:{from:'2026-12-07',to:'2026-12-09'}};
+const src=F.prepare(text,meta);src.stays=F.prepareStays(stayText,stayMeta);
+const source=src,choices=F.options(source,'2026-12-09'),out=F.report(source,'2026-12-09',choices.map(x=>x.key));
+assert.deepEqual(out.rows.map(r=>[r.room,r.total,r.credit,r.zero]),[['0408',3,1,0],['0516',1,0,0],['0516',1,0,1],['0601',1,0,0]]);assert.equal(out.rows[0].stay.nights,4);assert.equal(out.rows[0].stay.adults,2);assert.equal(out.rows[1].stay,null,'same-day turnover not linked');assert.equal(out.rows[3].stay.children,0);assert.equal(out.unassigned,1);assert.equal(out.total,6);assert.equal(out.roomCount,3);assert.equal(F.options(source,'2026-12-07').length,0);
+assert.deepEqual(F.dubaiDates(new Date('2026-12-31T20:00:01Z')),['2027-01-01','2027-01-02']);
+assert.deepEqual(F.dubaiDates(new Date('2026-12-31T19:59:59Z')),['2026-12-31','2027-01-01']);
+assert.throws(()=>F.report(source,'2026-12-10',[choices[0].key]),/does not cover/);
+assert.throws(()=>F.prepare(text,{...meta,period:{from:'2026-12-09',to:'2026-12-09'}}),/date or code coverage/);
+assert.throws(()=>F.prepare(text,{...meta,codes:['9831']}),/date or code coverage/);
+assert.throws(()=>F.prepare(text+'\n'+row(1,'111').join('\t'),meta),/Conflicting/);
+assert.doesNotMatch(F.sheet(out,'Synthetic Hotel'),/Synthetic Guest|Do not share|<Express>/);
+(async()=>{const browser=await chromium.launch({executablePath:[process.env.CHROME_PATH,'/usr/bin/google-chrome','/usr/bin/chromium'].find(p=>p&&fs.existsSync(p)),headless:true,args:['--no-sandbox']});try{
+ for(const width of [390,1280]){
+  const page=await browser.newPage({viewport:{width,height:950},isMobile:width<769,hasTouch:width<769}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{font:15px system-ui;margin:12px;--card:#171e28;--bg:#0b1018;--text:#edf0f8;--text2:#b1bed0;--border:#354052;--accent:#b184ff;background:var(--bg);color:var(--text)}.btn{padding:12px;color:inherit;background:var(--card);border:1px solid var(--border);border-radius:10px}</style><span id="hotelName">Synthetic Hotel</span><div id="panel-opera-scan"><div id="operaScanRoot"></div></div>'}));await page.goto('https://fnb.hotelops.test/');
+  await page.clock.setFixedTime(new Date('2026-12-09T19:00:00Z'));await page.addStyleTag({content:read('opera-scan.css')});
+  await page.evaluate(({meta,text,stayMeta,stayText})=>{
+   window.HOTEL_ID='h1';window.currentProfile={role:'owner',uid:'u1'};window.allowExport=true;window.writes=[];window.posts=[];window.hoRoleRules={can:k=>k==='canExport'?allowExport:true};const tag='oscjournalfixture',now=Date.now(),target={property:'AB123',name:'Synthetic Hotel',url:'https://example.oraclecloud.com/OperaCloud'},result={v:1,tag,hotel:'h1',target,at:now,state:'done',finishedAt:now,updatedAt:now,scopes:[],screens:[],bills:[],reports:[{...meta,name:'finjrnlbytrans.txt',type:'text/plain',bytes:text.length,base64:btoa(text)},{...stayMeta,name:'res_detail.txt',type:'text/plain',bytes:stayText.length,base64:btoa(stayText)}]};
+   const store={'hotels/h1/operaScanSettings':{...target,scopes:[],reports:['journal']},'hotels/h1/operaScanActive':{tag,at:now,target},['hotels/h1/operaScanRuns/'+tag+'/result']:result};
+   const listeners={},get=path=>{if(Object.hasOwn(store,path))return store[path];const parts=path.split('/');for(let n=parts.length-1;n>0;n--){const prefix=parts.slice(0,n).join('/');if(Object.hasOwn(store,prefix))return parts.slice(n).reduce((v,k)=>v?.[k],store[prefix])??null;}return null;};
+   const send=path=>{for(const [key,cbs]of Object.entries(listeners))if(key===path||key.startsWith(path+'/'))cbs.forEach(fn=>fn({val:()=>get(key)}));};
+   const put=(path,v)=>{writes.push(path);store[path]=v;send(path);};const ref=path=>({once:async()=>({val:()=>get(path)}),on:(_event,fn)=>{(listeners[path]||=[]).push(fn);fn({val:()=>get(path)});},off:()=>listeners[path]=[],set:async v=>put(path,v),remove:async()=>put(path,null),transaction:async fn=>{const v=fn(get(path));if(v===undefined)return {committed:false};put(path,v);return {committed:true};}});
+   window.firebase={auth:()=>({currentUser:{uid:'u1'}}),database:()=>({ref})};window.testStore=store;
+   const root='hotels/h1/',active=()=>store[root+'operaScanActive'];window.completeFnb=()=>{const a=active(),reports=result.reports.map(x=>x.kind==='journal'?{...x,period:meta.period}:x);put(root+'operaScanRuns/'+a.tag+'/result',{...result,tag:a.tag,at:a.at,finishedAt:Date.now(),updatedAt:Date.now(),reports,state:'done',businessDate:'2026-12-09'});};
+   window.hoOpera={prop:()=>target.property,operaUrl:()=>target.url};window.showPanel=()=>{};window.closeMobMore=()=>{};localStorage.setItem('ho_gh_start_key_v1','synthetic-only');window.fetch=async(url,opt={})=>{if(opt.method==='POST'){posts.push({url,body:opt.body&&JSON.parse(opt.body)});return {ok:true,status:204};}return {ok:true,status:200,json:async()=>({workflow_runs:[]})};};
+  },{meta,text,stayMeta,stayText});
+  for(const f of ['manual-upsells.js','opera-auto-core.js','opera-scan-core.js','opera-fnb.js','opera-scan.js'])await page.addScriptTag({content:read(f)});
+  await page.waitForFunction(()=>OperaScan.state.evidenceLevel==='full',null,{timeout:3500}).catch(async e=>{throw Error(JSON.stringify({errors,body:(await page.locator("body").innerText()).slice(-1200)})+e.message)});await page.locator('#oscTab-reports').click();await page.locator('[data-osc-action="fnb"]').click();
+  const host=page.locator('#oscFnb'),date=host.locator('.fnb-day'),end=host.locator('.fnb-end'),print=host.locator('button'),status=host.locator('[data-fnb-status]'),coverage=host.locator('[data-fnb-coverage]');await date.waitFor();assert.equal(await date.inputValue(),'2026-12-09');assert.equal(await end.inputValue(),'2026-12-10');assert.match(await coverage.innerText(),/No journal coverage for this future date/);assert(await print.isDisabled());
+  await date.fill('2026-12-10');assert.match(await coverage.innerText(),/No journal coverage/);assert(await print.isDisabled());
+  await date.fill('2026-12-07');assert.match(await coverage.innerText(),/does not establish zero/);assert(await print.isDisabled());
+  await date.fill('2026-12-09');await host.getByText('9831 · Dinner buffet').click();await host.getByText('9832 · Breakfast and coffee').click();assert.match(await status.innerText(),/^5 selected/);assert(await host.evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+  if(process.env.FNB_SAMPLE&&width===390)await host.screenshot({path:process.env.FNB_SAMPLE+'/fnb-package-picker.png'});
+  await page.evaluate(()=>window.allowExport=false);await print.click();assert.match(await status.innerText(),/role that can export/);await page.evaluate(()=>window.allowExport=true);
+  const [pop]=await Promise.all([page.waitForEvent('popup'),print.click()]);assert.match(await pop.locator('body').innerText(),/Pax\/covers: not in journal/);assert.match(await pop.locator('body').innerText(),/No journal coverage for this future date/);assert.doesNotMatch(await pop.locator('body').innerText(),/Do not share|Synthetic Guest|Unprinted Name|Express/);assert.equal(await pop.locator('tbody tr').count(),3);assert.match(await pop.locator('tbody tr').first().innerText(),/2 A \/ 1 C/);assert.match(await pop.locator('tbody tr').nth(1).innerText(),/Unknown/);assert.equal(await pop.evaluate(()=>window.opener),null);
+  assert.deepEqual(await page.evaluate(()=>[writes,posts]),[[],[]]);await pop.close();
+  await page.locator('#oscTab-fnb').click();assert.equal(await page.locator('#oscFnbFrom').inputValue(),'2026-12-09');assert.equal(await page.locator('#oscFnbTo').inputValue(),'2026-12-10');
+  if(process.env.FNB_SAMPLE&&width===390)await page.locator('#oscFnbPull').screenshot({path:process.env.FNB_SAMPLE+'/fnb-pull-phone.png'});
+  await page.locator('#oscFnbPullBtn').click();await page.waitForFunction(()=>posts.length===1);const job=await page.evaluate(()=>{const a=testStore['hotels/h1/operaScanActive'];return testStore['hotels/h1/operaScanRuns/'+a.tag+'/request'];});
+  assert.deepEqual(job.period,selected);assert.deepEqual(job.reports,['journal','reservations']);assert.deepEqual(job.scopes,[]);assert.deepEqual(job.journalCodes,[]);assert.equal(job.authMethod,'push');assert.equal(job.purpose,'fnb');assert.equal(job.reportOnly,true);assert.equal(Core.jobIssue(job,job.at),'');assert.notEqual(Core.jobIssue({...job,journalCodes:['9831']},job.at),'');assert.notEqual(Core.jobIssue({...job,packages:true},job.at),'');
+  assert(await page.locator('#oscStop').isVisible());assert(await page.locator('#oscFnbPullBtn').isDisabled());assert(await page.locator('#oscRunLink').isHidden());
+  await page.locator('#oscStop').click();assert.equal(await page.evaluate(()=>writes.filter(p=>p.includes('/operaScanCancel/')).length),1);
+  await page.evaluate(()=>{const a=testStore['hotels/h1/operaScanActive'];const ref=firebase.database().ref('hotels/h1/operaScanRuns/'+a.tag+'/result');ref.set({tag:a.tag,v:1,hotel:'h1',target:a.target,state:'cancelled',at:a.at,updatedAt:Date.now(),finishedAt:Date.now(),screens:[],reports:[],note:'Stopped.'});});await page.waitForFunction(()=>!document.getElementById('oscFnbPullBtn').disabled);assert(await page.locator('#oscFnbFresh').isHidden());
+  await page.locator('#oscFnbPullBtn').click();await page.waitForFunction(()=>posts.length===2);await page.evaluate(()=>completeFnb());await page.locator('#oscFnbFresh').getByText('9831 · Dinner buffet').click();assert.match(await page.locator('#oscFnbFresh [data-fnb-coverage]').innerText(),/No journal coverage for this future date/);
+  if(process.env.FNB_SAMPLE&&width===390)await page.locator('#oscFnbPull').screenshot({path:process.env.FNB_SAMPLE+'/fnb-select-phone.png'});
+  assert.equal(await page.evaluate(()=>writes.some(p=>/operaScanSettings|operaScanTemplates|ingauge|departures/.test(p))),false);assert.equal(await page.evaluate(()=>posts.length),2);assert.deepEqual(errors,[]);await page.close();
+ }
+ if(process.env.FNB_SAMPLE){const page=await browser.newPage();await page.setContent(F.sheet({...out,entries:[out,{date:'2026-12-10',message:F.unavailable(source,'2026-12-10','2026-12-09')}]},'Synthetic Hotel (example)',{sample:true}));await page.pdf({path:process.env.FNB_SAMPLE+'/fnb-package-postings-sample.pdf',preferCSSPageSize:true,printBackground:true});await page.close();}
+ console.log('F&B journal report verified at 390px and 1280px: date and code coverage, dedup, credits and zero lines flagged, export permission and no network/writes, guest data omitted.');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

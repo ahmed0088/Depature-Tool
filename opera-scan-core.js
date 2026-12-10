@@ -5,6 +5,14 @@ const KINDS=['departures','inhouse','arrivals'],LABELS={departures:'Departures',
 const iso=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T12:00:00Z'))&&new Date(s+'T12:00:00Z').toISOString().slice(0,10)===s;
 const property=s=>/^[A-Z0-9]{3,8}$/.test(String(s||''));
 const active=r=>!['done','partial','failed','cancelled'].includes(r?.state)&&Date.now()-Number(r?.at||0)<2*3600000;
+function fnbPeriod(p){return !!p&&iso(p.from)&&iso(p.to)&&p.from<=p.to&&(Date.parse(p.to)-Date.parse(p.from))<=86400000;}
+function fnbReportPeriod(request,businessDate,kind){
+ if(!fnbPeriod(request)||!iso(businessDate))throw Error('The F&B dates or Opera business date could not be verified.');
+ if(kind==='reservations')return {...request};
+ if(kind!=='journal')throw Error('F&B reads only the Journal and Reservation Detail.');
+ if(request.from>businessDate)return null;
+ return {from:request.from,to:request.to>businessDate?businessDate:request.to};
+}
 function jobIssue(j,now=Date.now()){
  if(!j||j.v!==1||!/^osc[a-z0-9]{8,60}$/.test(j.tag||''))return 'The scan request is invalid. Start a new scan.';
  if(!A?.validateOperaUrl(j.target?.url).ok||!property(j.target?.property)||!j.hotel||!/^[\w-]{1,80}$/.test(j.hotel))return 'Choose this hotel’s Opera link and property code before scanning.';
@@ -20,6 +28,7 @@ function jobIssue(j,now=Date.now()){
  if(j.bills!==undefined&&typeof j.bills!=='boolean')return 'Choose whether to read bills.';
  if(j.billLimit!==undefined&&(!Number.isInteger(j.billLimit)||j.billLimit<1||j.billLimit>100))return 'Choose between 1 and 100 bills per scan.';
  if(j.reports!==undefined&&(!Array.isArray(j.reports)||j.reports.some(k=>!['journal','reservations','changes','tax'].includes(k))||new Set(j.reports).size!==j.reports.length))return 'Choose supported report types.';
+ if(j.purpose!==undefined&&(j.purpose!=='fnb'||j.reportOnly!==true||!fnbPeriod(j.period)||scopes.length||j.bills||j.packages||j.historyDays||j.reservationDays||j.journalCodes?.length||j.authMethod!=='push'||j.reports?.length!==2||!j.reports.includes('journal')||!j.reports.includes('reservations')))return 'F&B reads only the Journal and Reservation Detail for one or two consecutive dates.';
  if(!scopes.length&&!j.reports?.length)return 'Choose at least one daily list or report.';
  if(j.bills&&!scopes.includes('departures'))return 'Include Departures when reading departure bills.';
  if(j.journalCodes!==undefined&&(!Array.isArray(j.journalCodes)||j.journalCodes.length>50||j.journalCodes.some(c=>typeof c!=='string'||(!/^\d{1,10}$/.test(c)||Number(c)===0))||new Set(j.journalCodes).size!==j.journalCodes.length))return 'Use unique journal transaction codes, separated by commas (up to 50 codes).';
@@ -222,5 +231,5 @@ function freshCode(secret,previous,nowMs=Date.now()){
  if(remaining<=10000||code===previous)return {code:'',waitMs:remaining+200};
  return {code,waitMs:0};
 }
-return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,jobIssue,scanPlan,reportHeaderContext,activityPeriod,auditReadiness,savedResultIssue,mergeKnowledge,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings,b32dec,sha1,hmacSha1,totpCode,parseOtpKey,freshCode};
+return {KINDS,LABELS,MAX_ROWS,MAX_AGE,iso,property,active,fnbPeriod,fnbReportPeriod,jobIssue,scanPlan,reportHeaderContext,activityPeriod,auditReadiness,savedResultIssue,mergeKnowledge,reportTasks,reportGroupsComplete,coverage,importIssue,balanceCents,balanceReview,balanceWorkbook,findings,b32dec,sha1,hmacSha1,totpCode,parseOtpKey,freshCode};
 });

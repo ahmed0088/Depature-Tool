@@ -50,3 +50,25 @@
 .osc-stuck{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0 0;padding:10px 12px;border:1px dashed color-mix(in srgb,var(--amber,#eab35c) 60%,var(--osc-line));border-radius:12px;color:var(--amber,#eab35c);font-size:13px}
 .osc-stuck .btn{flex:none}
 @media(max-width:650px){.osc-row>label{flex-basis:100%}.osc-card{padding:16px}}
+
+#oscFnb { margin-top: 1rem; border-top: 1px solid var(--border, #d9dedf); padding-top: 1rem; }
+#oscFnb .fnb-date { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:14px 0; font-weight:700; }
+#oscFnb .fnb-day { min-height:44px; font:inherit; padding:4px 8px; }
+#oscFnb .fnb-options { border:1px solid var(--border, #d9dedf); border-radius:8px; padding:0 10px; min-width:0; }
+#oscFnb .fnb-options legend { padding:0 5px; font-weight:700; }
+#oscFnb .fnb-options label { display:flex; align-items:center; gap:10px; min-height:44px; padding:6px 0; cursor:pointer; overflow-wrap:anywhere; }
+#oscFnb .fnb-options input { width:18px; height:18px; flex:none; }
+#oscFnb [data-fnb-print] { min-height:44px; }
+#oscFnb .fnb-date input[type="date"] { flex:none; min-height:44px; width:10.75rem; max-width:100%; font:inherit; padding:4px 8px; }
+@media(max-width:480px) { #oscFnb .fnb-date { display:grid; justify-items:start; gap:5px; } }
+#oscFnbPull > label{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;font-weight:700}
+#oscFnbPull > label input{font:inherit;min-height:44px;padding:4px 8px;width:10.75rem;max-width:100%;box-sizing:border-box}
+#oscFnbPullBtn{min-height:44px;margin:7px 0 0}
+#oscFnbFresh:not([hidden]){border-top:1px solid var(--border,#d9dedf);padding-top:10px;margin-top:10px}
+#oscFnbFresh .fnb-date{display:none}
+#oscFnbFresh .fnb-options{min-width:0;border:1px solid var(--border,#d9dedf);border-radius:8px}
+#oscFnbFresh .fnb-options label{display:flex;align-items:center;gap:10px;min-height:44px;overflow-wrap:anywhere}
+#oscFnbFresh .fnb-options input{width:18px;height:18px;flex:none}
+
+@media(min-width:761px){.osc-tabs{grid-template-columns:repeat(7,minmax(0,1fr))}}
+@media(max-width:480px){#oscFnbPull > label{display:grid;justify-items:start;gap:5px}}
