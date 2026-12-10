@@ -23,6 +23,7 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),{chromium}=requ
  await page.locator('[data-mt-lines]').tap();assert(await page.locator('.ul-ov').isVisible(),'lines dialog opens');
  const denyBtn=page.locator('[data-deny="2090|BBWIN"]');assert(await denyBtn.isVisible(),'the BBWIN sub-line offers its own denial action');
  await denyBtn.tap();assert.match(await page.locator('[data-mt-fix-error]').innerText(),/Confirm the journal covers/,'bulk denial requires confirmed coverage');assert.match(await page.evaluate(()=>window.toasts.map(x=>x.m).join(' | ')),/Confirm the journal covers/,'the refusal also shows as a toast above the lines dialog');
+ const inlineErr=page.locator('.ul-ov .ul-deny-error');assert(await inlineErr.isVisible(),'the refusal shows inside the lines dialog itself');assert.match(await inlineErr.innerText(),/Confirm the journal covers.*Tick the coverage checkbox/s,'the in-dialog message names the exact next tap');
  await page.locator('.ul-ov [data-close]').first().tap();
  await page.locator('[data-mt-confirm]').check();assert.equal(await page.evaluate(()=>document.getElementById('igMonthlyTally')._mtMoney.coverageVerified),true);
  await page.locator('[data-mt-lines]').tap();await page.locator('[data-deny="2090|BBWIN"]').tap();
