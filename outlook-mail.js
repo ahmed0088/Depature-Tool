@@ -3,7 +3,7 @@
 (function(W,D){
 'use strict';
 const API='https://api.github.com/repos/ahmed0088/Depature-Tool/actions/',KEY='ho_gh_start_key_v1';
-const S={hotel:'',msgs:null,sent:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:'',actions:{},markAllArmed:0,pins:{},sendArmed:{},gymLoaded:false,gymLoading:false,gymMembers:{},gymError:'',sort:'new',autoT:0,autoDispatched:0};
+const S={hotel:'',msgs:null,sent:null,last:null,starting:false,error:'',refs:[],filter:'all',summary:null,summarizing:false,openKey:'',drafts:{},busyKey:'',q:'',actions:{},markAllArmed:0,pins:{},sendArmed:{},gymLoaded:false,gymLoading:false,gymMembers:{},gymReceipts:{},gymError:'',sort:'new',autoT:0,autoDispatched:0};
 const el=id=>D.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const db=()=>{try{return W.firebase?.database?.();}catch(_){return null;}};
 const hid=()=>typeof HOTEL_ID!=='undefined'?String(HOTEL_ID||''):'';
@@ -40,7 +40,7 @@ function tabOf(m){
  if(BULK.test(hay))return 'newsletters';
  return 'other';
 }
-const TABS=[['all','All'],['urgent','Urgent'],['managers','Managers'],['guests','Guests'],['newsletters','Newsletters']];
+const TABS=[['all','All'],['urgent','Urgent'],['managers','Managers'],['guests','Guests'],['newsletters','Newsletters'],['gym','Gym']];
 // What each mail needs, first pass (plain rules; AI wording arrives with the brain milestone).
 function needOf(m){
  if(!m)return {t:'',quiet:true};
@@ -123,31 +123,58 @@ const GYM_STRONG=/\b(gym|pool|fitness|health\s*club|swimming)\b/i;
 const GYM_SOFT=/\bmembership\b/i,GYM_SOFT2=/\b(renew|extend|payment|receipt|subscription|aed|month|valid|expire)/i;
 const isGymMail=m=>{const hay=[m&&m.sender,m&&m.subject,m&&m.preview].map(x=>String(x||'')).join(' ');return GYM_STRONG.test(hay)||(GYM_SOFT.test(hay)&&GYM_SOFT2.test(hay));};
 const gymToday=()=>typeof hoLocalISO==='function'?hoLocalISO():new Date().toISOString().slice(0,10);
-const gymList=()=>Object.keys(S.gymMembers||{}).map(id=>Object.assign({id},S.gymMembers[id])).filter(x=>x&&x.name);
-async function loadGymMembers(){
- if(S.gymLoading||S.gymLoaded)return;S.gymLoading=true;
- try{const s=await ref('gym/members').once('value');S.gymMembers=s.val()||{};S.gymLoaded=true;}
- catch(e){S.gymError='Could not check the Gym list. Open the Gym page once, then reopen this mail.';}
- S.gymLoading=false;paint();
+const gymList=()=>Object.entries(S.gymMembers||{}).map(([id,m])=>({...m,id})).filter(x=>x.name);
+// The same Outlook row may be mirrored in both inbox and search; both keys use the same underlying hash.
+const gymSource=m=>m?.convid&&m?._k?String(m._k).replace(/^s_/,''):'';
+const gymApplied=src=>src&&(Object.hasOwn(S.gymReceipts,src)||W.hoGymPure.sourceApplied(gymList(),src));
+function watchGymMembers(){
+ if(S.gymLoading||S.gymLoaded||!S.hotel)return;
+ S.gymLoading=true;S.gymError='';
+ const r=ref('gym');
+ if(!r){S.gymLoading=false;S.gymError='Could not load the Gym roster.';return;}
+ S.refs.push(r);
+ r.on('value',snap=>{const v=snap.val()||{};S.gymMembers=v.members||{};S.gymReceipts=v.mailReceipts||{};S.gymLoading=false;S.gymLoaded=true;S.gymError='';paint();},()=>{S.gymLoaded=false;S.gymLoading=false;S.gymError='Could not load the Gym roster.';paint();});
 }
 function gymParsed(m){
  if(!W.hoGymPure)return null;
- const text=(m.body&&m.body.text)||[m.subject,m.preview].filter(Boolean).join(' - ');
- return W.hoGymPure.parseEmail(text,gymToday());
+ const P=W.hoGymPure, body=(m.body&&m.body.text)||'',subject=m.subject||'',text=body||m.preview||'';
+ // Do not read “today” in a stored mail as the day the app is opened. If the mail does
+ // not say an absolute start date, a new membership's date is for the reviewer to set.
+ const clean=x=>String(x).replace(/\b(?:today|tomorrow|from now)\b/gi,'');
+ const a=P.parseEmail(clean(subject),''), b=P.parseEmail(clean(text),''), p=P.parseEmail(clean([subject,text].filter(Boolean).join('\n---\n')),'');
+ if(!a.name&&/\b(?:gym|pool|fitness)\b.*\bmembership\b/i.test(subject)){
+  const hit=subject.match(/\bfor\s+([\p{L}][\p{L}'’-]*(?:\s+[\p{L}][\p{L}'’-]*){1,6})\s*$/u);
+  if(hit&&!/\b(?:days?|weeks?|months?|years?|pool|gym|access|extension|membership|renewal|the|and|new|days?|today|tomorrow|a|an|one|two|three)\b/i.test(hit[1])) a.name=hit[1];
+ }
+ if(a.name&&b.name&&!P.sameName(a.name,b.name)) return {...p,name:'',conflict:true};
+ if(a.name&&!p.name) p.name=a.name;
+ return p;
 }
 function gymCardHtml(m,k){
  if(!isGymMail(m))return '';
  if(!W.hoGymPure||!W.hoGym)return `<div class="olm-gym"><div class="olm-gym-head">🏋️ Gym membership mail</div><p class="olm-note">Open the Gym page to add this membership.</p></div>`;
  const p=gymParsed(m),hasBody=!!(m.body&&m.body.text),P=W.hoGymPure;
- if(!p||!p.name)return `<div class="olm-gym"><div class="olm-gym-head">🏋️ Gym membership mail</div>${hasBody?'<p class="olm-note">No member name was found in this mail. Add it by hand on the Gym page.</p>':'<p class="olm-note">The member check runs when the full mail arrives (about a minute).</p>'}</div>`;
+ if(p?.conflict)return `<div class="olm-gym"><div class="olm-gym-head">Gym membership</div><p class="olm-note">The subject and message name different people. Review the full mail and use the Gym page if needed.</p></div>`;
+ if(!p||!p.name)return `<div class="olm-gym"><div class="olm-gym-head">🏋️ Gym membership mail</div>${hasBody?'<p class="olm-note">No member name was found in this mail. Add it by hand on the Gym page.</p>':'<p class="olm-note">Open this mail to load the full text and check for a member name.</p>'}</div>`;
+ if(!hasBody)return `<div class="olm-gym"><div class="olm-gym-head">Gym membership</div><p class="olm-note">Possible match: ${esc(p.name)}. Open this mail to load its full text before reviewing membership changes.</p></div>`;
  let inner='';
  if(S.gymError)inner=`<p class="olm-note">${esc(S.gymError)}</p>`;
  else if(!S.gymLoaded)inner='<p class="olm-note">Checking the Gym page…</p>';
  else{
-  const match=P.findMember(gymList(),p.name);
-  const line=`${esc((p.title?p.title+'. ':'')+p.name)} · ${esc(P.TYPES[p.type]||'Gym')} · ${p.action==='extend'?'extension':'new'}${p.len?' · '+esc(P.lenLabel(p.len)):''}${p.start?' · from '+esc(P.fmtD(p.start)):''}${p.end?' to '+esc(P.fmtD(p.end)):''}${p.price?' · AED '+esc(p.price):''}`;
-  if(match){
-   inner=`<p class="olm-gym-line">${line}</p><p class="olm-gym-ok">✓ On the Gym page already: <b>${esc(match.name)}</b>${match.end?' · ends '+esc(P.fmtD(match.end)):''}.</p><div class="olm-gym-btns">${p.action==='extend'?`<button class="olm-mini gold" type="button" data-olm-gymext="${esc(k)}" data-gym-id="${esc(match.id)}">Extend ${esc(match.name)}</button>`:''}<button class="olm-mini" type="button" data-olm-gympage>Open the Gym page</button></div>`;
+  const list=gymList(),cand=P.matchCandidates(list,p.name),applied=gymApplied(gymSource(m));
+  const line=`${esc((p.title?p.title+'. ':'')+p.name)} · ${esc(P.TYPES[p.type]||'Gym')} · ${p.action==='extend'?'extension':'new'}${p.len?' · '+esc(P.lenLabel(p.len)):''}${p.start?' · from '+esc(P.fmtD(p.start)):p.action==='extend'?'':' · start date to confirm'}${p.end?' to '+esc(P.fmtD(p.end)):''}${p.price?' · AED '+esc(p.price):''}`;
+  const cur=m2=>`${esc(m2.name)}${m2.room?' · room '+esc(m2.room):''}${m2.start?' · '+esc(P.fmtD(m2.start)):''}${m2.end?' → '+esc(P.fmtD(m2.end)):''}`;
+  const pageBtn='<button class="olm-mini" type="button" data-olm-gympage>Open the Gym page</button>';
+  if(applied){
+   inner=`<p class="olm-gym-line">${line}</p><p class="olm-gym-ok">✓ Already applied from this mail. Nothing more to do. A new renewal needs its own mail, or use the Gym page.</p><div class="olm-gym-btns">${pageBtn}</div>`;
+  }else if(!gymSource(m)){
+   inner='<p class="olm-note">No stable mail reference. Review this membership from the Gym page.</p>';
+  }else if(cand.exact.length===1&&!cand.partial.length){
+   const match=cand.exact[0];
+   inner=`<p class="olm-gym-line">${line}</p><p class="olm-gym-ok">✓ On the Gym page: <b>${cur(match)}</b></p><p class="olm-note">${p.action==='extend'?'Extending changes only the period, amount and payment, and adds one history entry. Name, room and ID stay as they are. You review and tap Save in the form.':'Already on the roster, so it is not added again.'}</p><div class="olm-gym-btns">${p.action==='extend'?`<button class="olm-mini gold" type="button" data-olm-gymext="${esc(k)}" data-gym-id="${esc(match.id)}">Review extension for ${esc(match.name)}</button>`:''}${pageBtn}</div>`;
+  }else if(cand.exact.length>1||cand.partial.length){
+   const all=[...cand.exact,...cand.partial];
+   inner=`<p class="olm-gym-line">${line}</p><p class="olm-gym-miss">Not sure which member this is. Nothing is picked for you:</p><ul class="olm-gym-cands">${all.map(c=>`<li><span>${cur(c)}</span>${p.action==='extend'?`<button class="olm-mini" type="button" data-olm-gymext="${esc(k)}" data-gym-id="${esc(c.id)}" aria-label="Review extension for ${esc(c.name)}">Review extension</button>`:''}</li>`).join('')}</ul><div class="olm-gym-btns"><button class="olm-mini gold" type="button" data-olm-gymadd="${esc(k)}">None of them: add as new</button>${pageBtn}</div>`;
   }else{
    inner=`<p class="olm-gym-line">${line}</p><p class="olm-gym-miss">Not on the Gym page yet.</p><div class="olm-gym-btns"><button class="olm-mini gold" type="button" data-olm-gymadd="${esc(k)}">Add to the Gym page</button></div>`;
   }
@@ -156,17 +183,20 @@ function gymCardHtml(m,k){
 }
 function gymAdd(k){
  const m=findMsg(k);if(!m||!W.hoGym)return;
- const p=gymParsed(m);if(!p)return;
- W.hoGym.add({title:p.title,name:p.name,kind:p.kind||'guest',room:p.room,type:p.type,start:p.start||gymToday(),len:p.len||(p.end?'custom':'1m'),end:p.end,price:p.price,idType:p.idType,idNo:p.idType==='eid'?W.hoGymPure.fmtEid(p.idNo):p.idNo,nat:p.nat,phone:p.phone,email:p.email,plate:p.plate});
+ const p=gymParsed(m),src=gymSource(m);if(!p?.name||!m.body?.text||!src||!S.gymLoaded)return;
+ if(gymApplied(src)){S.error='This mail was already applied to a member.';paint();return;}
+ W.hoGym.add({src,title:p.title,name:p.name,kind:p.kind||'guest',room:p.room,type:p.type,start:p.start||'',len:p.len||'custom',end:p.end,price:p.price,idType:p.idType,idNo:p.idType==='eid'?W.hoGymPure.fmtEid(p.idNo):p.idNo,nat:p.nat,phone:p.phone,email:p.email,plate:p.plate});
 }
 function gymExtend(k,id){
  const m=findMsg(k);if(!m||!W.hoGym||!id)return;
- const p=gymParsed(m);if(!p)return;
- if(typeof W.hoGym.state==='function'&&!((W.hoGym.state().members)||{})[id]){S.error='Open the Gym page once, then extend from here.';paint();return;}
- const t=gymToday(),mm=(S.gymMembers||{})[id];
+ const p=gymParsed(m),src=gymSource(m);if(!p?.name||!m.body?.text||p.action!=='extend'||!src||!S.gymLoaded)return;
+ const mm=(S.gymMembers||{})[id];
+ if(!mm||mm.del){S.error='Open the Gym page once, then extend from here.';paint();return;}
+ const t=gymToday();
  const on=mm&&W.hoGymPure.isIso(mm.end)&&mm.end>=t;
- const mode=p.start&&p.start!==t?'date':on?'after':'today';
- W.hoGym.extend(id,{len:p.len||'30d',mode,date:p.start,end:p.len==='custom'?p.end:'',price:p.price});
+ const mode=p.start||(!p.start&&/\b(today|tomorrow|from now)\b/i.test((m.subject||'')+' '+(m.body?.text||'')))?'date':on?'after':'today';
+ if(gymApplied(src)){S.error='This mail was already applied to a member.';paint();return;}
+ W.hoGym.extend(id,{src,member:mm,len:p.len||'custom',mode,date:p.start,end:p.end,price:p.price});
 }
 // Pinned mails float to the top. In-app organizing only: the pin lives in HotelOps, never in Outlook.
 function togglePin(k){
@@ -191,7 +221,7 @@ const sortRows=arr=>{
 async function openTapped(k){
  const m=findMsg(k);if(!m)return;
  try{
-  if(isGymMail(m))loadGymMembers();
+  if(isGymMail(m))watchGymMembers();
   if(!(m.body&&m.body.text))await queueAction('openBody',m);
   if(m.unread)await queueAction('markRead',m);
  }catch(e){S.error=String(e.message||e);}
@@ -263,7 +293,7 @@ function row(m){
   ${m.preview?`<div class="olm-preview"${open?' style="-webkit-line-clamp:6"':''}>${esc(m.preview)}</div>`:''}
   ${chips.length?`<div class="olm-flags">${chips.map(c=>`<span class="olm-flag">${c}</span>`).join('')}</div>`:''}
   <div class="olm-need${need.quiet?' quiet':''}">${esc(need.t)}</div>
-  ${open?gymCardHtml(m,k):''}
+  ${open||S.filter==='gym'?gymCardHtml(m,k):''}
   ${open?`<div class="olm-full">${m.body&&m.body.text?esc(m.body.text).replace(/\n/g,'<br>'):(act.failed&&act.type==='openBody'?'<p class="olm-note">The full text could not be loaded this time. The preview above is what Outlook showed. Close it and tap the mail again to retry.</p>':'<p class="olm-note">Opening the full mail… it appears here after the cloud run (about a minute).</p>')}</div>`:''}
   ${open&&S['sum_'+k]?`<div class="olm-aisum">${esc(cleanMd(S['sum_'+k]))}</div>`:''}
   ${open&&act.text?`<p class="olm-act-status">${esc(act.text)}</p>`:''}
@@ -293,7 +323,9 @@ function paintInner(){
  const sentSection=(sentHits.length?`<div class="olm-group sent">${foundMoved?'Found in Outlook':'Sent by you'} · ${sentHits.length}</div><div class="olm-list">${sentHits.map(row).join('')}</div>`:'')+searchBtn;
  const unread=msgs.filter(m=>m.unread).length;
  const imp=msgs.filter(important);
- const counts={all:msgs.length,urgent:0,managers:0,guests:0,newsletters:0};
+ const sentGymHits=q?sentHits:Object.values(S.sent||{});
+ const gymAll=(()=>{const seen=new Set();return [...msgs,...sentGymHits].sort((a,b)=>Number(!!b?.body?.text)-Number(!!a?.body?.text)).filter(x=>{if(!x||!isGymMail(x))return false;const kk=gymSource(x)||keyOf(x);if(seen.has(kk))return false;seen.add(kk);return true;});})();
+ const counts={all:msgs.length,urgent:0,managers:0,guests:0,newsletters:0,gym:gymAll.length};
  for(const m of msgs){const tb=tabOf(m);if(counts[tb]!==undefined)counts[tb]++;}
  counts.urgent=msgs.filter(important).length;
  const tabs=el('olmTabs');
@@ -304,10 +336,13 @@ function paintInner(){
  if(stImp)stImp.textContent=imp.length;
  if(stAll)stAll.textContent=msgs.length;
  if(list){
-  if(!msgs.length)list.innerHTML=q?(sentSection||`<div class="olm-empty"><div class="big">⌕</div><p>No mail matches “${esc(S.q.trim())}”.<br>Try another word.</p></div>`):`<div class="olm-empty"><div class="big">✉️</div><p>${running?'Reading your inbox now. This takes about a minute.':'No mails read yet.<br>Tap “Read my inbox” and the latest mails appear here.'}</p></div>`;
+  if(!msgs.length&&S.filter!=='gym')list.innerHTML=q?(sentSection||`<div class="olm-empty"><div class="big">⌕</div><p>No mail matches “${esc(S.q.trim())}”.<br>Try another word.</p></div>`):`<div class="olm-empty"><div class="big">✉️</div><p>${running?'Reading your inbox now. This takes about a minute.':'No mails read yet.<br>Tap “Read my inbox” and the latest mails appear here.'}</p></div>`;
   else{
    const groups=[];
-   if(S.filter==='all'){
+   if(S.filter==='gym'){
+    if(gymAll.length)groups.push(`<div class="olm-group">Gym &amp; pool membership mails · ${gymAll.length}</div><p class="olm-note">Each mail shows what it would do. Nothing is saved until you open the form and tap Save.</p><div class="olm-list">${sortRows(gymAll).map(row).join('')}</div>`);
+    else groups.push('<div class="olm-empty"><div class="big">🏋️</div><p>No membership mails found yet.</p></div>');
+   }else if(S.filter==='all'){
     const imp=sortRows(msgs.filter(important));
     const rest=sortRows(msgs.filter(m=>!important(m)));
     if(imp.length)groups.push(`<div class="olm-group hot">Needs attention · ${imp.length}</div><div class="olm-list">${imp.map(row).join('')}</div>`);
@@ -318,7 +353,7 @@ function paintInner(){
     if(sel.length)groups.push(`<div class="olm-group">${name} · ${sel.length}</div><div class="olm-list">${sel.map(row).join('')}</div>`);
     else groups.push(`<div class="olm-empty"><div class="big">🌤️</div><p>Nothing in ${esc(name)} right now.</p></div>`);
    }
-   list.innerHTML=groups.join('')+sentSection;
+   list.innerHTML=groups.join('')+(S.filter==='gym'?searchBtn:sentSection);
   }
  }
  if(note){
@@ -408,7 +443,7 @@ function shell(){
  el('olmRefresh').onclick=()=>refresh();
  el('olmSummarize').onclick=()=>summarize();
  el('olmMarkAll').onclick=()=>markAllRead();
- el('olmTabs').addEventListener('click',e=>{const b=e.target.closest('[data-olm-tab]');if(b){S.filter=b.getAttribute('data-olm-tab');paint();}});
+ el('olmTabs').addEventListener('click',e=>{const b=e.target.closest('[data-olm-tab]');if(b){S.filter=b.getAttribute('data-olm-tab');if(S.filter==='gym')watchGymMembers();paint();}});
  el('olmQ').oninput=e=>{S.q=e.target.value;paint();};
  try{S.sort=localStorage.getItem('ho_olm_sort')||'new';}catch(_){ }
  const so=el('olmSort');if(so){so.value=S.sort;so.onchange=e=>{S.sort=e.target.value;try{localStorage.setItem('ho_olm_sort',S.sort);}catch(_){ }paint();};}
@@ -435,7 +470,7 @@ function mount(){
  S.hotel=hid();
  // Land at the top of the panel: the app keeps the previous panel's scroll, and a shorter panel would open as a blank void.
  try{const root0=el('olmRoot');let x=root0;while(x&&x.scrollHeight<=x.clientHeight&&x!==D.body)x=x.parentElement;if(x&&x!==D.body)x.scrollTop=0;W.scrollTo(0,0);}catch(_){}
- shell();detach();
+ shell();detach();S.gymLoading=false;S.gymLoaded=false;S.gymMembers={};S.gymReceipts={};
  if(!S.hotel){S.error='Open your hotel first.';paint();return;}
  listen('outlookMail/last',v=>{S.last=v;paint();});
  listen('outlookMail/msgs',v=>{S.msgs=v||{};for(const [mk,m] of Object.entries(S.msgs)){if(m)m._k=mk;}paint();});
@@ -443,6 +478,7 @@ function mount(){
  listen('outlookMail/actions',v=>{S.actions=v||{};paint();});
  listen('outlookMail/pins',v=>{S.pins=v||{};paint();});
  listen('outlookMail/summary',v=>{S.summary=v;paint();});
+ if(S.filter==='gym')watchGymMembers();
  clearInterval(S.autoT);
  setTimeout(autoScan,12000);
  S.autoT=setInterval(autoScan,30*60e3);

@@ -233,13 +233,36 @@ function findMember(list, name) {
   let best = null, score = 0;
   (list || []).forEach(m => {
     if (!m || m.del) return;
-    const w = nameToks(m.name); if (!w.length) return;
+    const w = [...new Set(nameToks(m.name))]; if (!w.length) return;
     const [a, b] = q.length <= w.length ? [q, w] : [w, q];
     if (!a.every(x => b.includes(x))) return;
     const s = a.length / b.length + (q.join(' ') === w.join(' ') ? 1 : 0);
     if (s > score || (s === score && best && String(m.end || '') > String(best.end || ''))) { score = s; best = m; }
   });
   return best;
+}
+
+/** every member a name could point to. exact = same words (titles ignored); partial = one name is inside the other.
+ *  Only a single exact match is safe to act on; anything else is for the person to choose. */
+const sortedName = words => [...new Set(words)].sort().join(' ');
+const sameName = (a, b) => !!nameToks(a).length && sortedName(nameToks(a)) === sortedName(nameToks(b));
+function matchCandidates(list, name) {
+  const q = [...new Set(nameToks(name))], exact = [], partial = [];
+  if (!q.length) return { exact, partial };
+  (list || []).forEach(m => {
+    if (!m || m.del) return;
+    const w = [...new Set(nameToks(m.name))]; if (!w.length) return;
+    const [a, b] = q.length <= w.length ? [q, w] : [w, q];
+    if (!a.every(x => b.includes(x))) return;
+    (q.length === w.length ? exact : partial).push(m);
+  });
+  return { exact, partial };
+}
+/** has a mail already been applied to any member (renewal or new)? returns the member or null */
+function sourceApplied(list, src) {
+  if (!src) return null;
+  for (const m of list || []) { if (!m || !m.hist) continue; for (const h of Object.values(m.hist)) if (h && h.src === src) return m; }
+  return null;
 }
 
 /** the KPI strip: active (incl. ending), ending in the next 7 days, expired this month, revenue this month (periods starting this month, paid) */
@@ -530,7 +553,7 @@ function mergePlan(members, rows) {
 const DEFAULT_PRICES = { '1m': 299, '6m': 1499 };
 function pricePreset(cfg, len) { const p = cfg && cfg.prices && typeof cfg.prices === 'object' && cfg.prices[len] != null ? +cfg.prices[len] : DEFAULT_PRICES[len]; return p > 0 ? p : ''; }
 
-W.hoGymPure = { TYPES, KINDS, LENGTHS, STATUS, isIso, addDays, diffDays, fmtD, lenParts, lenLabel, endFor, lenOf, statusOf, countdown, progress, extendPlan, applyExtend, idClean, fmtEid, maskId,
+W.hoGymPure = { sameName, matchCandidates, sourceApplied, TYPES, KINDS, LENGTHS, STATUS, isIso, addDays, diffDays, fmtD, lenParts, lenLabel, endFor, lenOf, statusOf, countdown, progress, extendPlan, applyExtend, idClean, fmtEid, maskId,
   parseDate, parseEmail, findMember, summary, dueSoon, filterMembers, sortMembers, histOf, curOf, chunk, unchunk, b64Len, b64Bytes, scaleTo, docCheck, guessLabel, CHUNK, PDF_MAX, IMG_MAX,
   REPORT_HEAD, SCOPES, xlSerial, scopeFilter, reportRow, reportModel, reportHtml, fileName, dDot, cardHtml,
   mapHeader, cellDate, cellMoney, cellPlate, parseCsv, importRows, samePerson, mergePlan, DEFAULT_PRICES, pricePreset };
@@ -574,6 +597,28 @@ function putMember(id, v) {
   if (v == null) delete G.members[id]; else G.members[id] = JSON.parse(JSON.stringify(v));
   if (typeof fbSet === 'function') safe(() => Promise.resolve(fbSet(ROOT + '/members/' + id, v == null ? null : v)).catch(() => toast('Could not save – check the connection', 'err')));
   soon();
+}
+
+// One transaction checks both the source receipt and the roster. A second tab or phone cannot
+// apply the same mail after this one succeeds. The receipt stores only the opaque mirror key.
+async function saveMailChange(src, change) {
+  const root = dbRef();
+  if (typeof currentProfile !== 'undefined' && currentProfile?.role !== 'owner') { deny('Saving a membership from mail'); return false; }
+  if (!root || (typeof _fbSignedIn === 'function' && !_fbSignedIn())) { toast('Connect to HotelOps before saving from mail.', 'warn'); return false; }
+  const gym = root.child(ROOT);
+  let reason = '';
+  try {
+    const result = await gym.transaction(data => {
+      const record = data || {}, members = record.members || {}, receipts = record.mailReceipts || {};
+      if (Object.prototype.hasOwnProperty.call(receipts, src) || sourceApplied(Object.values(members), src)) { reason = 'This mail was already applied.'; return; }
+      const changeSet = change(members);
+      if (typeof changeSet === 'string') { reason = changeSet; return; }
+      reason = '';
+      return {...record,members:{...members,...changeSet},mailReceipts:{...receipts,[src]:true}};
+    }, undefined, false);
+    if (!result.committed) { toast(reason || 'Nothing was saved. Review the mail again.', 'warn'); return false; }
+    return true;
+  } catch (_) { toast('Could not save to the Gym roster. Check the connection and try again.', 'err'); return false; }
 }
 
 // ── files: straight to the database, in pieces, never into localStorage ──
@@ -839,7 +884,13 @@ function openModal(title, body, opt) {
     ${opt.foot !== false ? `<div class="gy-sh-ft">${opt.foot || `<button type="button" class="gy-btn" data-m="close">Cancel</button><button type="button" class="gy-btn pri" data-m="save">${esc(opt.save || 'Save')}</button>`}</div>` : ''}</div>`;
   m.addEventListener('click', e => safe(() => {
     if (e.target === m || e.target.closest('[data-m="close"]')) return closeModal();
-    const s = e.target.closest('[data-m="save"]'); if (s && opt.onSave) { Promise.resolve(opt.onSave(m)).then(r => { if (r !== false) closeModal(); }); return; }
+    const s = e.target.closest('[data-m="save"]');
+    if (s && opt.onSave && !s.disabled) {
+      s.disabled = true;
+      Promise.resolve().then(() => opt.onSave(m)).then(r => { if (r !== false && MODAL?.el === m) closeModal(); })
+        .catch(() => toast('Could not save. Try again.', 'err')).finally(() => { s.disabled = false; });
+      return;
+    }
     if (opt.onClick) opt.onClick(e, m);
   }));
   if (opt.onInput) { m.addEventListener('input', e => safe(() => opt.onInput(e, m))); m.addEventListener('change', e => safe(() => opt.onInput(e, m))); }
@@ -908,7 +959,7 @@ function memberForm(id, pre) {
       if (e.target.dataset && e.target.dataset.file === 'pend' && e.type === 'change') pickPending(e.target, m2);
     },
     onClick: (e, m2) => { const x = e.target.closest('[data-pend-del]'); if (x) { PENDING.splice(+x.dataset.pendDel, 1); drawPending(m2); } },
-    onSave: m2 => saveMember(id, m2) });
+    onSave: m2 => saveMember(id, m2, pre) });
   drawPending(el);
   return el;
 }
@@ -934,7 +985,7 @@ function readForm(m2) {
   v.plate = v.nocar ? 'No car' : cellPlate(v.plate); delete v.nocar;
   return v;
 }
-async function saveMember(id, m2) {
+async function saveMember(id, m2, pre) {
   const v = readForm(m2);
   if (!v.name) { toast('Write the member\'s name', 'warn'); return false; }
   if (!isIso(v.start) || !isIso(v.end) || v.end < v.start) { toast('Check the start and end dates', 'warn'); return false; }
@@ -950,8 +1001,15 @@ async function saveMember(id, m2) {
     return true;
   }
   const nid = newId(), hid = newId();
-  const rec = Object.assign(base, { by: me(), at: Date.now(), curH: hid, hist: { [hid]: Object.assign({ kind: 'new', by: me(), at: Date.now() }, period) } });
-  putMember(nid, rec);
+  const rec = Object.assign(base, { by: me(), at: Date.now(), curH: hid, hist: { [hid]: Object.assign({ kind: 'new', by: me(), at: Date.now() }, period, pre && pre.src ? { src: String(pre.src) } : {}) } });
+  if (pre?.src) {
+    if (!await saveMailChange(pre.src, members => {
+      const hit = matchCandidates(Object.values(members), v.name);
+      if (hit.exact.length === 1 && !hit.partial.length) return 'This member is already on the Gym roster. Review them there instead.';
+      if (nid in members) return 'Could not create a new membership. Close this form and try again.';
+      return {[nid]:rec};
+    })) return false;
+  } else putMember(nid, rec);
   act('gym_member_added', `${v.name} · ${TYPES[v.type]} · ${fmtD(v.start)} to ${fmtD(v.end)}`);
   const files = PENDING.slice(); PENDING = [];
   toast(`🏋️ ${v.name} added${files.length ? ' · saving ' + files.length + ' file' + (files.length === 1 ? '' : 's') + '…' : ''}`);
@@ -1105,17 +1163,18 @@ function checkIn(id) {
 
 // ── extend / renew ──
 function extendDialog(id, pre) {
-  const m = G.members[id]; if (!m) return;
   pre = pre || {};
+  const m = pre.member || G.members[id]; if (!m || m.del) return;
   const t = today(), on = isIso(m.end) && m.end >= t, c = curOf(m);
   const modeDef = pre.mode || (on ? 'after' : 'today');
   const L = { '30d': '+30 days', '1m': '+1 month', '3m': '+3 months', '6m': '+6 months', '12m': '+12 months', custom: 'Custom' };
-  let len = pre.len && L[pre.len] ? pre.len : (pre.len ? 'custom' : '30d');
+  if (pre.src && pre.len && pre.len !== 'custom' && !L[pre.len] && lenParts(pre.len)) L[pre.len] = '+' + lenLabel(pre.len);
+  const len = pre.len && L[pre.len] ? pre.len : (pre.len ? 'custom' : '30d');
   const body = `<div class="gy-prev">${statusChip(statusOf(m, t, SOON()))} <b>${esc(fullName(m))}</b> · ${esc(TYPES[m.type] || '')} · now ${esc(fmtD(m.start))} → <b>${esc(fmtD(m.end))}</b> (${esc(countdown(m, t))})</div>
     <div class="gy-f wide"><span>Add</span>${radios('len', L, len)}</div>
     <div class="gy-f wide"><span>The new period starts</span>${radios('mode', { after: 'Day after the current end (' + fmtD(addDays(m.end, 1), true) + ')', today: 'Today (' + fmtD(t, true) + ')', date: 'On a date' }, modeDef)}</div>
     <div class="gy-form">
-      ${field('Start date', `<input name="date" type="date" class="gy-in" value="${esc(pre.date || t)}">`, false, ` data-show="date"${modeDef === 'date' ? '' : ' hidden'}`)}
+      ${field('Start date', `<input name="date" type="date" class="gy-in" value="${esc(pre.src && modeDef === 'date' ? pre.date || '' : pre.date || t)}">`, false, ` data-show="date"${modeDef === 'date' ? '' : ' hidden'}`)}
       ${field('End date', `<input name="cend" type="date" class="gy-in" value="${esc(pre.end || '')}">`, false, ` data-show="custom"${len === 'custom' ? '' : ' hidden'}`)}
       ${field('Amount paid (AED)', `<input name="price" type="number" min="0" step="1" inputmode="decimal" class="gy-in" value="${esc(pre.price || pricePreset(G.cfg, len) || c.price || '')}">`)}
       ${field('Payment', `<select name="paid" class="gy-sel"><option value="paid">Paid</option><option value="topay">To pay</option></select>`)}
@@ -1123,23 +1182,32 @@ function extendDialog(id, pre) {
       ${field('Receipt / folio no.', '<input name="receipt" class="gy-in" maxlength="40">')}
     </div>
     <div class="gy-prev" id="gyExtPrev"></div>`;
-  const plan = m2 => { const p = extendPlan(m, fv(m2, 'len'), t, fv(m2, 'mode'), fv(m2, 'date'), fv(m2, 'cend')); return { p, r: applyExtend(m, p) }; };
+  const plan = m2 => { if (pre.src && fv(m2, 'mode') === 'date' && !isIso(fv(m2, 'date'))) return { p:null, r:null }; const p = extendPlan(m, fv(m2, 'len'), t, fv(m2, 'mode'), fv(m2, 'date'), fv(m2, 'cend')); return { p, r: applyExtend(m, p) }; };
   const draw = m2 => {
     m2.querySelector('[data-show="date"]').hidden = fv(m2, 'mode') !== 'date';
     m2.querySelector('[data-show="custom"]').hidden = fv(m2, 'len') !== 'custom';
     const { p, r } = plan(m2), box = m2.querySelector('#gyExtPrev');
-    box.innerHTML = r ? `New period <b>${esc(fmtD(p.start))} → ${esc(fmtD(p.end))}</b> (${diffDays(p.start, p.end) + 1} days).<br>Membership then runs <b>${esc(fmtD(r.start))} → ${esc(fmtD(r.end))}</b>.${on && p.start <= m.end ? ' <span class="gy-pay topay">Overlaps the current period.</span>' : ''}` : 'Choose the end date.';
+    box.innerHTML = r ? `New period <b>${esc(fmtD(p.start))} → ${esc(fmtD(p.end))}</b> (${diffDays(p.start, p.end) + 1} days).<br>Membership then runs <b>${esc(fmtD(r.start))} → ${esc(fmtD(r.end))}</b>.${on && p.start <= m.end ? ' <span class="gy-pay topay">Overlaps the current period.</span>' : ''}` : (!p ? 'Choose the start date.' : 'Choose the end date.');
   };
   const el = openModal(on ? 'Extend membership' : 'Renew membership', body, { kind: 'extend', save: on ? 'Extend' : 'Renew', focus: false,
     onInput: (e, m2) => {
       if (e.target.name === 'len' && !pre.price) { const pr = m2.querySelector('[name="price"]'), np = pricePreset(G.cfg, fv(m2, 'len')); if (np) pr.value = np; }
       draw(m2);
     },
-    onSave: m2 => {
-      const { p, r } = plan(m2); if (!r) { toast('Choose the end date', 'warn'); return false; }
+    onSave: async m2 => {
+      const { p, r } = plan(m2); if (!r) { toast(!p ? 'Choose the start date' : 'Choose the end date', 'warn'); return false; }
       const hid = newId(), lenV = fv(m2, 'len');
       const h = { kind: 'extend', start: p.start, end: p.end, len: lenV === 'custom' ? lenOf(p.start, p.end) : lenV, price: Math.max(0, +fv(m2, 'price') || 0), paid: fv(m2, 'paid'), method: fv(m2, 'method'), receipt: fv(m2, 'receipt'), by: me(), at: Date.now() };
-      patch(id, { start: r.start, end: r.end, curH: hid, ['hist/' + hid]: h, upBy: me(), upAt: Date.now() });
+      const edits = { start: r.start, end: r.end, curH: hid, upBy: me(), upAt: Date.now() };
+      if (pre.src) {
+        h.src = String(pre.src);
+        if (!await saveMailChange(pre.src, members => {
+          const live = members[id];
+          if (!live || live.del || !sameName(live.name,m.name) || live.start !== m.start || live.end !== m.end || live.curH !== m.curH)
+            return 'This membership changed after you opened the form. Close it and review the mail again.';
+          return {[id]:{...live,...edits,hist:{...live.hist,[hid]:h}}};
+        })) return false;
+      } else patch(id, {...edits,['hist/' + hid]: h});
       act('gym_extended', `${m.name}: ${fmtD(p.start)} to ${fmtD(p.end)}`);
       toast(`${on ? 'Extended' : 'Renewed'} ✓ ${m.name} until ${fmtD(r.end)}`);
       if (MODAL && MODAL.kind === 'member') setTimeout(() => openMember(id), 0);
