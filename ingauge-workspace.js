@@ -68,6 +68,7 @@
   async function github(suffix,options={}){
     const key=W.HoCloudKey?W.HoCloudKey.get():localStorage.getItem('ho_gh_start_key_v1');if(!key)throw Error('Save the GitHub start key in Settings → Cloud automation. All cloud tools share it.');
     const r=await fetch('https://api.github.com/repos/ahmed0088/Depature-Tool/actions/workflows/ingauge-audit.yml'+suffix,{...options,headers:{Accept:'application/vnd.github+json','Content-Type':'application/json',Authorization:'Bearer '+key,'X-GitHub-Api-Version':'2022-11-28'}});
+    if(r.status===429){const ra=+r.headers.get('retry-after')||0,wait=ra>=90?Math.ceil(ra/60)+' minutes':ra>=30?'about a minute':'a few quiet minutes';throw Error('GitHub is limiting how often cloud jobs can start right now. Nothing was started. Wait '+wait+' without tapping, then tap once more.');}
     if(!r.ok&&W.HoCloudKey&&[401,403,404].includes(r.status))throw Error(W.HoCloudKey.problem(r.status,r.headers?.get?.('x-ratelimit-remaining'))+' Open Settings → Cloud automation.');
     if(!r.ok)throw Error('GitHub could not access this workflow ('+r.status+'). Check the start key’s Actions access.');return r.status===204?null:r.json();
   }

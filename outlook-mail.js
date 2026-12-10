@@ -13,7 +13,7 @@ const OWNER_UID='5Edye5HDQtOwFRIAgChfv7pessJ3';
 const oref=p=>db()?.ref('ownerPrivate/'+OWNER_UID+'/'+p);
 const stamp=t=>t?new Date(t).toLocaleString('en-GB',{timeZone:'Asia/Dubai',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'—';
 function smallGet(key){for(const storage of ['sessionStorage','localStorage'])try{const v=W[storage].getItem(key);if(v!==null)return v;}catch(_){}return null;}
-async function api(path,options={}){const key=W.HoCloudKey?W.HoCloudKey.get():smallGet(KEY)||'';if(!key)throw Error('Save your GitHub start key in Connection settings first (the same key as the other cloud tools).');const r=await fetch(API+path,{...options,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+key,'X-GitHub-Api-Version':'2022-11-28',...(options.headers||{})}});if(!r.ok&&W.HoCloudKey&&[401,403,404].includes(r.status))throw Error(W.HoCloudKey.problem(r.status,r.headers?.get?.('x-ratelimit-remaining'))+' Open Settings → Cloud automation.');if(!r.ok)throw Error('GitHub could not process this request ('+r.status+').');return r.status===204?null:r.json();}
+async function api(path,options={}){const key=W.HoCloudKey?W.HoCloudKey.get():smallGet(KEY)||'';if(!key)throw Error('Save your GitHub start key in Connection settings first (the same key as the other cloud tools).');const r=await fetch(API+path,{...options,headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+key,'X-GitHub-Api-Version':'2022-11-28',...(options.headers||{})}});if(r.status===429){const ra=+r.headers.get('retry-after')||0,wait=ra>=90?Math.ceil(ra/60)+' minutes':ra>=30?'about a minute':'a few minutes';throw Error('GitHub is limiting how often jobs can start right now. Your action is saved - wait '+wait+', then tap the button once more.');}if(!r.ok&&W.HoCloudKey&&[401,403,404].includes(r.status))throw Error(W.HoCloudKey.problem(r.status,r.headers?.get?.('x-ratelimit-remaining'))+' Open Settings → Cloud automation.');if(!r.ok)throw Error('GitHub could not process this request ('+r.status+').');return r.status===204?null:r.json();}
 // The Ops Brain (free Gemini) summarizes HIS OWN work mail only - his explicit OK (Dec 8). Guest and hotel data never go there.
 const BRAIN='https://video-grabber-api.onrender.com/brain/ask';
 async function brain(q,system){
@@ -97,10 +97,16 @@ function actStatus(m){
 }
 // Queue one action he explicitly tapped, then start the cloud actions worker (15s dispatch debounce;
 // the worker picks up everything queued, so rapid taps land in one run).
-let lastActDispatch=0;
+let lastActDispatch=0,actDispatchTimer=0,actDispatchInFlight=false;
+// One start per burst: taps inside the 15s window schedule a single trailing start, never a
+// duplicate. On GitHub throttling (429) the start stops with a clear message - no automatic retry.
 async function dispatchActions(){
- const n=Date.now();if(n-lastActDispatch<15000)return;lastActDispatch=n;
- await api('workflows/outlook-actions.yml/dispatches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref:'main',inputs:{hotel:S.hotel,tag:'oma'+n.toString(36)}})});
+ if(actDispatchInFlight)return;
+ const n=Date.now(),wait=15000-(n-lastActDispatch);
+ if(wait>0){if(!actDispatchTimer)actDispatchTimer=setTimeout(()=>{actDispatchTimer=0;dispatchActions().catch(e=>{S.error=String(e.message||e);paint();});},wait);return;}
+ actDispatchInFlight=true;lastActDispatch=Date.now();
+ try{await api('workflows/outlook-actions.yml/dispatches',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ref:'main',inputs:{hotel:S.hotel,tag:'oma'+Date.now().toString(36)}})});}
+ finally{actDispatchInFlight=false;}
 }
 async function queueAction(type,m){
  if(!m||!m.convid)return;
