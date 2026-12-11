@@ -966,6 +966,14 @@ function mount() {
   let profilesReady=false;
   let SEL = get(SK()); if (SEL !== '' && !LIST[+SEL]) SEL = '';
   const cur = () => (SEL === '' ? null : LIST[+SEL] || null);
+  // The default Ibis workspace label omits Deira, which the portal requires for an exact match.
+  const collectionHotelName = () => {
+    const h = cur(); if (h) return h.name;
+    const name = hotelName();
+    const u = new URL(NX());
+    return name.trim().toLowerCase() === 'ibis styles dubai' && u.hostname === 'ibis.myneorcha.com' && /^\/tweak(?:\/|$)/i.test(u.pathname)
+      ? 'Ibis Styles Dubai Deira' : name;
+  };
   const saveList = () => { put(LK, LIST.length ? JSON.stringify(LIST) : ''); try { if (typeof fbSet === 'function') fbSet('neorchaHotels', LIST); } catch (_) {} };
   // the hotel list is shared with the team: added on one device, it shows on all of them (and after you come back).
   // Merge by link so no device loses its own hotels; seed the shared list from this device if it is empty.
@@ -1039,7 +1047,7 @@ function mount() {
   function loadFields(){ let fields=optionalFields;try{const saved=JSON.parse(get(urlKey()+':'+(cur()?.url||'own')+':fields')||'null');if(Array.isArray(saved))fields=saved;}catch(_){}paintFields(fields);paintReader(); }
   function saveFields(){put(urlKey()+':'+(cur()?.url||'own')+':fields',JSON.stringify(selectedFields()));$('bm').href='javascript:'+encodeURIComponent(collectorCode(W.__hoNxCollectionOptions()));}
   function paintReader(){try{const kind=readerFor(NX());$('reader').textContent=kind==='tweak'?'Tweak reader · new portal':'Legacy reader · original portal';}catch(error){$('reader').textContent=error.message;}}
-  W.__hoNxCollectionOptions=()=>({fields:selectedFields(),hotelName:cur()?.name||hotelName()});
+  W.__hoNxCollectionOptions=()=>({fields:selectedFields(),hotelName:collectionHotelName()});
   $('fields').onchange=saveFields;
   $('contacts').onclick=()=>{paintFields(['Email','Phone','Nationality','Title']);saveFields();};
   $('full').onclick=()=>{paintFields(optionalFields);saveFields();};
@@ -1048,7 +1056,7 @@ function mount() {
   $('load-saved').onclick=async()=>{const key=$('saved').value;if(!/^nx[\w-]+$/.test(key)){toast('Choose a saved collection','info');return;}try{if(typeof _ref==='undefined'||!_ref)throw Error('Sign in to load saved collections');const card=(await _ref.child('neorchaCollections/'+key).once('value')).val();if(!card)throw Error('This saved collection is unavailable');if(!card.rows?.length){S=null;draw();toast('This saved collection contains no cards','info');return;}fromCollector(card.rows,card.from,card.to,card.at,card.by,card.account);draw();}catch(error){toast(error.message,'err');}};
   const listenSaved=()=>{if(typeof fbListen!=='function')return setTimeout(listenSaved,1500);fbListen('neorchaCollectionIndex',v=>{const items=Object.entries(v||{}).filter(([key])=>/^nx[\w-]+$/.test(key)).sort((a,b)=>(b[1].at||0)-(a[1].at||0));$('saved').innerHTML='<option value="">Choose a previous collection…</option>'+items.slice(0,60).map(([key,c])=>`<option value="${esc(key)}">${esc(c.from)} → ${esc(c.to)} · ${+c.n||0} cards</option>`).join('');});};listenSaved();profilesReady=true;loadFields();
   $('url').addEventListener('change',paintReader);
-  W.__hoNxCloud = () => ({ fields: JSON.stringify(selectedFields()), hotel_name: cur()?.name || hotelName(), account: ($('acct').value || '').trim().toUpperCase() || autoAcct(), url: NX(), hid: typeof HOTEL_ID !== 'undefined' ? String(HOTEL_ID || '') : '' });
+  W.__hoNxCloud = () => ({ fields: JSON.stringify(selectedFields()), hotel_name: collectionHotelName(), account: ($('acct').value || '').trim().toUpperCase() || autoAcct(), url: NX(), hid: typeof HOTEL_ID !== 'undefined' ? String(HOTEL_ID || '') : '' });
   W.__hoNxHotel = () => (cur() ? cur().name : hotelName());   // the hotel the cloud run reads (run-dock.js shows it)
   panel.addEventListener('click', e => {
     const del = e.target.closest('[data-hdel]');
@@ -1074,7 +1082,7 @@ function mount() {
       return;
     }
     heard = 0; clearTimeout(waitT);
-    window.postMessage({ source: 'ho-nx-job', from: f, to, url: NX(), fields: selectedFields(), hotelName: cur()?.name || hotelName() }, location.origin);
+    window.postMessage({ source: 'ho-nx-job', from: f, to, url: NX(), fields: selectedFields(), hotelName: collectionHotelName() }, location.origin);
     live('⏳ Opening Neorcha… log in there — everything else is automatic.');
     waitT = setTimeout(() => { if (!heard) live('⚠️ The helper did not answer. In chrome://extensions press ↻ on HotelOps WhatsApp helper, reload this page and press Start again — or open Neorcha yourself: after you log in it starts by itself.', 'err', '<div class="nx-live-b">' + openBtn() + '</div>'); }, 6000);
   };
