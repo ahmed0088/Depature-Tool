@@ -431,12 +431,12 @@ async function refresh(){
 function shell(){
  const root=el('olmRoot');if(!root)return;
  root.innerHTML=`<header class="olm-hero"><div class="olm-mark" aria-hidden="true">✉️</div><div><p class="olm-eyebrow">OUTLOOK · WORK MAIL</p><h1>Mail assistant</h1><p>Your inbox, read for you. Important mails first, with what each one needs.</p></div><span class="olm-pill" id="olmState">Ready</span></header>
- <div class="olm-main"><section class="olm-card"><div class="olm-heading"><div><h2>Inbox</h2><p id="olmNote"></p></div></div>
- <div class="olm-stats"><div class="olm-stat"><b>Unread</b><strong id="olmStatUnread">0</strong></div><div class="olm-stat hot"><b>Needs attention</b><strong id="olmStatImp">0</strong></div><div class="olm-stat"><b>On the list</b><strong id="olmStatAll">0</strong></div></div>
- <div class="olm-ctl"><button class="btn" type="button" id="olmRefresh">Read my inbox</button><button class="btn alt" type="button" id="olmSummarize">Summarize my mails</button><button class="btn alt" type="button" id="olmMarkAll">Mark all read</button></div>
+ <div class="olm-main"><section class="olm-card"><div class="olm-heading"><div><h2>Inbox</h2></div></div>
+ <div class="olm-run-columns"><section class="olm-run-primary" aria-label="Inbox actions"><div class="olm-stats"><div class="olm-stat"><b>Unread</b><strong id="olmStatUnread">0</strong></div><div class="olm-stat hot"><b>Needs attention</b><strong id="olmStatImp">0</strong></div><div class="olm-stat"><b>On the list</b><strong id="olmStatAll">0</strong></div></div>
+ <div class="olm-ctl"><button class="btn" type="button" id="olmRefresh">Read my inbox</button><button class="btn alt" type="button" id="olmSummarize">Summarize my mails</button><button class="btn alt" type="button" id="olmMarkAll">Mark all read</button></div></section>
+ <section class="olm-run-detail" aria-labelledby="olmReadStatus"><h3 id="olmReadStatus">Inbox read status</h3><p id="olmNote" role="status"></p><div id="olmError" class="olm-err" role="alert" hidden></div></section></div>
  <div class="olm-tabs" id="olmTabs" role="tablist"></div>
  <div class="olm-search"><span aria-hidden="true">⌕</span><input id="olmQ" type="search" placeholder="Search sender, subject or words…" autocomplete="off"><select id="olmSort" class="olm-sortsel" aria-label="Sort mails"><option value="new">Newest first</option><option value="unread">Unread first</option><option value="sender">Sender A–Z</option><option value="old">Oldest first</option></select></div>
- <div id="olmError" class="olm-err" role="alert" hidden></div>
  <div id="olmList"></div>
  <div id="olmSummary" class="olm-sum-end"></div>
  <p class="olm-note">Nothing happens by itself: a mail is marked read or archived only when you tap its button. Replies are still yours to send in Outlook.</p></section></div>`;

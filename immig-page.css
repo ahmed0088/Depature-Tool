@@ -200,3 +200,22 @@
 /* Live log */
 #panel-immig .imm-term { margin-top: 14px; }
 #panel-immig .imm-term-pre { margin: 10px 0; padding: 12px; max-height: 260px; overflow: auto; background: #0d1117; color: #c9d1d9; border-radius: 10px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+
+/* Wide when the inline run card has room. Leave the review sidebar and auth flow intact. */
+#panel-immig #immigCloudBox{container-type:inline-size}
+#panel-immig .imm-run-columns{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#panel-immig .imm-run-primary,#panel-immig .imm-run-detail{min-width:0}
+#panel-immig .imm-run-detail .imm-term{margin:0;border:1px solid #253448;border-radius:13px;padding:10px;background:#101826;color:#dce7f5}
+#panel-immig .imm-run-detail .imm-term summary{color:#dce7f5;min-height:44px;padding:10px 3px;font-weight:650}
+#panel-immig .imm-run-detail #immigTerm{max-height:clamp(170px,42dvh,340px);color:#d3deec;background:#08111c;overflow-wrap:anywhere}
+#panel-immig .imm-run-detail #immigTerm:focus-visible{outline:2px solid #60a5fa}
+#panel-immig #immigTermCopy{color:#dce7f5;border-color:#40506a;background:#172439}
+@container (min-width:700px){#panel-immig .imm-run-columns{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:18px;align-items:start}}
+@media(max-width:600px){
+ #panel-immig .imm-run-primary{display:flex;flex-direction:column;gap:7px}
+ #panel-immig .imm-run-primary>.imm-run-note:not(:empty){order:-5;margin:0;font-weight:600}
+ #panel-immig .imm-run-primary>.imm-code{order:-4;margin:0}
+ #panel-immig .imm-run-primary>.imm-run-steps{order:-3;display:flex;flex-wrap:wrap;gap:4px 10px;margin:0;padding:6px 0}
+ #panel-immig .imm-run-steps .is-active{order:-1}
+ #panel-immig .imm-run-steps li{padding:3px 0;gap:5px}
+}

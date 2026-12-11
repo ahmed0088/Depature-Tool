@@ -3774,7 +3774,7 @@ html, body { background: var(--bg); }
 .gp-cloud-set{margin-top:10px;font-size:.82rem;color:var(--text3)}.gp-cloud-set summary{cursor:pointer}
 .gp-agent-st{margin-top:10px;display:inline-block;padding:4px 10px;border-radius:99px;font-size:.78rem;border:1px solid var(--border);background:var(--card)}.gp-agent-st.on{border-color:color-mix(in srgb,#10b981 55%,var(--border));color:var(--text)}
 .gp-agent-on{display:flex;gap:8px;align-items:center;margin:10px 0 6px;font-size:.88rem;color:var(--text);cursor:pointer}
-:root { --ho-css: "v815"; }
+:root { --ho-css: "v816"; }
 .rent-bp-card:empty { display: none; }
 .rent-bp-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 10px; } .rent-bp-h span { color: var(--text3); font-size: .78rem; }
 .rent-bp { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
@@ -4386,4 +4386,39 @@ button,a,summary,select,input,label,[role="button"],[onclick]{touch-action:manip
   /* Roster person sheet: one field per line on small phones — two ~140px
      columns squeeze times and names. (Beats the !important 2-col rule.) */
   .rt-sheet .rt-form { grid-template-columns: 1fr !important; }
+}
+
+/* Guest Enrolment run, not the review or guest editor dialogs. */
+#gpAccorRunModal .gp-accor-modal-card{width:min(1056px,calc(100vw - 48px))}
+#gpAccorRunModal .gp-accor-modal-h{padding:15px 22px;gap:12px}
+#gpAccorRunModal .gp-accor-modal-x{width:44px;height:44px;border:1px solid var(--border);border-radius:10px;line-height:1}
+#gpAccorRunModal .gp-accor-modal-b{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start;gap:18px;padding:18px 22px 22px}
+#gpAccorRunModal #gpAccorModalBody,#gpAccorRunModal #gpAccCon{min-width:0}
+#gpAccorRunModal .acr-steps{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#gpAccorRunModal .acr-steps li{border:1px solid var(--border);padding:7px 8px;gap:8px;min-height:44px}
+#gpAccorRunModal .acr-con{margin:0;box-shadow:0 8px 18px #02061724}
+#gpAccorRunModal .acr-con-h{display:flex;flex-wrap:wrap;gap:6px;padding:7px 10px;min-height:46px;color:#dae6f5}
+#gpAccorRunModal .acr-con-h .acr-con-icon{order:0;flex:none;margin:0;border-radius:6px;padding:5px 6px;color:#91d5ef;background:#18283d;font:.73rem/1 ui-monospace,monospace}
+#gpAccorRunModal .acr-con-h .acr-con-title{order:0;flex:1 1 auto;margin:0;white-space:normal;min-width:75px;font:600 .85rem/1.25 system-ui,sans-serif}
+#gpAccorRunModal .acr-con-h button{min-height:36px}
+#gpAccorRunModal .acr-term{height:clamp(240px,52dvh,470px);scroll-behavior:auto}
+#gpAccorRunModal .acr-term .ats{color:#8b9bb2}
+#gpAccorRunModal .acr-term:focus-visible{outline:2px solid #60a5fa;outline-offset:-3px}
+@media(max-width:790px){#gpAccorRunModal .gp-accor-modal-b{grid-template-columns:minmax(0,1fr);padding:12px 14px;gap:14px}#gpAccorRunModal .acr-term{height:190px}}
+@media(max-width:600px){#gpAccorRunModal .gp-accor-modal-card{width:100vw;max-height:94dvh}#gpAccorRunModal .gp-accor-modal-h{padding:10px 12px;gap:8px}#gpAccorRunModal .gp-accor-modal-ic{width:36px;height:36px;font-size:18px}#gpAccorRunModal .acr-con-h button{min-height:44px}}
+@media(max-width:370px){#gpAccorRunModal .acr-steps{grid-template-columns:minmax(0,1fr)}}
+#gpAccorRunModal .gp-accor-modal-ic svg{color:#f8fafc}
+#gpAccorRunModal .acr-tile span{white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+#gpAccorRunModal .acr-steps em{display:inline-block;margin-left:0;white-space:nowrap}
+@media(max-width:600px){
+ #gpAccorRunModal #gpAccorModalBody{display:flex;flex-direction:column}
+ #gpAccorRunModal .acr-bar{order:-4;margin:0 0 9px}
+ #gpAccorRunModal .acr-note{order:-3;margin:0 0 9px;font-weight:600}
+ #gpAccorRunModal .acr-act{order:-2;margin:0 0 12px}
+ #gpAccorRunModal .acr-act .btn{min-height:44px}
+ #gpAccorRunModal .acr-flight{display:none}
+ #gpAccorRunModal .acr-steps{display:flex;flex-wrap:wrap;gap:4px}
+ #gpAccorRunModal .acr-steps li{min-height:34px;border:0;padding:4px 7px;font-size:.75rem}
+ #gpAccorRunModal .acr-steps li:is(.now,.bad,.stop){order:-1;flex-basis:100%;font-size:.86rem}
+ #gpAccorRunModal .acr-steps .d{width:22px;height:22px}
 }
