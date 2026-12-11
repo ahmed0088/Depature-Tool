@@ -20,6 +20,7 @@
 // ═══════════════════════════════════════════════════════════
 
 const WHATS_NEW = [
+  { v: 819, date: "2026-12-11", title: "What’s New fits smaller screens", groups: { fixed: ["Long updates scroll inside the existing What’s New window. Back, Next and the other controls stay on screen, even on a small phone or in landscape."] } },
   { v: 818, date: "2026-12-11", title: "The first Ibis Styles tile now selects the right Neorcha property", groups: { fixed: ["Collect from Neorcha now sends the full property name, Ibis Styles Dubai Deira, when you use the first Ibis Styles tile. Other hotel tiles are unchanged."] } },
   { v: 817, date: "2026-12-11", title: "Clearer automation screens on desktop and phone", groups: { improved: ["On desktop, Neorcha, Guest Enrolment and IN-Gauge have wider run windows with progress beside the activity log. Manual Sales shows run results beside progress.", "On phones, the current step and controls come first. Open the log when you need it; sign-in approvals stay visible when you need to act.", "Opera Scan and F&B, Immigration Fixer, and Outlook use the same approach within their own pages. Existing run, stop and review behavior stays the same."] } },
   { v: 786, date: "2026-12-08", title: "The app downloads much faster on a fresh install or update", groups: {fixed: ["All ~170 app files now download at the same time instead of one after another: the browser is told the full list up front, so a new phone or an update fills its copy in a fraction of the time."] } },
@@ -1403,7 +1404,7 @@ function wnSlideHtml(S, k) {
   const x = S[k];
   const g = x.group ? WN_GROUPS[x.group] : null;
   return `<div class="wn-prog" aria-hidden="true">${S.map((_, j) => `<i class="${j < k ? 'past' : j === k ? 'now' : ''}"></i>`).join('')}</div>
-    <article class="wn-slide" aria-live="polite">
+    <div class="wn-content" tabindex="0" role="region" aria-label="Update details"><article class="wn-slide" aria-live="polite">
       <div class="wn-sv"><span>v${x.v}</span><span>${k + 1} of ${S.length}</span></div>
       ${g ? `<span class="wn-badge ${x.group} wn-slide-badge">${escapeHtml(g.ico)} ${escapeHtml(g.label)}</span>` : ''}
       <div class="wn-big" aria-hidden="true">${escapeHtml(x.ico)}</div>
@@ -1411,11 +1412,11 @@ function wnSlideHtml(S, k) {
       ${x.body ? `<div class="wn-sec"><span class="wn-lbl">What changed</span><p>${escapeHtml(x.body)}</p></div>` : ''}
       ${x.does ? `<div class="wn-sec does"><span class="wn-lbl">What it does for you</span><p>${escapeHtml(x.does)}</p></div>` : ''}
       ${x.try ? `<button class="btn wn-try wn-try-slide" type="button" data-wn-try="${escapeHtml(x.try)}">${x.try === 'assistant' ? 'Try it — open Assistant' : x.try === 'aichat' ? 'Try it — open AI Chat' : 'Try it'} →</button>` : ''}
-    </article>
-    <div class="wn-nav"><button class="btn ghost wn-back" type="button"${k ? '' : ' disabled'}>← Back</button>
+    </article></div>
+    <div class="wn-actions"><div class="wn-nav"><button class="btn ghost wn-back" type="button"${k ? '' : ' disabled'}>← Back</button>
       <button class="btn gold wn-next" type="button">${k < S.length - 1 ? 'Next →' : 'Got it ✓'}</button></div>
-    <button class="wn-aslist" type="button">See all versions</button>
-    <button class="wn-later" type="button">Remind me later</button>`;
+    <div class="wn-links"><button class="wn-aslist" type="button">See all versions</button>
+    <button class="wn-later" type="button">Remind me later</button></div></div>`;
 }
 
 /** older notes (before v360) live in whats-new-archive.js and load only when someone asks for them */
@@ -1448,7 +1449,11 @@ function wnOpen(all) {
     m.innerHTML = `<div class="fr-sheet wn-sheet wn-story" role="dialog" aria-modal="true" aria-label="What's new">
       <div class="wn-top"><div class="fr-h">✨ What's new <small class="wn-cnt">${S.length} update${S.length === 1 ? '' : 's'} · you are on ${escapeHtml(_wnVer())}</small></div><button class="wn-x" type="button" aria-label="Close" title="Close">✕</button></div>
       <div class="wn-stage"></div></div>`;
-    const stage = m.querySelector('.wn-stage'), go = j => { k = Math.max(0, Math.min(S.length - 1, j)); stage.innerHTML = wnSlideHtml(S, k); };
+    const stage = m.querySelector('.wn-stage'), go = j => {
+      const focused = stage.contains(document.activeElement);
+      k = Math.max(0, Math.min(S.length - 1, j)); stage.innerHTML = wnSlideHtml(S, k);
+      if (focused) stage.querySelector('.wn-next')?.focus({ preventScroll: true });
+    };
     go(0);
     const close = mark => { if (mark) wnMarkSeen(); m.remove(); };
     m.addEventListener('click', e => {

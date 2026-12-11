@@ -3774,7 +3774,7 @@ html, body { background: var(--bg); }
 .gp-cloud-set{margin-top:10px;font-size:.82rem;color:var(--text3)}.gp-cloud-set summary{cursor:pointer}
 .gp-agent-st{margin-top:10px;display:inline-block;padding:4px 10px;border-radius:99px;font-size:.78rem;border:1px solid var(--border);background:var(--card)}.gp-agent-st.on{border-color:color-mix(in srgb,#10b981 55%,var(--border));color:var(--text)}
 .gp-agent-on{display:flex;gap:8px;align-items:center;margin:10px 0 6px;font-size:.88rem;color:var(--text);cursor:pointer}
-:root { --ho-css: "v818"; }
+:root { --ho-css: "v819"; }
 .rent-bp-card:empty { display: none; }
 .rent-bp-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-bottom: 10px; } .rent-bp-h span { color: var(--text3); font-size: .78rem; }
 .rent-bp { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
@@ -3837,6 +3837,29 @@ html, body { background: var(--bg); }
 .wn-aslist { display: block; margin: 10px auto 2px; background: none; border: 0; color: var(--text2); font: 600 .8rem var(--font); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .wn-does { display: block; margin-top: 4px; font-style: normal; font-size: .88rem; color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .wn-slide { animation: none; } }
+/* Keep the existing What's New controls on screen; only the update text scrolls. */
+#wnModal { box-sizing:border-box; padding:max(10px,var(--sat,0px)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left)); }
+#wnModal .wn-sheet { box-sizing:border-box; width:min(640px,100%) !important; max-height: min(85vh,100%); max-height:min(85dvh,100%); overscroll-behavior:contain; }
+#wnModal .wn-story { display:flex; flex-direction:column; overflow:hidden; }
+#wnModal .wn-story .wn-top { flex:none; position:static; }
+.wn-stage { display:flex; flex-direction:column; min-height:0; }
+.wn-stage .wn-prog, .wn-actions { flex:none; }
+.wn-content { min-height:0; overflow:auto; overscroll-behavior:contain; }
+.wn-content:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; border-radius:18px; }
+.wn-slide { overflow-wrap:anywhere; }
+.wn-links { display:flex; flex-wrap:wrap; justify-content:center; column-gap:12px; margin-top:4px; }
+.wn-links button { margin:0; min-height:36px; }
+@media (max-width:600px), (max-height:620px) {
+  #wnModal .wn-sheet { max-height:100%; padding:12px; }
+  #wnModal .wn-top { top:-12px; margin:-12px -12px 4px; padding:8px 12px; }
+  .wn-stage .wn-prog { margin:5px 0 8px; }
+  .wn-slide { min-height:0; gap:6px; padding:9px; }
+  .wn-slide .wn-big { display:none; }
+  .wn-slide .wn-sec { padding:8px 10px; }
+  .wn-actions .wn-nav { gap:8px; margin-top:8px; }
+  .wn-actions .wn-nav .btn { min-height:44px; }
+}
+
 
 /* ══════════ Departures room cards — calm design (v538) ══════════
    One look for the eye on PC and phone: a status rail down the left edge (the colour says the state at a glance), one strong
