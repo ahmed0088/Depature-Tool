@@ -95,3 +95,18 @@
  #oscLiveProgress .osc-steps .is-current{order:-1}
 }
 #oscLiveProgress .osc-num{color:#aeb4ff}
+
+/* Sign-in approval is first in the scan pane, never a report approval. */
+#oscLiveProgress .osc-run-primary:has(#oscApprovalBox:not([hidden])){display:flex;flex-direction:column;gap:8px}
+#oscLiveProgress #oscApprovalBox:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) 105px;gap:8px 14px;align-items:center;order:-6;text-align:left;margin:0;border-color:#a399ce;border-inline-start:4px solid #5545ab;background:color-mix(in srgb,#6c55b8 8%,var(--card));padding:12px}
+#oscLiveProgress .osc-approval-kicker{display:block;font-size:.68rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;margin-bottom:4px}
+#oscLiveProgress .osc-approval-instructions h3{margin:0 0 4px;text-wrap:balance}
+#oscLiveProgress .osc-approval-instructions p{margin:0;font-size:.82rem;line-height:1.4}
+#oscLiveProgress .osc-match{display:grid;gap:4px;text-align:center;align-self:center;min-width:0}
+#oscLiveProgress .osc-match span{font-size:.69rem;font-weight:700}
+#oscLiveProgress .osc-match .osc-num{width:100%;min-width:0;margin:0;padding:5px 6px;font-size:2.3rem;line-height:1.35}
+#oscLiveProgress :is(#oscApprovalNote,#oscUseCode){grid-column:1/-1;margin:0}
+#oscLiveProgress #oscUseCode{justify-self:start}
+#oscLiveProgress .osc-run-primary:has(#oscApprovalBox:not([hidden])) #oscProgress{order:-5;margin:0}
+#oscLiveProgress .osc-run-primary:has(#oscApprovalBox:not([hidden])) .osc-progress-actions{order:-4;margin:0}
+@media(max-width:360px){#oscLiveProgress #oscApprovalBox:not([hidden]){grid-template-columns:minmax(0,1fr) 78px;gap:8px}#oscLiveProgress .osc-match .osc-num{font-size:1.9rem}}

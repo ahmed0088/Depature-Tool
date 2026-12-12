@@ -463,10 +463,10 @@ function shell(){
   if(rw&&!t.closest('a')){const k=rw.getAttribute('data-olm-key');const opening=S.openKey!==k;S.openKey=opening?k:'';paint();if(opening)openTapped(k);}
  });
 }
-let lastMount=0;
+let lastMount=0, autoEnabled=true, autoStart=0;
 // mount is idempotent and safe to call from the app's panel restore (showPanel) as well as the nav.
-function mount(){
- const n=Date.now();if(n-lastMount<400)return;lastMount=n;
+function mount(options){
+ const enableAuto=options?.autoScan!==false;const n=Date.now();if(n-lastMount<400&&autoEnabled===enableAuto)return;lastMount=n;autoEnabled=enableAuto;clearTimeout(autoStart);clearInterval(S.autoT);
  S.hotel=hid();
  // Land at the top of the panel: the app keeps the previous panel's scroll, and a shorter panel would open as a blank void.
  try{const root0=el('olmRoot');let x=root0;while(x&&x.scrollHeight<=x.clientHeight&&x!==D.body)x=x.parentElement;if(x&&x!==D.body)x.scrollTop=0;W.scrollTo(0,0);}catch(_){}
@@ -480,13 +480,13 @@ function mount(){
  listen('outlookMail/summary',v=>{S.summary=v;paint();});
  if(S.filter==='gym')watchGymMembers();
  clearInterval(S.autoT);
- setTimeout(autoScan,12000);
- S.autoT=setInterval(autoScan,30*60e3);
+ if(autoEnabled){autoStart=setTimeout(autoScan,12000);S.autoT=setInterval(autoScan,30*60e3);}
  paint();
 }
 // Auto scan: the inbox reads itself. On open, when the last read is older than 15 min, and then
 // every 30 min while this page is open. A tap on "Read my inbox" still works any time.
 function autoScan(){
+ if(!autoEnabled)return;
  const qd=Object.values(S.actions||{}).some(x=>x&&x.status==='queued'&&Date.now()-(x.requestedAt||0)<15*60e3);
  if(qd||Date.now()<(S.actHold||0))return; // actions share the Outlook session; a scan would make them wait ~5 min
  const at=S.last&&(S.last.finishedAt||S.last.updatedAt)||0;

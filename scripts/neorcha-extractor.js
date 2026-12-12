@@ -47,10 +47,10 @@
   walk(menu);
   const ids = [...new Set(screens.map(x => String(x.screenId)))];
   if (ids.length !== 1 || !/^\d+$/.test(ids[0])) throw Error('The Guest Documents screen could not be identified for this account.');
-  const screen = ids[0], definition = await request('screens/' + screen + '/definition');
+  const screen = ids[0];
+  const [definition, hotels] = await Promise.all([request('screens/' + screen + '/definition'), request('screens/' + screen + '/filters/lookup-values?key=hotel_id')]);
   const filterDefs = Array.isArray(definition.filters) ? definition.filters : definition.filters && definition.filters.filters || [];
   if (!['hotel_id', 'arrival_date', 'enum_id'].every(k => filterDefs.some(f => f.key === k))) throw Error('The Guest Documents filters changed. Collection stopped for review.');
-  const hotels = await request('screens/' + screen + '/filters/lookup-values?key=hotel_id');
   const options = Array.isArray(hotels) ? hotels : hotels.options || hotels.values || [];
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const brand = location.hostname.split('.')[0].toLowerCase();

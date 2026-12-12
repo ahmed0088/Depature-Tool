@@ -22,7 +22,7 @@ function hoPanelAllowed(name) {
   if (role === 'owner' || name === 'guestmem' || (def.panels || []).includes(name)) return true;
   return !document.querySelector(`.nav-item[data-panel="${name}"]`);   // pages without a menu entry are opened from allowed ones
 }
-function showPanel(name) {
+function showPanel(name, options) {
   if (!hoPanelAllowed(name)) { if (typeof showToast === 'function') showToast('Not available for your role', 'err'); return; }
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
@@ -30,6 +30,7 @@ function showPanel(name) {
   const nav   = document.getElementById('nav-'   + name);
   if (panel) panel.classList.add('active');
   if (nav)   nav.classList.add('active');
+  if (name === 'automations') window.HotelOpsAutomationHub?.render();
   if (name === 'shifts') {
     // open on the shift you are working: the afternoon and night teams used to land on Morning. A tab you pick stays until the next shift starts.
     try { const cur = typeof hoShiftNow === 'function' ? hoShiftNow().key : ''; if (cur && typeof SHIFTS !== 'undefined' && SHIFTS[cur] && cur !== window._stAutoKey) { window._stAutoKey = cur; activeShift = cur; } } catch (_) {}
@@ -47,7 +48,7 @@ function showPanel(name) {
   if (name === 'history' && typeof histLoad === 'function') histLoad();
   if (name === 'settings' && typeof hoSettingsRender === 'function') hoSettingsRender();
   if (name === 'learn' && typeof learnRender === 'function') learnRender();
-  if (name === 'mail' && window.OutlookMail && typeof OutlookMail.mount === 'function') OutlookMail.mount();
+  if (name === 'mail' && window.OutlookMail && typeof OutlookMail.mount === 'function') OutlookMail.mount(options);
   if (name === 'wakeups' && typeof wkRender === 'function') wkRender();
   if (name === 'rates' && typeof rkRender === 'function') rkRender();
   if (name === 'roster' && typeof roRender === 'function') roRender();
@@ -673,7 +674,7 @@ document.addEventListener('DOMContentLoaded', () => {
 //  a one-tap way to drop the cache and reload.
 //
 //  Keep in step with CACHE_NAME in sw.js.
-const APP_VERSION = 'v819';
+const APP_VERSION = 'v820';
 window.APP_VERSION = APP_VERSION;   // 'const' is a lexical global, not a window property — expose it so late scripts and guards can read it
 
 async function appForceUpdate() {

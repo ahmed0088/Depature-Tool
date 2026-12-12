@@ -4,7 +4,7 @@ const source=fs.readFileSync('neorcha.js','utf8'),start=source.indexOf('async fu
 function fixture(change={}){
  const calls=[],hotel='1001',row={id:'1',hotel_id:hotel,enum_id:200,arrival_date:'2026-11-06',departure_date:'2026-11-08',email:'guest@example.test',first_name:'Example',last_name:'Guest',confirmation_number:'12345678',passport_number:'MUST_NOT_EXPORT',document_number:'MUST_NOT_EXPORT',birthdate:'MUST_NOT_EXPORT',purpose_of_visit:'Business'};
  let version='v1';const sandbox={location:{protocol:'https:',hostname:'ibis.myneorcha.com',pathname:'/tweak/dashboard'},sessionStorage:{getItem:()=>version},document:{cookie:'XSRF-TOKEN=test%20token'},fetch:async(path,options)=>{
- calls.push({path,options});let data;
+ calls.push({path,options});if(change.before)await change.before(path);let data;
  if(path.endsWith('screens/my'))data={menu:[{screenId:1,label:'Device Registration',href:'device-registration'},{screenId:2,label:'Guest Documents',href:'guest-documents'}]};
  else if(path.endsWith('/definition'))data={filters:{filters:['hotel_id','arrival_date','enum_id'].map(key=>({key}))}};
  else if(path.includes('/lookup-values'))data={options:[{label:'Ibis Styles Dubai Deira',value:hotel}]};
@@ -83,4 +83,11 @@ test('Mercure retired links migrate in UI/cloud while other explicit legacy link
 });
 test('standalone extractor shares the exact scoped Tweak implementation',()=>{
  const standalone=fs.readFileSync('scripts/neorcha-extractor.js','utf8'),a=standalone.indexOf('async function TWEAK_COLLECT('),b=standalone.indexOf('\n\n    const now =',a);assert.equal(standalone.slice(a,b).trim(),collector.trim());
+});
+
+test('parallel setup never requests guest data until both independent checks settle',async()=>{
+ let release,started=0;const gate=new Promise(r=>{release=r});const f=fixture({before:path=>{if(path.endsWith('/definition')||path.includes('/lookup-values')){started++;return gate;}}});const pending=f.run({hotelName:'Ibis Styles Dubai Deira'});await new Promise(setImmediate);assert.equal(started,2);assert(!f.calls.some(c=>c.path.endsWith('/execute')));release();assert.equal((await pending).length,1);
+});
+test('context change during parallel setup fails before any guest request',async()=>{
+ let release;const gate=new Promise(r=>{release=r});const f=fixture({before:path=>{if(path.endsWith('/definition'))return gate;}});const pending=f.run();await new Promise(setImmediate);f.switchContext();release();await assert.rejects(pending,/context changed/);assert(!f.calls.some(c=>c.path.endsWith('/execute')));
 });
