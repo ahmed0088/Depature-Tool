@@ -456,8 +456,12 @@ textarea {
   #mobMoreDrawer { padding: 0 12px 12px; bottom: calc(82px + env(safe-area-inset-bottom, 0px));
     max-height: calc(100vh - 106px); max-height: calc(100dvh - 106px - env(safe-area-inset-bottom, 0px)); overscroll-behavior: contain; }
   #mobMoreDrawer::before { display: none; }
-  #mobMoreDrawer .mob-more-controls { position: sticky; top: 0; z-index: 4; background: var(--card); margin: 0 -12px;
+  #mobMoreDrawer { flex-direction: column; overflow: hidden; }
+  #mobMoreDrawer .mob-more-controls { flex: none; background: var(--card); margin: 0 -12px;
     padding: 8px 12px 10px; border-bottom: 1px solid var(--border); }
+  /* iOS rasterises a sticky header inside the scrolling sheet blurry. The controls are pinned
+     by the column layout instead, and only the body below them scrolls — same pinned header, no sticky. */
+  #mobMoreDrawer .mob-more-body { overflow-y: auto; flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
   #mobMoreDrawer .mob-drawer-header { margin: 0; padding: 0; border: 0; }
   #mobMoreDrawer .mob-drawer-title { font: 700 18px/1.2 var(--font); text-transform: none; letter-spacing: -.01em; }
   #mobMoreDrawer .mob-more-close { border: 1px solid var(--border); color: var(--text); background: var(--bg2); width: 44px; height: 44px;
@@ -986,3 +990,5 @@ html[data-skin="shift-first"] .home-boards[open] > summary.home-section-title::b
   .sf-metric b { font-size:20px; }
   .sf-queue { padding:12px; }
 }
+
+@media (min-width: 769px) { #mobMoreDrawer { display: none !important; } }

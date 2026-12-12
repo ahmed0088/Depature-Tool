@@ -20,6 +20,7 @@
 // ═══════════════════════════════════════════════════════════
 
 const WHATS_NEW = [
+  { v: 826, date: "2026-12-12", title: "Phone menu header stays sharp", groups: { fixed: ["The All features header in the phone's More sheet no longer turns blurry. The header is now pinned by the layout itself instead of sticking inside the scrolling list, which is what iPhone Safari rendered out of focus."] } },
   { v: 825, date: "2026-12-12", title: "Phone menu icons fixed", groups: { fixed: ["Roster, Settings and the other top-bar actions show their icons again in the phone's More actions sheet. They were painted white for the coloured bar, which made them invisible on the sheet's white card."] } },
   { v: 824, date: "2026-12-12", title: "Shift First is available in Appearance", groups: { new: ["Choose Shift First to open Home with what needs attention first: late check-outs, arrivals missing details and unfinished shift tasks lead the page, each one tap from the board that fixes it, and the full shift boards fold away underneath. Your current look stays selected unless you switch."] } },
   { v: 823, date: "2026-12-12", title: "Assistant chat and error notices fixed", groups: { fixed: ["Full chat scrolls on phones while the message box stays visible. Page tips and alerts now have their own Page context tab.", "Repeated app errors are grouped in Assistant Health instead of being reported as a failure of whichever page is open."] } },
