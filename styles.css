@@ -6005,7 +6005,6 @@ select.adm-input { cursor: pointer; }
 
 
 /* ── Assistant chat: breathing room (v758) ── */
-.br-close-bar { display: none !important; }
 #brSheet .bu-quick { order: 1; padding: 6px 14px; }
 #brPhotoChip { order: 2; }
 .br-ask { order: 3; }
@@ -6037,11 +6036,8 @@ select.adm-input { cursor: pointer; }
 #brSheet #brThink .br-sug { margin-bottom: 0; }
 #brSheet .br-chat .br-next { margin-top: 0; }
 #brSheet .br-chat .br-next summary { padding: 8px 4px; }
-/* Composer: needs-you strip, photo preview, quick chips, then the box. */
+/* Composer: photo preview, quick chips, then the box. */
 #brSheet .br-composer { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 8px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--bg); }
-#brSheet .br-composer .br-pro { order: 1; border-top: 0; background: transparent; }
-#brSheet .br-composer .br-pro-det > summary { padding: 4px 2px; }
-#brSheet .br-composer .br-pro-body { max-height: 32vh; }
 #brSheet #brPhotoChip { order: 2; }
 #brSheet #brPhotoChip:empty { display: none; }
 #brSheet #brPhotoChip .br-chip { margin: 0; }
@@ -6069,7 +6065,6 @@ select.adm-input { cursor: pointer; }
 .br-overlay.br-full .br-tabs { max-width: 560px; margin-left: auto; margin-right: auto; }
 .br-overlay.br-full .br-scroll { max-width: 860px; width: 100%; margin: 0 auto; padding-left: 18px; padding-right: 18px; }
 .br-overlay.br-full .br-composer { max-width: 860px; width: 100%; margin: 0 auto; }
-.br-overlay.br-full .br-close-bar { display: none; }
 @media (max-width: 700px) {
   .br-overlay.br-full .br-sheet { max-width: 100%; }
 }

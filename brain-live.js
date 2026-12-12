@@ -13,9 +13,8 @@
 //                remembers the surname and guesses it right next time
 //                (for the whole team). From your answers to its thoughts:
 //                ideas you keep dismissing stop, ones you use come first.
-//   • Heals    — when a page throws an error it rebuilds that page
-//                straight away, says so, and keeps the details ready to
-//                send to the developer.
+//   • Reports  — groups app errors in Assistant → Health without guessing
+//                that the currently open page caused them.
 // ═══════════════════════════════════════════════════════════
 
 const BL_STATS_KEY = 'brain_thought_stats_v1';
@@ -183,42 +182,22 @@ function blHook() {
   ['arrRender', 'purposeRender', 'depRender', 'dtcRenderAll', 'pkgRender', 'processNat'].forEach(fn => _blWrap(fn, () => blSoon()));
 }
 
-// ── Self-healing ──────────────────────────────────────────
-const BL_RENDER = { home: 'homeRender', departures: 'depRender', arrivals: 'arrRender', purpose: 'purposeRender', dtcm: 'dtcRenderAll',
-  'package-audit': 'pkgRender', history: 'histRender', standards: 'stdRender' };
-let _blHealing = false;
-const _blHealLog = [];
-
-function blHeal(err) {
-  if (_blHealing) return;
-  const page = document.querySelector('.panel.active')?.id.slice(6) || 'home';
+// Global exceptions do not establish that the open page caused the error.
+// Never re-run an unrelated renderer. Keep diagnostics in Health, quietly
+// while the user is in a dialog, typing, off duty, or has opted out of hints.
+let blErrorNoticeAt = -Infinity;
+function blReportError(entry) {
+  if (entry.count !== 1 || /network|fetch|permission_denied/i.test(entry.m)) return;
+  if (blMode() !== 'normal' || blDayOff() || blTyping() || document.hidden ||
+      document.querySelector('#brSheet.open, #mobMoreBtn[aria-expanded="true"], [aria-modal="true"]:not([hidden]).open, .modal-bg.open, #blBubble')) return;
   const now = Date.now();
-  _blHealLog.push(now);
-  const burst = _blHealLog.filter(t => now - t < 60000).length;
-  _blHealing = true;
-  setTimeout(() => {
-    let healed = false;
-    const fn = window[BL_RENDER[page]];
-    if (burst <= 3 && typeof fn === 'function') {
-      try { fn(); healed = true; } catch (_) { healed = false; }
-    }
-    _blHealing = false;
-    const where = (typeof _brPanelName === 'function' ? _brPanelName(page) : page);
-    const msg = String(err && (err.message || err) || 'unknown').slice(0, 160);
-    const stack = String(err && err.stack || '').split('\n').slice(0, 4).join(' | ').slice(0, 400);
-    blSay({
-      id: 'heal:' + now, type: 'heal', tone: healed ? 'warn' : 'bad', icon: healed ? '🩹' : '🚑',
-      text: healed ? `Something broke on ${where}. I rebuilt the page and it works again.` : `${where} keeps failing (${burst}× in a minute).`,
-      why: msg,
-      acts: [
-        ['Send to developer', () => { brOpen('fix'); const t = document.getElementById('brFixText'); const s = document.getElementById('brFixPage'); if (s) s.value = page; if (t) t.value = `Error on ${where}: ${msg}\nTechnical: ${stack}\nWhat I was doing: `; }],
-        ...(healed ? [] : [['Reload the app', () => location.reload()]]),
-      ],
-    }, true);
-  }, 400);
+  if (now - blErrorNoticeAt < 10 * 60000) return;
+  const item = { id: `error:${now}`, type: 'app-error', tone: 'warn', icon: '⚠️',
+    text: 'HotelOps hit an error', why: 'Details are saved on this device in Assistant → Health.',
+    acts: [['View error details', () => brOpen('health')]] };
+  blSay(item, true);
+  if (blShown === item) blErrorNoticeAt = now;
 }
-window.addEventListener('error', e => { if (e.message && !/ResizeObserver|Script error/.test(e.message)) blHeal(e.error || e); });
-window.addEventListener('unhandledrejection', e => { const r = e.reason; if (r && !/network|fetch|Failed to fetch|permission_denied/i.test(String(r.message || r)) && !(typeof BR_NOISE !== 'undefined' && BR_NOISE.test(String(r.message || r)))) blHeal(r); });
 
 // ── Thinking ──────────────────────────────────────────────
 function blThink() {
@@ -331,7 +310,7 @@ function blTick() {
   const mode = blMode();
   blThoughts = blCalmFilter(blThoughts, blSeen(), mode);
   const sig = blThoughts.map(t => t.id).join('|');
-  // the 🧠 number = notes waiting for you (not the ones you closed for now; in calm mode not the ones you saw); listed at the top of Ops Brain
+  // the 🧠 number = notes waiting for you (not the ones you closed for now; in calm mode not the ones you saw); listed in Page context
   blBadge();
   if (document.getElementById('brSheet')?.classList.contains('open')) blRenderNow();
   if (mode !== 'normal' || blDayOff()) return;                         // calm / off / a day off: nothing pops up by itself
@@ -363,11 +342,11 @@ function blSay(t, urgent) {
   el.className = 'bl-bubble ' + (t.tone || '');
   el.innerHTML = `<div class="bl-b-top"><span class="bl-b-i">${t.icon}</span><div class="bl-b-t"><b>${escapeHtml(t.text)}</b>${t.why ? `<small>${escapeHtml(t.why)}</small>` : ''}</div><button class="bl-b-x" title="Not now">✕</button></div>
     <div class="bl-b-acts">${(t.acts || []).map((a, i) => `<button class="btn ${i ? 'ghost' : 'gold'}" data-a="${i}">${escapeHtml(a[0])}</button>`).join('')}
-      <button class="bl-b-never" title="Don't suggest this kind of thing again">Don't suggest this</button></div>`;
+      ${t.type === 'app-error' ? '' : `<button class="bl-b-never" title="Don't suggest this kind of thing again">Don't suggest this</button>`}</div>`;
   el.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.dataset.a != null) { _blNote(t.type, 'used'); el.remove(); blShown = null; if (t.type !== 'did' && t.type !== 'heal') { const sn0 = _blLS.get(BL_SNOOZE_KEY, {}); sn0[t.id] = Date.now() + 30 * 60e3; _blLS.set(BL_SNOOZE_KEY, sn0); } try { t.acts[+b.dataset.a][1](); } catch (err) { showToast('That did not work: ' + err.message, 'err'); } setTimeout(blTick, 800); return; }
+    if (b.dataset.a != null) { _blNote(t.type, 'used'); el.remove(); blShown = null; if (t.type !== 'did' && t.type !== 'app-error') { const sn0 = _blLS.get(BL_SNOOZE_KEY, {}); sn0[t.id] = Date.now() + 30 * 60e3; _blLS.set(BL_SNOOZE_KEY, sn0); } try { t.acts[+b.dataset.a][1](); } catch (err) { showToast('That did not work: ' + err.message, 'err'); } setTimeout(blTick, 800); return; }
     const sn = _blLS.get(BL_SNOOZE_KEY, {});
     if (b.classList.contains('bl-b-never')) { _blNote(t.type, 'never'); blDid('🤐', 'OK, I won\'t suggest that again. (🧠 → Learned to undo.)'); }
     else { _blNote(t.type, 'no'); sn[t.id] = Math.max(Date.now() + 2 * 3600e3, t.snoozeUntil || 0); }   // closed: not again (until it no longer applies)
@@ -394,14 +373,12 @@ function blDid(icon, text, undo) {
 
 /** Ops Brain → Now: every note it is holding for you (the 🧠 number), each with its buttons */
 function blRenderNow() {
-  const pane = document.querySelector('.br-pane[data-t="think"]'); if (!pane) return;
-  let box = document.getElementById('blNow');
-  if (!box) { pane.insertAdjacentHTML('afterbegin', '<div id="blNow"></div>'); box = document.getElementById('blNow'); }
+  const box = document.getElementById('blNow'); if (!box) return;
   const sn = _blLS.get(BL_SNOOZE_KEY, {});
   const held = blHeld.filter(h => !h.gone);
   const list = held.concat(blThoughts.filter(t => !(sn[t.id] > Date.now()) && !held.some(h => h.id === t.id)));
   // opened = seen: in calm mode the 🧠 number stops counting these, and a tip is not shown again
-  if (document.getElementById('brSheet')?.classList.contains('open')) { blMarkSeen(list.filter(t => !t.held)); held.forEach(h => { h.seen = true; }); setTimeout(blBadge, 0); }
+  if (document.querySelector('#brSheet.open[data-view="context"]')) { blMarkSeen(list.filter(t => !t.held)); held.forEach(h => { h.seen = true; }); setTimeout(blBadge, 0); }
   if (!list.length) { box.innerHTML = ''; return; }
   box.innerHTML = `<div class="br-sec">Noticed for you <span class="bl-n">${list.length}</span></div>` + list.map((t, i) => `<div class="bl-now ${t.tone || ''}" data-i="${i}">
     <span class="bl-now-i">${t.icon || '💡'}</span><div class="bl-now-t"><b>${escapeHtml(t.text)}</b>${t.why ? `<small>${escapeHtml(t.why)}</small>` : ''}
@@ -414,7 +391,7 @@ function blRenderNow() {
     if (t.held) t.gone = true;
     if (b.dataset.a != null) {
       _blNote(t.type, 'used');
-      if (t.type !== 'did' && t.type !== 'heal') { s2[t.id] = Date.now() + 30 * 60e3; _blLS.set(BL_SNOOZE_KEY, s2); }
+      if (t.type !== 'did' && t.type !== 'app-error') { s2[t.id] = Date.now() + 30 * 60e3; _blLS.set(BL_SNOOZE_KEY, s2); }
       try { t.acts[+b.dataset.a][1](); } catch (err) { showToast('That did not work: ' + err.message, 'err'); }
     } else { _blNote(t.type, 'no'); s2[t.id] = Math.max(Date.now() + 2 * 3600e3, t.snoozeUntil || 0); _blLS.set(BL_SNOOZE_KEY, s2); }
     if (blShown && blShown.id === t.id) { document.getElementById('blBubble')?.remove(); blShown = null; }
@@ -446,8 +423,8 @@ async function blCheckVersion() {
 
 // ── Plug into the Ops Brain panel ─────────────────────────
 function blExtendPanel() {
-  const think = document.querySelector('.br-pane[data-t="think"]');
-  if (think && !document.getElementById('blFeed')) think.insertAdjacentHTML('beforeend', '<div class="br-sec">What I noticed and did</div><div id="blFeed"></div>');
+  const extras = document.getElementById('brContextExtras');
+  if (extras && !document.getElementById('blFeed')) extras.insertAdjacentHTML('beforeend', '<div class="br-sec">What I noticed and did</div><div id="blFeed"></div>');
   const learned = document.getElementById('brLearned');
   if (learned && !document.getElementById('blLearnedBox')) {
     const nWords = Object.keys(blNatLearn).length;

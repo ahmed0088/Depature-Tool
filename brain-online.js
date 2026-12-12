@@ -74,8 +74,10 @@ function boCardHtml(q) {
 function _boActs(q) {
   return `<div class="br-acts"><a class="btn" href="https://www.google.com/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener">🔎 Search Google</a></div>`;
 }
-function _boShow(run, html) {
-  const cs = [...document.querySelectorAll('#boCard')];   // the thread holds older answered cards too
+function _boShow(run, html, host) {
+  const target = host || document.getElementById('brAnswers');
+  if (!target) return;
+  const cs = [...target.querySelectorAll('#boCard')];   // the thread holds older answered cards too
   if (!cs.length) return;
   const pending = cs.filter(c => c.querySelector('.bo-dots'));   // cards still waiting for their answer
   // my own run fills the newest waiting card; a late answer to an older question fills the oldest one still waiting, so nothing stays stuck on dots
@@ -85,9 +87,10 @@ function _boShow(run, html) {
 
 /** Look q up online and put the answer into the card. */
 
-async function boSearch(q) {
+async function boSearch(q, host) {
   const run = ++_boRun;
-  window._boLastAskQ = q;
+  const show = html => _boShow(run, html, host);
+  const retry = `<div class="br-acts"><button class="btn" data-bo-retry="${escapeHtml(encodeURIComponent(q))}" onclick="boRetry(this)">↻ Try again</button></div>`;
   const cfg = typeof riCfg === 'function' ? riCfg() : {};
   // Never spin the dots forever (v773: every send used to stick here): 20 seconds for the
   // whole lookup, then a plain-words card with Try again. A late answer is ignored — it must
@@ -95,7 +98,7 @@ async function boSearch(q) {
   let done = false;
   const timer = setTimeout(() => {
     if (done) return; done = true;
-    _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🧠 Your assistant</div><div class="br-body">That's taking too long — I stopped waiting after 20 seconds. Tap ↻ and ask me again; the app's own answers below still work.</div><div class="br-acts"><button class="btn" onclick="const c=this.closest('#boCard'); if(c){ c.outerHTML=boCardHtml(window._boLastAskQ||''); boSearch(window._boLastAskQ||''); }">↻ Try again</button></div>${_boActs(q)}</div>`);
+    show(`<div class="br-card" id="boCard"><div class="br-kind">🧠 Your assistant</div><div class="br-body">That's taking too long — I stopped waiting after 20 seconds. Tap ↻ and ask me again; the app's own answers below still work.</div>${retry}${_boActs(q)}</div>`);
   }, 20000);
   try {
     let res = null;
@@ -103,9 +106,9 @@ async function boSearch(q) {
     if (!res) res = cfg.key ? await _boAskClaude(q, cfg) : await _boWikipedia(q);
     if (done) return;
     clearTimeout(timer); done = true;
-    if (!res) { _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🧠 Your assistant</div><div class="br-body">I couldn't reach my brain just now — the free server wakes up slowly when it's been quiet, and the first ask can take a minute. Tap ↻ and ask me again; the app's own answers below still work.</div><div class="br-acts"><button class="btn" onclick="const c=this.closest('#boCard'); if(c){ c.outerHTML=boCardHtml(window._boLastAskQ||''); boSearch(window._boLastAskQ||''); }">↻ Try again</button></div>${_boActs(q)}</div>`); return; }
+    if (!res) { show(`<div class="br-card" id="boCard"><div class="br-kind">🧠 Your assistant</div><div class="br-body">I couldn't reach my brain just now — the free server wakes up slowly when it's been quiet, and the first ask can take a minute. Tap ↻ and ask me again; the app's own answers below still work.</div>${retry}${_boActs(q)}</div>`); return; }
     const src = (res.sources || []).slice(0, 4).map(s => `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.title || s.url)}</a>`).join(' · ');
-    _boShow(run, `<div class="br-card bo-card" id="boCard"><div class="br-kind">${res.mine ? '🧠 Your assistant' : res.ai ? '🌐 Found online (AI web search)' : '🌐 Found online (Wikipedia)'}</div>
+    show(`<div class="br-card bo-card" id="boCard"><div class="br-kind">${res.mine ? '🧠 Your assistant' : res.ai ? '🌐 Found online (AI web search)' : '🌐 Found online (Wikipedia)'}</div>
       <div class="br-body bo-ans">${res.html}</div>
       ${src ? `<div class="br-body bo-src">Sources: ${src}</div>` : ''}
       <div class="br-body bo-note">${res.mine ? 'Answered with your HotelOps data; check anything important.' : 'From the internet, not from your hotel: check anything important.'} Tap ✍️ Teach below to save the right answer for the team.</div>
@@ -113,7 +116,7 @@ async function boSearch(q) {
   } catch (e) {
     if (done) return;
     clearTimeout(timer); done = true;
-    _boShow(run, `<div class="br-card" id="boCard"><div class="br-kind">🌐 Online</div><div class="br-body">${escapeHtml(e.message || 'No connection')}.</div>${_boActs(q)}</div>`);
+    show(`<div class="br-card" id="boCard"><div class="br-kind">🌐 Online</div><div class="br-body">${escapeHtml(e.message || 'No connection')}.</div>${_boActs(q)}</div>`);
   }
 }
 
@@ -198,15 +201,20 @@ async function _boWikipedia(q) {
 }
 
 
-/** One tap on Now: the assistant reads what the app notices and says what to do first. */
-async function boBrief() {
-  // the brief lives in the strip under the chat, never between his questions and answers
-  const host = document.getElementById('brProBrief') || document.getElementById('brAnswers');
-  if (!host) return;
-  const det = document.querySelector('#brPro details'); if (det) det.open = true;
-  document.getElementById('brHero')?.remove();
+/** A shift summary is generated on request and stays in Page context. */
+async function boBrief(button) {
+  const host = document.getElementById('brProBrief');
+  if (!host || !button) return;
   const q = 'Sum up my shift: what should I do first, then next, and why? Base it only on the context you are given.';
-  host.insertAdjacentHTML('beforeend', `<div class="br-card bo-card" id="boCard"><div class="br-kind">🧠 Your assistant is reading the app…</div><div class="br-body bo-dots"><i></i><i></i><i></i></div></div>`);
-  setTimeout(() => host.lastElementChild?.scrollIntoView({ block: 'start' }), 60);
-  boSearch(q);
+  host.innerHTML = boCardHtml(q);
+  button.disabled = true;
+  try { await boSearch(q, host); } finally { button.disabled = false; }
+}
+
+function boRetry(button) {
+  const card = button.closest('#boCard'), host = button.closest('#brProBrief');
+  if (!card) return;
+  const q = decodeURIComponent(button.dataset.boRetry || '');
+  card.outerHTML = boCardHtml(q);
+  boSearch(q, host);
 }

@@ -739,7 +739,7 @@ document.addEventListener('DOMContentLoaded', () => {
 //  a one-tap way to drop the cache and reload.
 //
 //  Keep in step with CACHE_NAME in sw.js.
-const APP_VERSION = 'v822';
+const APP_VERSION = 'v823';
 window.APP_VERSION = APP_VERSION;   // 'const' is a lexical global, not a window property — expose it so late scripts and guards can read it
 
 async function appForceUpdate() {

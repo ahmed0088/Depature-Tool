@@ -1275,10 +1275,10 @@ async function insightsHtml() {
 }
 function extendPanel(t) {
   safe(() => {
-    const think = doc.querySelector('.br-pane[data-t="think"]');
-    if (think && (t === 'think' || !t)) {
+    const extras = doc.getElementById('brContextExtras');
+    if (extras && t === 'context') {
       let box = doc.getElementById('wabPins');
-      if (!box) { box = doc.createElement('div'); box.id = 'wabPins'; const a = doc.getElementById('brAnswers'); if (a) a.after(box); else think.prepend(box); }
+      if (!box) { box = doc.createElement('div'); box.id = 'wabPins'; extras.prepend(box); }
       box.innerHTML = pinsHtml();
     }
     const learned = doc.getElementById('brLearned');

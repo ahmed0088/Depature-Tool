@@ -26,6 +26,7 @@ const BR_REPO = 'ahmed0088/Depature-Tool';
 let brTaught = {};      // team answers  (Firebase brain/taught)
 let brFixes = {};       // fix requests  (Firebase brain/fixes)
 let brTab = 'think';
+const brScrollPositions = new Map();
 let brLastPanel = null;
 let brLastAnswers = [];
 let brCurrentQ = '';
@@ -266,7 +267,7 @@ function _brPhotoClear() {
   const host = document.getElementById('brPhotoChip'); if (host) host.innerHTML = '';
   const inp = document.getElementById('brPhoto'); if (inp) inp.value = '';
 }
-/** Auto-growing composer: about 3 lines to start, up to about 6, then it scrolls. */
+/** Auto-growing composer: one line to start, then scroll long drafts. */
 function brGrowQ() {
   const q = document.getElementById('brQ'); if (!q) return;
   q.style.height = 'auto';
@@ -451,19 +452,32 @@ function brForget(id) {
 // storage closing (private window, phone low on space, tab woken from sleep), the layout observer
 // and errors from another site's script. Harmless to the data, so they don't count as app errors.
 const BR_NOISE = /without an in-progress transaction|IDBDatabase|IndexedDB|database connection is closing|The transaction (was aborted|has finished)|ResizeObserver loop|^Script error\.?$/i;
-function _brNoteError(msg, src) {
-  if (BR_NOISE.test(String(msg || '').replace(/^Promise: /, ''))) return;
-  const errs = _brLS.get(BR_ERR_KEY, []);
+function _brNoteError(error, kind) {
+  const reason = kind === 'promise' ? error.reason : error.error;
+  if (kind === 'error' && !error.message) return null;
+  const m = String((kind === 'promise' ? reason?.message || reason : error.message) || '').slice(0, 200);
+  if (!m || BR_NOISE.test(m)) return null;
+  const frame = String(reason?.stack || '').match(/([\w.-]+\.m?js):([0-9]+)(?::[0-9]+)?/);
+  const src = (error.filename ? `${String(error.filename).split(/[?#]/)[0].split('/').pop()}:${error.lineno || 0}`
+    : frame ? `${frame[1]}:${frame[2]}` : '').slice(0, 60);
+  const key = JSON.stringify([kind, src, m]);
+  const errs = _brLS.get(BR_ERR_KEY, []), t = Date.now();
   const page = document.querySelector('.panel.active')?.id.slice(6) || '?';
-  const m = String(msg || '').slice(0, 200);
-  if (errs.length && errs[errs.length - 1].m === m && Date.now() - errs[errs.length - 1].t < 5000) return;
-  errs.push({ t: Date.now(), m, src: String(src || '').split('/').pop().slice(0, 60), page, v: typeof APP_VERSION !== 'undefined' ? APP_VERSION : '' });
+  let prev = errs.length - 1;
+  while (prev >= 0 && (errs[prev].key !== key || t - errs[prev].t >= 10 * 60000)) prev--;
+  const old = prev >= 0 ? errs.splice(prev, 1)[0] : null;
+  const entry = { t, m, src, page, key, count: (old?.count || 0) + 1, v: typeof APP_VERSION !== 'undefined' ? APP_VERSION : '' };
+  errs.push(entry);
   _brLS.set(BR_ERR_KEY, errs.slice(-30));
-  const b = document.getElementById('brFab');
-  if (b) b.classList.add('alert');
+  document.getElementById('brFab')?.classList.add('alert');
+  return entry;
 }
-window.addEventListener('error', e => _brNoteError(e.message, e.filename + ':' + e.lineno));
-window.addEventListener('unhandledrejection', e => _brNoteError('Promise: ' + (e.reason && (e.reason.message || e.reason)), ''));
+function _brCaptureError(e, kind) {
+  const entry = _brNoteError(e, kind);
+  if (entry && typeof blReportError === 'function') blReportError(entry);
+}
+window.addEventListener('error', e => _brCaptureError(e, 'error'));
+window.addEventListener('unhandledrejection', e => _brCaptureError(e, 'promise'));
 
 async function brHealth() {
   const box = document.getElementById('brHealth');
@@ -502,9 +516,9 @@ async function brHealth() {
   // errors
   const errs = _brLS.get(BR_ERR_KEY, []);
   const recent = errs.filter(e => Date.now() - e.t < 7 * 864e5);
-  if (recent.length) row(false, `${recent.length} error${recent.length > 1 ? 's' : ''} in the last 7 days`,
-    recent.slice(-5).reverse().map(e => `${new Date(e.t).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${e.page} · ${e.m}`).join('<br>'),
-    ['Report to developer', "brTabShow('fix');brPrefillFromErrors()"]);
+  if (recent.length) row(false, `${recent.length} error ${recent.length > 1 ? 'groups' : 'group'} in the last 7 days`,
+    recent.slice(-5).reverse().map(e => `${new Date(e.t).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${e.count > 1 ? `${e.count} occurrences · ` : ''}${e.src ? `${e.src} · ` : ''}${e.m} (open page: ${BR_FIX_CONTEXT[e.page] || e.page})`).join('<br>'),
+    ['Draft a fix report', "brOpenFixPreview('error')"]);
   else row(true, 'No errors in the last 7 days', '');
 
   box.innerHTML = rows.map(r => `<div class="br-card br-h ${r.ok === true ? 'ok' : r.ok === false ? 'bad' : ''}">
@@ -528,12 +542,6 @@ function brFreeSpace() {
   setTimeout(() => location.reload(), 1200);
 }
 function brClearErrors() { _brLS.set(BR_ERR_KEY, []); document.getElementById('brFab')?.classList.remove('alert'); brHealth(); }
-
-function brPrefillFromErrors() {
-  const errs = _brLS.get(BR_ERR_KEY, []).slice(-3);
-  const t = document.getElementById('brFixText');
-  if (t && errs.length) t.value = `The app showed an error on ${errs[errs.length - 1].page}. What I was doing: `;
-}
 
 function brSaveFix() {
   const text = (document.getElementById('brFixText')?.value || '').trim();
@@ -599,7 +607,6 @@ function brRenderLearned() {
 function brRenderThink() {
   const box = document.getElementById('brThink');
   if (!box) return;
-  if (typeof blRenderNow === 'function') try { blRenderNow(); } catch (_) {}
   const ans = document.getElementById('brAnswers');
   if (ans && !ans.children.length) ans.innerHTML = `<div class="br-hero" id="brHero">
     <div class="br-hero-ava">🧠</div>
@@ -610,8 +617,15 @@ function brRenderThink() {
       <button onclick="brAsk('What is most urgent right now?')">🔥 What is urgent now?</button>
       <button onclick="brAsk('How many check-outs are left today?')">🚪 Check-outs left?</button>
     </div></div>`;
+}
+
+function brRenderPageContext() {
+  const box = document.getElementById('brThink');
+  if (!box) return;
+  brRenderPageTips();
+  if (typeof blRenderNow === 'function') try { blRenderNow(); } catch (_) {}
   const s = brSuggestions();
-  const brief = typeof boBrief === 'function' ? `<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="btn sm gold" onclick="boBrief()">✨ Sum up my shift</button></div><div id="brBrief"></div>` : '';
+  const brief = typeof boBrief === 'function' ? `<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><button class="btn sm gold" onclick="boBrief(this)">✨ Sum up my shift</button></div>` : '';
   box.innerHTML = brief + (s.length ? s.map(x => `<button class="br-sug ${x.tone}" onclick="${x.go.startsWith('tab:') ? `brTabShow('${x.go.slice(4)}')` : `brClose();brGo('${x.go}')`}">
       <span class="br-sug-i">${x.icon}</span><span class="br-sug-t"><b>${escapeHtml(x.text)}</b><small>${escapeHtml(x.why || '')}</small></span><span class="br-sug-go">›</span></button>`).join('')
     : '<div class="br-empty">Nothing needs you right now. 👌 Load today\'s reports and I\'ll keep an eye on them.</div>');
@@ -640,10 +654,11 @@ function brResetFixPreview() {
   const status=document.getElementById('brPreviewCopyStatus'); if(status) status.textContent='';
   if (form) form.reset();
 }
-function brOpenFixPreview() {
+function brOpenFixPreview(issue) {
   brResetFixPreview();
   _brFixScope=brSafeContext();
   brTabShow('fix');
+  if (Object.hasOwn(BR_FIX_ISSUE, issue)) document.getElementById('brPreviewIssue').value = issue;
   document.getElementById('brPreviewStep')?.focus({preventScroll:true});
 }
 async function brCopyFixPreview() {
@@ -666,15 +681,29 @@ function brCreateFixPreview() {
   output.scrollIntoView({block:'nearest'});
 }
 function brTabShow(t) {
+  const scroll = document.querySelector('#brSheet .br-scroll');
+  const changed = brTab !== t;
+  if (scroll && changed) brScrollPositions.set(brTab, scroll.scrollTop);
   brTab = t;
   const sheet = document.getElementById('brSheet'); if (sheet) sheet.dataset.view=t;
   brPaintContext();
-  document.querySelectorAll('.br-tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('.br-tab').forEach(b => {
+    const active = b.dataset.t === t;
+    b.classList.toggle('on', active);
+    if (active) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    if (active && changed) {
+      const tabs = b.parentElement, left = b.offsetLeft;
+      if (left < tabs.scrollLeft) tabs.scrollLeft = left;
+      else if (left + b.offsetWidth > tabs.scrollLeft + tabs.clientWidth) tabs.scrollLeft = left + b.offsetWidth - tabs.clientWidth;
+    }
+  });
   document.querySelectorAll('.br-pane').forEach(p => p.style.display = p.dataset.t === t ? '' : 'none');
-  if (t === 'think') { brRenderThink(); brRenderProStrip(); }
+  if (t === 'think') { brRenderThink(); brGrowQ(); }
+  if (t === 'context') brRenderPageContext();
   if (t === 'health') brHealth();
   if (t === 'fix') { if (!_brFixScope) _brFixScope=brSafeContext(); brRenderFixes(); const s = document.getElementById('brFixPage'); if (s && !s.value) s.value = document.querySelector('.panel.active')?.id.slice(6) || ''; }
   if (t === 'learned') brRenderLearned();
+  if (scroll && changed) scroll.scrollTop = t === 'fix' ? 0 : brScrollPositions.get(t) || 0;
 }
 
 function brOpen(tab) {
@@ -683,24 +712,10 @@ function brOpen(tab) {
   document.getElementById('brSheet').classList.add('open');
   if (!wasOpen) try { history.pushState({ brOpen: 1 }, ''); } catch (_) {}   // the phone's back gesture closes Ops Brain
   brTabShow(tab || 'think');
-  if (!tab || tab === 'think') setTimeout(() => { const q = document.getElementById('brQ'); if (q) q.value = ''; q?.focus({ preventScroll: true }); if (typeof brGrowQ === 'function') try { brGrowQ(); } catch (_) {} brProactive(); }, 300);
+  _brFitViewport();
 }
 
-/** The assistant speaks first: the strip under the chat shows what it noticed; the AI sum-up at most every 30 min. */
-function brProactive() {
-  try {
-    brRenderProStrip();
-    const last = +(_brLS.get('brain_brief_t', 0) || 0);
-    const s = brSuggestions();
-    if (s.length && Date.now() - last > 30 * 60000 && typeof boBrief === 'function') {
-      _brLS.set('brain_brief_t', Date.now());
-      setTimeout(() => boBrief(), 700);
-    }
-  } catch (_) {}
-}
-
-// ── The strip under the chat: what it noticed + tips for the page he is on.
-//    Proactive content lives here, never between his questions and the answers. ──
+// Page tips and proactive cards are available separately from the conversation.
 const BR_PAGE_TIPS = {
   home: ['Load today\'s arrivals and departures first — everything else builds on them'],
   arrivals: ['Load today\'s arrivals report first', '✦ AI Nat fills empty nationalities with the real AI — amber means check the passport', 'Walk-ins need a payment method before you save'],
@@ -727,22 +742,13 @@ function _brPanelLabel(id) {
   const n = id && document.querySelector(`.nav-item[data-panel="${id}"]`);
   return n ? n.textContent.replace(/[\d—✓☆★\s]+$/g, '').trim() : (id || '');
 }
-function brRenderProStrip() {
-  const el = document.getElementById('brPro');
+function brRenderPageTips() {
+  const el = document.getElementById('brPageTips');
   if (!el) return;
-  const oldBrief = document.getElementById('brProBrief');
-  const briefHtml = oldBrief ? oldBrief.innerHTML : '';
-  const det = el.querySelector('details');
-  const wasOpen = !!(det && det.open);
-  let s = [];
-  try { s = brSuggestions(); } catch (_) {}
-  const panel = (document.querySelector('.panel.active')?.id || '').replace(/^panel-/, '');
+  const panel = brSafeContext()?.id;
   const tips = BR_PAGE_TIPS[panel] || [];
-  const page = _brPanelLabel(panel);
-  const sum = s.length ? `🧠 ${s.length} thing${s.length > 1 ? 's' : ''} need${s.length > 1 ? '' : 's'} you` : '🧠 All clear';
-  el.innerHTML = `<details class="br-pro-det"${wasOpen ? ' open' : ''}><summary>${sum}${page ? ` · 📍 ${escapeHtml(page)}` : ''}</summary>
-    <div class="br-pro-body">${tips.length ? `<div class="br-pro-tips"><b>On this page</b><ul>${tips.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul></div>` : ''}
-    <div id="brProBrief">${briefHtml}</div></div></details>`;
+  el.innerHTML = tips.length
+    ? `<div class="br-pro-tips"><b>On this page</b><ul>${tips.map(t => `<li>${escapeHtml(t)}</li>`).join('')}</ul></div>` : '';
 }
 
 // ── Living assistant: while he works it watches, pops up with what it noticed,
@@ -824,21 +830,34 @@ function brToggleFull() {
   _brSetFull(!_brFull);
 }
 function brCloseFull() { _brSetFull(false); _brReturnPanel = null; brClose(); }
-/** Ways out that never depend on reaching the ✕ at the top: a Close bar at the bottom (phones),
- *  swipe right or down, Escape, and the back gesture. */
+// Fit the visible screen when a phone keyboard covers the layout viewport.
+function _brFitViewport() {
+  const el = document.getElementById('brSheet'), vv = window.visualViewport;
+  if (!el?.classList.contains('open') || !vv || Math.abs(vv.scale - 1) > 0.01) return;
+  el.style.setProperty('--br-viewport-top', `${Math.round(vv.offsetTop)}px`);
+  el.style.setProperty('--br-viewport-height', `${Math.round(vv.height)}px`);
+  el.classList.toggle('br-short', vv.height < 470);
+}
+
+/** Close gestures only start in the header, never in the conversation. */
 function _brCloseWays() {
-  const ov = document.getElementById('brSheet'), sheet = ov.querySelector('.br-sheet');
-  const bar = document.createElement('button');
-  bar.type = 'button'; bar.className = 'br-close-bar'; bar.textContent = 'Close'; bar.onclick = () => brClose();
-  sheet.appendChild(bar);
-  let x0 = 0, y0 = 0, t0 = 0, sc = 0;
-  sheet.addEventListener('touchstart', e => { const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); sc = sheet.querySelector('.br-scroll')?.scrollTop || 0; }, { passive: true });
-  sheet.addEventListener('touchend', e => {
-    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
-    if (Date.now() - t0 > 700) return;
-    if (dx > 90 && Math.abs(dy) < 60 && !e.target.closest('.br-tabs,.bu-quick,input,textarea,select')) brClose();   // swipe right
-    else if (dy > 120 && Math.abs(dx) < 60 && sc <= 0 && y0 < 260) brClose();   // pull down from the top
+  const head = document.querySelector('#brSheet .br-head');
+  let start;
+  head.addEventListener('touchstart', e => {
+    const t = e.touches[0]; start = e.touches.length === 1 && !e.target.closest('button,input');
+    if (start) start = { x: t.clientX, y: t.clientY, at: Date.now() };
   }, { passive: true });
+  head.addEventListener('touchcancel', () => { start = null; }, { passive: true });
+  head.addEventListener('touchend', e => {
+    if (!start) return;
+    const t = e.changedTouches[0], dx = t.clientX - start.x, dy = t.clientY - start.y;
+    const elapsed = Date.now() - start.at;
+    start = null;
+    if (elapsed <= 700 && ((dx > 90 && Math.abs(dy) < 60) || (dy > 120 && Math.abs(dx) < 60))) brClose();
+  }, { passive: true });
+  window.visualViewport?.addEventListener('resize', _brFitViewport);
+  window.visualViewport?.addEventListener('scroll', _brFitViewport);
+  window.addEventListener('resize', _brFitViewport);
   window.addEventListener('popstate', () => brClose(true));
   document.addEventListener('keydown', e => { if (e.key === 'Escape') brClose(); });
 }
@@ -853,13 +872,20 @@ function brBuild() {
       <div class="br-head"><button id="brBackBtn" class="br-back" type="button" onclick="brCloseFull()" style="display:none" aria-label="Back to the app">←</button><span class="br-ava">${typeof hoIcon === 'function' ? hoIcon('sparkle') : 'AI'}</span><div><b>Assistant</b><small>HotelOps workspace assistant</small></div><button id="brFullBtn" class="br-full-btn" type="button" onclick="brToggleFull()" title="Open full chat — a dedicated window, just the chat">⛶ Full chat</button><button class="br-x" onclick="brClose()" aria-label="Close Assistant">✕</button></div>
       <div class="br-tabs">
         <button class="br-tab" data-t="think" onclick="brTabShow('think')"><span class="br-tab-i" aria-hidden="true">${typeof hoIcon==='function' ? hoIcon('search') : ''}</span> <span class="br-tab-t">Chat</span></button>
+        <button class="br-tab" data-t="context" onclick="brTabShow('context')"><span class="br-tab-t">Page context</span></button>
         <button class="br-tab" data-t="health" onclick="brTabShow('health')"><span class="br-tab-i" aria-hidden="true">${typeof hoIcon==='function' ? hoIcon('reports') : ''}</span> <span class="br-tab-t">Health</span></button>
         <button class="br-tab" data-t="fix" onclick="brTabShow('fix')"><span class="br-tab-i" aria-hidden="true">${typeof hoIcon==='function' ? hoIcon('settings') : ''}</span> <span class="br-tab-t">Fix requests</span></button>
         <button class="br-tab" data-t="learned" onclick="brTabShow('learned')"><span class="br-tab-i" aria-hidden="true">${typeof hoIcon==='function' ? hoIcon('sparkle') : ''}</span> <span class="br-tab-t">Learned</span></button>
       </div>
-      <div class="br-context-bar"><div><span>Current page</span><strong id="brCurrentContext">No page context</strong></div><button type="button" class="btn" onclick="brOpenFixPreview()">Draft a fix report</button></div>
-      <div class="br-scroll">
-        <div class="br-pane br-chat" data-t="think"><div id="brAnswers"></div><details class="br-next" open><summary>💡 What I'd do next</summary><div id="brThink"></div></details></div>
+      <div class="br-scroll" tabindex="0" role="region" aria-label="Assistant content">
+        <div class="br-pane br-chat" data-t="think"><div id="brAnswers"></div></div>
+        <div class="br-pane br-page-context" data-t="context">
+          <div class="br-context-bar"><div><span>Current page</span><strong id="brCurrentContext">No page context</strong></div><button type="button" class="btn" onclick="brOpenFixPreview()">Draft a fix report</button></div>
+          <div id="brPageTips"></div>
+          <div id="blNow"></div>
+          <details class="br-next"><summary>What I'd do next</summary><div id="brThink"></div><div id="brProBrief"></div></details>
+          <div id="brContextExtras"></div>
+        </div>
         <div class="br-pane" data-t="health"><div id="brHealth"></div></div>
         <div class="br-pane" data-t="fix">
           <section class="br-card br-preview-card" aria-labelledby="brPreviewTitle">
@@ -884,12 +910,11 @@ function brBuild() {
         <div class="br-pane" data-t="learned"><div id="brLearned"></div></div>
       </div>
       <div class="br-composer">
-        <div id="brPro" class="br-pro"></div>
         <div id="brPhotoChip"></div>
         <form class="br-ask" onsubmit="event.preventDefault();brSendQ()">
           <input type="file" id="brPhoto" accept="image/*" hidden onchange="brPhotoChosen(this)">
           <button type="button" class="br-cam" onclick="brPhotoPick()" aria-label="Send a photo" title="Send a photo — it stays on this device, never sent to outside AI">📷</button>
-          <textarea id="brQ" aria-label="Message your assistant" rows="3" autocomplete="off" placeholder="Message your assistant…" oninput="brGrowQ()" onkeydown="brQKey(event)"></textarea>
+          <textarea id="brQ" aria-label="Message your assistant" rows="1" autocomplete="off" placeholder="Message your assistant…" oninput="brGrowQ()" onkeydown="brQKey(event)"></textarea>
           <button class="br-send" type="submit" aria-label="Send">➤</button>
         </form>
         <div class="br-privacy">Photos stay on this device — never sent to external AI.</div>

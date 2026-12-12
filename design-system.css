@@ -353,24 +353,7 @@ textarea {
   #brSheet .br-ava { width: 36px; height: 36px; font-size: 1.15rem; }
 }
 
-/* ── 8b · "Noticed for you": the cards under the tabs ──────────
-   brain-live.js blRenderNow renders these .bl-now cards at the
-   top of the Chat pane (the same words also feed the "needs you"
-   strip in the composer, .br-pro). A card's text is the whole
-   point — "11 arrivals have no nationality. The AI can read
-   the names and fill them." — so nothing here may ever cut it:
-   no line-clamp, no max-height, no overflow: hidden, no
-   ellipsis on the card or its title / why / buttons. The text
-   wraps naturally (overflow-wrap: anywhere stays) and the
-   cards keep their 8px rhythm. (Checked: no line-clamp exists
-   anywhere in the repo's CSS except a guest-name rule in
-   qr-maker.js, which is genuinely long free text.)
-   The strip in the composer (.br-pro-body) used to cap itself
-   at 32vh/38vh with its own scrollbar, which sliced a card
-   mid-sentence at the fold — the AI brief card included. That
-   cap is gone: the strip now grows to its content. It is
-   collapsed by default; the thread shrinks while it is open
-   and comes back when it is closed. */
+/* Page-context cards wrap fully in the same scroll area as the other tabs. */
 #brSheet #blNow .bl-now,
 .bl-now {
   height: auto;
@@ -389,8 +372,6 @@ textarea {
   max-height: none;
   -webkit-line-clamp: unset;
 }
-.br-pro-body { max-height: none; overflow: visible; }
-#brSheet .br-composer .br-pro-body { max-height: none; overflow: visible; }
 
 /* Other segmented controls: same pattern, same properties.
    .ba-chips and .dpn-cat/.dpn-tpl were already scroll rows with
@@ -612,7 +593,43 @@ textarea {
 #kbModal .kb-close { width:44px; border:1px solid var(--border); background:var(--bg2); border-radius:9px; font-size:18px; }
 #gsModal .gs-match-count { color:var(--text2); font:650 11px/1.4 var(--font); margin:0 0 6px 3px; }
 #gsModal .gs-result-icon svg { width:18px; height:18px; }
-#brSheet[data-view="fix"] .br-composer { display:none; }
+#brSheet[data-view]:not([data-view="think"]) .br-composer { display:none; }
+#brSheet .br-head, #brSheet .br-tabs { flex:0 0 auto; }
+#brSheet .br-tabs { position:relative; }
+#brSheet .br-scroll { display:block; overflow:auto; overscroll-behavior-y:contain; }
+#brSheet .br-scroll:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+#brSheet .br-pane.br-chat { height:auto; }
+#brSheet .br-page-context > :not(:empty) + :not(:empty) { margin-top:12px; }
+#brSheet .br-context-bar { border:1px solid var(--border); border-radius:12px; }
+#brSheet .br-page-context .br-next { margin-top:12px; }
+#brSheet .br-page-context .br-next > summary { min-height:44px; }
+#brSheet .br-page-context .br-next[open] > :not(summary) { margin-top:8px; }
+#brSheet .br-page-context #brProBrief .br-card { margin-right:0; }
+#brSheet .br-composer { gap:5px; }
+#brSheet #brQ { min-height:48px; padding-block:9px; }
+#brSheet .br-chip { max-width:100%; }
+#brSheet .br-chip span { min-width:0; overflow-wrap:anywhere; }
+@media (max-width:768px), (max-height:500px) and (pointer:coarse) {
+  #brSheet { inset-block-start:var(--br-viewport-top,0px); inset-block-end:auto;
+    height:100vh; height:var(--br-viewport-height,100dvh); }
+  #brSheet .br-sheet { height:100%; padding-block:0; }
+  #brSheet .br-head { padding-top:calc(10px + env(safe-area-inset-top)); }
+  #brSheet .br-head button:not(.bl-auto) { min-height:44px; }
+  #brSheet .br-x { min-width:44px; }
+  #brSheet .br-tab { min-height:44px; }
+  #brSheet .br-tabs { margin:0 10px 4px; }
+  #brSheet .br-tab-i { display:none; }
+  #brSheet .br-tab { padding-inline:7px; }
+  #brSheet .br-scroll { padding:10px 12px 14px; }
+  #brSheet .br-composer { padding:8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  #brSheet #brQ { font-size:16px; }
+}
+#brSheet.br-short .br-head small,
+#brSheet.br-short .br-composer .bu-quick,
+#brSheet.br-short .br-composer .br-privacy { display:none; }
+#brSheet.br-short .br-head { padding-bottom:4px; }
+#brSheet.br-short #brQ { max-height:72px; }
+
 #brSheet .br-ava svg { width:21px; height:21px; }
 
 .ho-data-table { min-width:0; max-width:100%; overscroll-behavior-inline:contain; }
@@ -924,3 +941,6 @@ html[data-skin="violet-desk"] #automationHub .ah-group { padding:13px; border:1p
   html[data-skin="violet-desk"] .home-tile { transition:transform .15s ease,box-shadow .15s ease; }
   html[data-skin="violet-desk"] .home-tile:hover { transform:translateY(-2px); }
 }
+
+/* Don't leave an older error notice over the mobile feature drawer. */
+body:has(#mobMoreBtn[aria-expanded="true"]) .bl-bubble { visibility:hidden; }
