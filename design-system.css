@@ -754,6 +754,8 @@ textarea {
 .tb-more-row:hover { background: var(--card2, rgba(125,125,125,.14)); }
 .tb-more-row .tb-more-label { font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
 .tb-more-row > .icon-round, .tb-more-row > .tb-away, .tb-more-row > .theme-switcher > .theme-btn { pointer-events: none; flex: none; }
+/* The moved button sits on the sheet's card, not the coloured top bar: card colours, or opera's white-on-bar icon disappears. */
+.tb-more-panel .icon-round { color: var(--text2) !important; background: var(--card2, rgba(125,125,125,.10)) !important; border-color: var(--border2) !important; }
 .tb-more-row > .fb-status, .tb-more-row > .tb-pill, .tb-more-row > .auth-user-pill { flex: none; }
 /* items hidden by the owner's own display preferences stay hidden in the sheet */
 body.ho-no-clock .tb-more-panel #topbarTime, body.ho-no-ver .tb-more-panel #appVersionPill, body.ho-no-conn .tb-more-panel .fb-status, body.ho-no-themes .tb-more-panel .theme-switcher, body.ho-no-user .tb-more-panel #authUserPill { display: none !important; }
