@@ -370,6 +370,7 @@ function applyRole(role) {
 
   document.body.classList.toggle('role-readonly', role === 'readonly');
   document.body.classList.toggle('role-owner', isOwner);
+  if (typeof paintVioletDesk === 'function') paintVioletDesk();
 }
 
 // ── Show / hide login ─────────────────────────────────────

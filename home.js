@@ -175,9 +175,35 @@ function homeGreeting() {
   return { hi: `${hi}${name ? ', ' + name : ''}`, shift };
 }
 
+// This display-only week strip follows the hotel's Dubai date.
+function paintVioletDesk(now = new Date()) {
+  const box = document.getElementById('violetDeskSide');
+  if (!box) return;
+  box.hidden = document.documentElement.dataset.skin !== 'violet-desk';
+  if (box.hidden) return;
+  const parts = new Intl.DateTimeFormat('en-GB', {timeZone:'Asia/Dubai',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(now);
+  const get = key => Number(parts.find(x=>x.type===key)?.value);
+  const today = new Date(Date.UTC(get('year'),get('month')-1,get('day')));
+  const monday = new Date(today); monday.setUTCDate(today.getUTCDate() - (today.getUTCDay()+6)%7);
+  box.querySelector('#vdMonth').textContent = new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',month:'long',year:'numeric'}).format(today);
+  const short = new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',weekday:'short'});
+  const full = new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',dateStyle:'full'});
+  box.querySelector('#vdWeek').replaceChildren(...Array.from({length:7}, (_,i)=>{
+    const d=new Date(monday); d.setUTCDate(d.getUTCDate()+i);
+    const el=document.createElement('div'); el.className='vd-day'; el.title=full.format(d);
+    if (+d===+today) el.setAttribute('aria-current','date');
+    const label=document.createElement('span'); label.textContent=short.format(d);
+    const n=document.createElement('strong'); n.textContent=d.getUTCDate(); el.append(label,n); return el;
+  }));
+  if (typeof hoRefreshRelatedPanels === 'function') hoRefreshRelatedPanels(box);
+  const shortcuts=box.querySelector('.vd-links');
+  shortcuts.closest('section').hidden=shortcuts.hidden || !(typeof currentProfile!=='undefined' && currentProfile?.active);
+}
+
 function homeRender() {
   const box = document.getElementById('homeTiles');
   if (!box) return;
+  paintVioletDesk();
   const g = homeGreeting();
   const hiEl = document.getElementById('homeHi');
   if (hiEl) hiEl.textContent = g.hi;

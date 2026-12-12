@@ -48,6 +48,67 @@ const mock=()=>{
   await page.evaluate(()=>{hoBrand();hoNavFinder.refresh();applyRole('owner');homeRender();document.documentElement.dataset.theme='opera';});
   assert.match(await page.locator('#homeTiles .home-tile').first().innerText(),/Departures/);
   assert.equal(await page.locator('#homeTiles .home-tile').getByText('Package Audit').count(),0);
+  // Opt-in Violet Desk uses the same Home data and role-gated page routes.
+  assert.equal(await page.locator('#violetDeskSide').isVisible(),false);
+  const plainTiles=await page.locator('#homeTiles .home-tile').allTextContents();
+  const prevNav=await page.locator('.sidenav .nav-item[data-panel]').count();
+  if(width===390){await page.locator('#mobMoreBtn').click();await page.locator('#mobThemeBtn').click();}
+  else if(width===1280)await page.locator('#hoThemeBtn').click();
+  if(width===390||width===1280){
+   const option=page.getByRole('menuitemradio',{name:'Violet Desk'}); await option.scrollIntoViewIfNeeded(); await option.click();
+   if(width===390)await page.locator('#mobMoreClose').click();
+  }else await page.evaluate(()=>setTheme('violet-desk'));
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ho_theme_v1')),'violet-desk');
+  assert.equal(await page.locator('html').getAttribute('data-skin'),'violet-desk');
+  assert.deepEqual(await page.locator('#homeTiles .home-tile').allTextContents(),plainTiles);
+  assert.equal(await page.locator('.sidenav .nav-item[data-panel]').count(),prevNav);
+  assert(await page.locator('#violetDeskSide').isVisible());
+  await page.evaluate(()=>paintVioletDesk(new Date('2026-12-11T21:00:00Z')));
+  assert.equal(await page.locator('#vdWeek [aria-current] strong').innerText(),'12');
+  assert.equal(await page.locator('#vdWeek .vd-day').count(),7);
+  const positioned=await page.locator('#panel-home').evaluate(panel=>[...panel.querySelectorAll('.home-tile,.home-welcome .btn,.vd-card,.vd-day,.vd-links button')].filter(e=>e.getClientRects().length).map(e=>[e.className,e.getBoundingClientRect().left,e.getBoundingClientRect().right,e.scrollWidth-e.clientWidth]));
+  for(const [name,left,right,overflow] of positioned){assert(left>=-1&&right<=width+1,`${name} outside ${width}px: ${left} to ${right}`);assert(overflow<=2,`${name} clips ${overflow}px at ${width}px`);}
+  if(process.env.VIOLET_PREVIEW&&[390,1280].includes(width))await page.screenshot({path:`/downloads/hotelops-violet-desk-${width}.png`,animations:'disabled'});
+  assert(await page.locator('.home-help-icon').isVisible());
+  if(width<=768){
+   const clearance=await page.locator('main.main').evaluate(e=>{
+    e.scrollTop=e.scrollHeight;
+    const bottom=e.querySelector('.home-foot').getBoundingClientRect().bottom;
+    return { remaining:e.scrollHeight-e.scrollTop-e.clientHeight, clearance:document.querySelector('#mobNav').getBoundingClientRect().top-bottom };
+   });
+   assert(clearance.remaining<=1,`did not hit end at ${width}px`);
+   assert(clearance.clearance>=8,`last Home text under the bottom nav at ${width}px: ${clearance.clearance}`);
+   if(process.env.VIOLET_PREVIEW&&width===390)await page.screenshot({path:'/downloads/hotelops-violet-desk-phone-end.png',animations:'disabled'});
+   await page.locator('main.main').evaluate(e=>e.scrollTop=0);
+  }
+  await page.mouse.move(width-1,height-1);
+  await page.evaluate(()=>hoSetDark(true));assert.equal(await page.locator('html').getAttribute('data-dark'),'1');
+  assert.equal(await page.locator('.vd-card').first().evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(22, 27, 34)');
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector(".home-welcome .btn")).backgroundColor==="rgb(234, 250, 151)");
+  if(width>=900)await page.waitForFunction(()=>getComputedStyle(document.querySelector("#nav-home")).backgroundColor==="rgb(237, 231, 255)");
+  if(width>=900){
+   for(const dark of [true,false]){
+    await page.evaluate(d=>hoSetDark(d),dark);
+    const label=await page.locator('#nav-immig .nav-label').evaluate(el=>{
+     const r=document.createRange();r.setStart(el.firstChild,0);r.setEnd(el.firstChild,'Immigration'.length);
+     const box=el.getBoundingClientRect();return [...r.getClientRects()].map(w=>[w.left>=box.left-1,w.right<=box.right+1]);
+    });
+    assert.deepEqual(label,[[true,true]],'Immigration should remain whole and visible');
+    const room=await page.locator('#nvfQ').evaluate(el=>{
+     const p=getComputedStyle(el,'::placeholder'),c=document.createElement('canvas').getContext('2d');c.font=`${p.fontWeight} ${p.fontSize} ${p.fontFamily}`;return el.clientWidth-c.measureText(el.placeholder).width;
+    });
+    assert(room>=3,`Find a page placeholder too tight: ${room}px`);
+   }
+   await page.evaluate(()=>hoSetDark(true));
+  }
+  if(process.env.VIOLET_PREVIEW&&width===1280)await page.screenshot({path:'/downloads/hotelops-violet-desk-dark-1280.png',animations:'disabled'});
+  await page.evaluate(()=>hoSetDark(false));
+  await page.evaluate(()=>{currentProfile={role:'readonly',active:true,name:'Demo'};applyRole('readonly');});
+  const actual=await page.locator('.vd-links button').evaluateAll(buttons=>buttons.every(b=>b.hidden===!hoPanelAllowed(b.dataset.relatedPanel)));assert(actual);
+  await page.evaluate(()=>{currentProfile={role:'owner',active:true,name:'Demo'};applyRole('owner');});
+  await page.locator('.vd-links [data-related-panel="checklist"]').click();assert(await page.locator('#panel-checklist').evaluate(e=>e.classList.contains('active')));
+  await page.evaluate(()=>{showPanel('home');setTheme('opera');});
+  assert(await page.locator('#violetDeskSide').isHidden());assert.equal(await page.locator('html').getAttribute('data-skin'),null);
   const audit=await page.evaluate(()=>{
    const panels=[...document.querySelectorAll('main.main > .panel')], counts={panels:panels.length,markup:0,mountOnly:0,outerFit:[],clippedActions:[],wideTables:[]};
    for(const p of panels){

@@ -47,7 +47,7 @@
     let b = n.querySelector(':scope > .nvf');
     if (!b) {
       b = D.createElement('div'); b.className = 'nvf';
-      b.innerHTML = `<div class="nvf-top"><label class="nvf-find"><span aria-hidden="true">🔎</span><input type="search" id="nvfQ" placeholder="Find a page…" autocomplete="off" aria-label="Find a page"><kbd title="Press / to jump here">/</kbd></label><button type="button" class="nvf-arr" id="nvfArr" title="Arrange the menu your way" aria-label="Arrange the menu">✏️</button></div>
+      b.innerHTML = `<div class="nvf-top"><label class="nvf-find"><svg class="nvf-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input type="search" id="nvfQ" placeholder="Find a page…" autocomplete="off" aria-label="Find a page"><kbd title="Press / to jump here">/</kbd></label><button type="button" class="nvf-arr" id="nvfArr" title="Arrange the menu your way" aria-label="Arrange the menu">✏️</button></div>
         <div class="nvf-arrbar" id="nvfArrBar" hidden><b>✏️ Arrange your menu</b><small>Drag a page, or use ↑ ↓. Pages can move to another group; ↑ ↓ on a group title moves the whole group.</small><span><button type="button" class="btn sm gold" id="nvfArrDone">✓ Done</button><button type="button" class="btn sm" id="nvfArrReset">↺ Hotel's order</button></span></div>
         <div class="nvf-quick" id="nvfQuick"></div><div class="nvf-none" id="nvfNone" hidden>No page found — <button type="button" id="nvfAll">search everything</button></div>`;
       n.insertBefore(b, n.firstChild);
