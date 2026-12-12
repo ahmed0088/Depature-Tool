@@ -20,6 +20,7 @@
 // ═══════════════════════════════════════════════════════════
 
 const WHATS_NEW = [
+  { v: 827, date: "2026-12-12", title: "Glass Desk is available in Appearance", groups: { new: ["Choose Glass Desk for a warm frosted-glass Home: a coral shift hero with your real departure progress and what needs attention, a week strip, and KPI cards that mirror your boards and open them on tap. Your current look stays selected unless you switch."] } },
   { v: 826, date: "2026-12-12", title: "Phone menu header stays sharp", groups: { fixed: ["The All features header in the phone's More sheet no longer turns blurry. The header is now pinned by the layout itself instead of sticking inside the scrolling list, which is what iPhone Safari rendered out of focus."] } },
   { v: 825, date: "2026-12-12", title: "Phone menu icons fixed", groups: { fixed: ["Roster, Settings and the other top-bar actions show their icons again in the phone's More actions sheet. They were painted white for the coloured bar, which made them invisible on the sheet's white card."] } },
   { v: 824, date: "2026-12-12", title: "Shift First is available in Appearance", groups: { new: ["Choose Shift First to open Home with what needs attention first: late check-outs, arrivals missing details and unfinished shift tasks lead the page, each one tap from the board that fixes it, and the full shift boards fold away underneath. Your current look stays selected unless you switch."] } },

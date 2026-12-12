@@ -269,6 +269,84 @@ function sfFocusQueue() {
   q.focus({ preventScroll: true });
 }
 
+// ── Glass Desk (optional appearance) ──
+//  The warm frosted look: a coral shift hero with the real departure progress
+//  ring, a Dubai week strip, and KPI cards mirroring the boards. Same Home
+//  data as the tiles below; anything not loaded stays hidden, never invented.
+function paintGlassDesk(tiles, now = new Date()) {
+  const root = document.getElementById('glassDeskHome');
+  if (!root) return;
+  const on = document.documentElement.dataset.skin === 'glass-desk';
+  root.hidden = !on;
+  if (!on) return;
+  const list = Array.isArray(tiles) ? tiles : _shiftFirstTiles();
+  const g = homeGreeting();
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Dubai', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(now);
+  const get = key => Number(parts.find(x => x.type === key)?.value);
+  const today = new Date(Date.UTC(get('year'), get('month') - 1, get('day')));
+  document.getElementById('gdKick').textContent = `${new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' }).format(today)} · ${g.shift}`.toUpperCase();
+  const attn = list.filter(t => t.tone === 'bad' || t.tone === 'warn');
+  document.getElementById('gdHeroTitle').textContent = attn.length
+    ? `${attn.length} ${attn.length === 1 ? 'board needs' : 'boards need'} attention`
+    : 'Nothing needs attention';
+  document.getElementById('gdHeroSub').textContent = attn.length
+    ? `${attn.slice(0, 3).map(t => t.title).join(', ')}${attn.length > 3 ? '…' : ''} — tap a card below or open the board.`
+    : 'The boards below update as you and your colleagues work.';
+  // Departure progress ring: real counts, hidden until today's departures load.
+  const ring = document.getElementById('gdRing');
+  const dep = _homeSafe(() => {
+    if (typeof depRooms === 'undefined' || !depRooms.length) return null;
+    const out = depRooms.filter(r => r.status === 'out').length;
+    const c = typeof depCounts === 'function' ? depCounts() : {};
+    return { out, total: depRooms.length, late: c.late || 0, pct: Math.round(out / depRooms.length * 100) };
+  }, null);
+  ring.hidden = !dep;
+  if (dep) {
+    ring.style.background = `conic-gradient(#fff 0 ${dep.pct}%, rgba(255,255,255,.28) ${dep.pct}% 100%)`;
+    document.getElementById('gdRingPct').textContent = dep.pct + '%';
+  }
+  const noNat = _homeSafe(() => (typeof arrGuests === 'undefined' || !arrGuests.length) ? null : arrGuests.filter(x => !x.nat).length, null);
+  const stats = [
+    dep ? [`${dep.out}/${dep.total}`, 'checked out'] : null,
+    dep && dep.late ? [String(dep.late), 'late check-outs'] : null,
+    noNat ? [String(noNat), 'arrivals missing nationality'] : null,
+  ].filter(Boolean).slice(0, 3);
+  stats.forEach((st, i) => {
+    const el = document.getElementById('gdStat' + (i + 1));
+    el.hidden = false;
+    el.querySelector('b').textContent = st[0];
+    el.querySelector('small').textContent = st[1];
+  });
+  for (let i = stats.length; i < 3; i++) document.getElementById('gdStat' + (i + 1)).hidden = true;
+  // Dubai week strip, same computation as the Violet Desk calendar.
+  document.getElementById('gdMonth').textContent = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' }).format(today);
+  const monday = new Date(today); monday.setUTCDate(today.getUTCDate() - (today.getUTCDay() + 6) % 7);
+  const short = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short' });
+  const full = new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', dateStyle: 'full' });
+  document.getElementById('gdWeek').replaceChildren(...Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(monday); d.setUTCDate(d.getUTCDate() + i);
+    const el = document.createElement('div'); el.className = 'gd-day'; el.title = full.format(d);
+    if (+d === +today) el.setAttribute('aria-current', 'date');
+    const label = document.createElement('span'); label.textContent = short.format(d);
+    const n = document.createElement('strong'); n.textContent = d.getUTCDate(); el.append(label, n); return el;
+  }));
+  // KPI cards mirror the real boards.
+  const kpis = document.getElementById('gdKpis');
+  kpis.replaceChildren();
+  for (const panel of ['arrivals', 'departures', 'shifts', 'checklist']) {
+    const t = list.find(x => x.panel === panel);
+    if (!t) continue;
+    const card = document.createElement('button');
+    card.type = 'button'; card.className = 'gd-kpi ' + t.tone;
+    card.setAttribute('onclick', t.go || `showPanel('${t.panel}')`);
+    const num = document.createElement('b'); num.textContent = String(t.big);
+    const lbl = document.createElement('span'); lbl.textContent = t.title;
+    const sub = document.createElement('small'); sub.textContent = t.sub;
+    card.append(num, lbl, sub);
+    kpis.append(card);
+  }
+}
+
 function homeRender() {
   const box = document.getElementById('homeTiles');
   if (!box) return;
@@ -289,6 +367,7 @@ function homeRender() {
       ${t.pct != null ? `<div class="home-bar"><div style="width:${t.pct}%"></div></div>` : ''}
     </button>`).join('');
   paintShiftFirst(tiles);
+  paintGlassDesk(tiles);
   if (typeof brHomeStrip === 'function') brHomeStrip();
   const ls = document.getElementById('homeLearnSub');
   if (ls && typeof LEARN_LESSONS !== 'undefined') { const n = LEARN_LESSONS.filter(l => learnDone.has(l.id)).length; ls.textContent = n ? `${n} of ${LEARN_LESSONS.length} lessons learned · keep going` : 'Learn the app in short lessons, with "Show me" for every page'; document.querySelector('.home-learn')?.classList.toggle('ln-finished', n === LEARN_LESSONS.length); }

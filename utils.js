@@ -372,6 +372,7 @@ const HO_THEMES = {
   'orvante':  { label: 'Orvante', emoji: '◼️', group: 'style', base: 'opera', skin: 'orvante', bg: '#dadada', a: '#111111', btn: '#111111', font: 'Archivo:wght@400;500;600;700;800;900' },
   'redwhite': { label: 'Redline White', emoji: '🔴', group: 'style', base: 'opera', skin: 'redwhite', bg: '#fbf6f6', a: '#d0182c', btn: '#ffffff', font: 'Montserrat:wght@500;600;700;800;900' },
   'redline':  { label: 'Redline', emoji: '🪐', group: 'style', base: 'night-ops', skin: 'redline', bg: '#2a0d04', a: '#e8283c', btn: '#ffffff', font: 'Montserrat:wght@300;400;500;600;800;900' },
+  'glass-desk': { label: 'Glass Desk', emoji: '◍', group: 'style', base: 'opera', skin: 'glass-desk', bg: '#f3e3d3', a: '#d63a20', btn: '#ffffff' },
   'shift-first': { label: 'Shift First', emoji: '🧭', group: 'style', base: 'opera', skin: 'shift-first', bg: '#f7f5f0', a: '#71431a', btn: '#ffffff' },
   'violet-desk': { label: 'Violet Desk', emoji: '◈', group: 'style', base: 'opera', skin: 'violet-desk', bg: '#eeeaf9', a: '#5741a0', btn: '#ffffff' },
 };
@@ -390,7 +391,7 @@ const HO_MOBILE_THEME_ORDER = Object.freeze({
 });
 // Each style chooses a task emphasis and presentation. Shared handlers and role guards stay put.
 const HO_STYLE_LAYOUT = Object.freeze({
- 'shift-first':['desk','list'],'violet-desk':['desk','cards'],
+ 'glass-desk':['desk','cards'],'shift-first':['desk','list'],'violet-desk':['desk','cards'],
  'night-ops':['monitor','list'],ios:['desk','cards'],'ios-dark':['monitor','cards'],titanium:['monitor','compact'],ocean:['reports','cards'],opera:['desk','list'],midnight:['monitor','rail'],
  catppuccin:['guest','cards'],latte:['guest','list'],nord:['reports','compact'],dracula:['monitor','columns'],tokyo:['desk','rail'],rosepine:['guest','columns'],paper:['reports','list'],sky:['desk','columns'],mint:['guest','rail'],sakura:['guest','compact'],sand:['reports','columns'],concierge:['guest','list'],
  backtrack:['monitor','rail'],notes:['reports','list'],whatsapp:['guest','list'],telegram:['desk','columns'],discord:['monitor','rail'],gaming:['monitor','cards'],classic:['desk','compact'],pro:['reports','compact'],study:['reports','cards'],notepad:['desk','list'],found:['desk','rail'],atlas:['reports','columns'],'atlas-dusk':['monitor','columns'],grove:['guest','cards'],stratum:['reports','rail'],orbit:['monitor','cards'],orvante:['desk','compact'],redwhite:['guest','columns'],redline:['monitor','rail']
@@ -439,6 +440,7 @@ function setTheme(name, btn, noSave) {
   hoThemeLayout(name);
   if (typeof paintVioletDesk === 'function') paintVioletDesk();
   if (typeof paintShiftFirst === 'function') paintShiftFirst();
+  if (typeof paintGlassDesk === 'function') paintGlassDesk();
   const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', T.bg);
   hoThemeMenuSync();
   document.querySelectorAll('.theme-btn, .mob-theme-btn').forEach(b => b.classList.remove('active'));
@@ -741,7 +743,7 @@ document.addEventListener('DOMContentLoaded', () => {
 //  a one-tap way to drop the cache and reload.
 //
 //  Keep in step with CACHE_NAME in sw.js.
-const APP_VERSION = 'v826';
+const APP_VERSION = 'v827';
 window.APP_VERSION = APP_VERSION;   // 'const' is a lexical global, not a window property — expose it so late scripts and guards can read it
 
 async function appForceUpdate() {

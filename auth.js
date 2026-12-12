@@ -372,6 +372,7 @@ function applyRole(role) {
   document.body.classList.toggle('role-owner', isOwner);
   if (typeof paintVioletDesk === 'function') paintVioletDesk();
   if (typeof paintShiftFirst === 'function') paintShiftFirst();
+  if (typeof paintGlassDesk === 'function') paintGlassDesk();
 }
 
 // ── Show / hide login ─────────────────────────────────────
