@@ -49,18 +49,40 @@ const GS_PANEL_LABEL = {
 
 let _gsSelIdx = 0;
 let _gsResults = [];
-
+let _gsReturnFocus = null;
+let _gsScope = null;
+const gsScope = () => [typeof HOTEL_ID==='undefined'?null:HOTEL_ID,typeof currentProfile==='undefined'?null:currentProfile];
+const gsPanelAccess = id => typeof hoPanelAllowed === 'function' && hoPanelAllowed(id) === true;
+function gsResultAccess(r) {
+  const target = r.target || ({ room: 'departures', whatsapp: 'departures' }[r.panel]) || r.panel;
+  if (typeof currentProfile === 'undefined' || !currentProfile?.active) return false;
+  if (target === 'team') return typeof myRoleDef === 'function' && myRoleDef().canManageUsers === true;
+  if (target === 'fnb-handover') return gsPanelAccess('opera-scan') && ['owner','manager','supervisor'].includes(currentProfile.role) && typeof myRoleDef === 'function' && myRoleDef().canExport === true;
+  if (target === 'roster-build') return gsPanelAccess(target) && typeof roCanEdit === 'function' && roCanEdit();
+  return target === 'option' || target === 'page' ? false : gsPanelAccess(target);
+}
+function gsOpenPage(id) {
+  if (id === 'opera-scan' && typeof window.OperaScan?.open === 'function') return window.OperaScan.open();
+  if (id === 'fnb-handover' && typeof window.OperaScan?.openFnbTool === 'function') return window.OperaScan.openFnbTool();
+  showPanel(id,id==='mail'?{autoScan:false}:undefined);
+}
 function gsOpen() {
   const modal = document.getElementById('gsModal');
-  if (!modal) return;
+  if (!modal || typeof currentProfile === 'undefined' || !currentProfile?.active) return;
+  if (!modal.classList.contains('open')) _gsReturnFocus = document.activeElement;
   modal.classList.add('open');
   const input = document.getElementById('gsInput');
-  if (input) { input.value = ''; setTimeout(() => input.focus(), 30); }
+  if (input) { input.value = ''; input.focus({preventScroll:true}); }
   gsSearch('');
 }
-
-function gsClose() {
-  document.getElementById('gsModal')?.classList.remove('open');
+function gsClose(restore = true) {
+  const modal=document.getElementById('gsModal');
+  if (modal?.contains(document.activeElement)) document.activeElement.blur();
+  modal?.classList.remove('open');
+  if (restore && _gsReturnFocus?.isConnected) _gsReturnFocus.focus({preventScroll:true});
+  _gsReturnFocus = null;
+  _gsResults = []; _gsScope = null;
+  const results = document.getElementById('gsResults'); if (results) results.textContent='';
 }
 
 // ── Build the searchable index on demand (data changes constantly,
@@ -68,6 +90,16 @@ function gsClose() {
 function gsBuildIndex(q) {
   const out = [];
   if (!q) return out;
+  const names = {home:'Home',automations:'Automations',xref:'Extensions','td-audit':'TD 30-Day Audit',pipeline:'Guest Enrolment'};
+  const pageHit = window.hoNavFinder?._pure?.pageHit;
+  const pages = [...document.querySelectorAll('nav.sidenav .nav-item[data-panel], #nav-automations')];
+  pages.forEach(n => {
+    const id = n.dataset.panel || 'automations';
+    if (id === 'guestmem' || n.style.display === 'none' || !gsPanelAccess(id) || !document.getElementById('panel-' + id)) return;
+    const label = names[id] || n.querySelector('.nav-label')?.textContent.trim() || GS_PANEL_LABEL[id] || [...n.childNodes].filter(t=>t.nodeType===3).map(t=>t.textContent.trim()).filter(Boolean).join(' ');
+    if (!label || !(pageHit ? pageHit(id,label,q) : label.toLowerCase().includes(q))) return;
+    out.push({panel:'page',target:id,room:'',name:label,extra:'Open page',icon:'›',act:()=>gsOpenPage(id)});
+  });
 
   const add = (panel, room, name, extra, icon, jumpTerm) => {
     out.push({ panel, room: room || '', name: name || '', extra: extra || '', icon, jumpTerm: jumpTerm ?? (room || name) });
@@ -173,15 +205,10 @@ function gsBuildIndex(q) {
     out.push({ panel: 'rates', room: '', name: h.name, extra: 'rates vs the hotels around', icon: '💲', act: () => { rkHotel = h.id; showPanel('rates'); } });
   });
   if (typeof gsFeatureHits === 'function' && q.length >= 2) out.push(...gsFeatureHits(q));
-  document.querySelectorAll('.nav-item[data-panel]').forEach(n => {
-    const label = n.textContent.replace(/\s+/g, ' ').replace(/\s[\d—–]+\s*$/, '').trim();
-    if (hit(label) && (typeof hoPanelAllowed !== 'function' || hoPanelAllowed(n.dataset.panel))) out.push({ panel: 'page', room: '', name: label, extra: 'open the page', icon: '➡️', act: () => showPanel(n.dataset.panel) });
-  });
-
   // a word that starts with what was typed beats a match inside a word ("Ali" before "invalid"); people and pages first
   const starts = r => new RegExp('(^|[^a-z0-9])' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i').test(`${r.room} ${r.name}`);
-  const rank = r => (starts(r) ? 0 : 10) + (r.act ? 0 : 1);
-  return out.map((r, i) => [r, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]).slice(0, 40);
+  const rank = r => r.panel==='page' && r.name.toLowerCase()===q ? -20 : (starts(r) ? 0 : 10) + (r.panel==='page' ? 0 : r.act ? 1 : 2);
+  return out.filter(gsResultAccess).map((r, i) => [r, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(x => x[0]).slice(0, 40);
 }
 
 /** today's Opera reads, one line per guest (the newest screen wins); kept 4 s so typing doesn't copy them on every key */
@@ -192,13 +219,14 @@ function gsOperaRows() {
   if (typeof hoOpera === 'undefined' || !hoOpera || typeof hoOpera.reads !== 'function' || typeof hoOpera.fresh !== 'function') return [];
   const day = new Date(); day.setHours(0, 0, 0, 0);
   if (!hoOpera.fresh(null, Math.max(1, (Date.now() - day.getTime()) / 60000))) return [];
-  if (_gsOpC && Date.now() - _gsOpC.at < 4000) return _gsOpC.v;
+  const tenant=gsScope()[0];
+  if (_gsOpC && _gsOpC.tenant===tenant && Date.now() - _gsOpC.at < 4000) return _gsOpC.v;
   const seen = new Set(), v = [];
   Object.values(hoOpera.reads() || {}).filter(k => k && k.at >= day.getTime()).sort((a, b) => b.at - a.at).forEach(k => (k.rows || []).forEach(r => {
     const key = r.conf || ((r.room || '') + '|' + (r.name || '')); if (seen.has(key)) return; seen.add(key);
     v.push(Object.assign({ _kind: k.kind }, r));
   }));
-  _gsOpC = { at: Date.now(), v };
+  _gsOpC = { at: Date.now(), tenant, v };
   return v;
 }
 function gsOperaHits(hit) {
@@ -215,6 +243,7 @@ function gsOperaHits(hit) {
 
 function gsSearch(val) {
   const q = (val || '').trim().toLowerCase();
+  _gsScope = gsScope();
   _gsResults = gsBuildIndex(q);
   _gsSelIdx = 0;
   gsRenderResults(q);
@@ -225,23 +254,27 @@ function gsRenderResults(q) {
   if (!box) return;
 
   if (!q) {
-    box.innerHTML = `<div class="gs-empty">Type a room, guest, staff member, page, task, or an option like "fixed day off", "12 hour", "freeze"…</div>`;
+    box.innerHTML = `<div class="gs-empty"><strong>Find a page, room or task</strong><p>Try a room number, a name, or words staff use.</p><div class="gs-examples"><button type="button" onclick="gsExample('arrivals')">Arrivals</button><button type="button" onclick="gsExample('extensions')">Extensions</button><button type="button" onclick="gsExample('shift tasks')">Shift tasks</button></div></div>`;
     return;
   }
   if (!_gsResults.length) {
-    box.innerHTML = `<div class="gs-empty">No matches for "${escapeHtml(q)}"</div>`;
+    box.innerHTML = `<div class="gs-empty"><strong>No matching results</strong><p>Try a shorter name, room number, or page name.</p></div>`;
     return;
   }
 
-  box.innerHTML = _gsResults.map((r, i) => `
-    <div class="gs-result${i === _gsSelIdx ? ' sel' : ''}" onclick="gsJump(${i})" onmouseenter="gsHover(${i}, this)">
-      <span class="gs-result-icon">${r.icon}</span>
+  box.innerHTML = `<p class="gs-match-count" role="status">${_gsResults.length} ${_gsResults.length===1?'result':'results'}</p>` + _gsResults.map((r, i) => `
+    <button type="button" class="gs-result${i === _gsSelIdx ? ' sel' : ''}" onclick="gsJump(${i})" onmouseenter="gsHover(${i}, this)">
+      <span class="gs-result-icon">${typeof hoIcon==='function' && hoIcon(r.target || r.panel) || '›'}</span>
       <div class="gs-result-body">
         <span class="gs-result-name">${r.room ? `<span class="gs-result-room">${escapeHtml(r.room)}</span> ` : ''}${escapeHtml(r.name || '—')}</span>
         <span class="gs-result-extra">${escapeHtml(r.extra || '')}</span>
       </div>
-      <span class="gs-result-panel">${escapeHtml(r.label || GS_PANEL_LABEL[r.panel] || r.panel)}</span>
-    </div>`).join('');
+      <span class="gs-result-panel">${escapeHtml(r.label || (r.panel==='option'?'Shortcut':GS_PANEL_LABEL[r.panel]) || r.panel)}</span>
+    </button>`).join('');
+}
+function gsExample(query) {
+  const input = document.getElementById('gsInput');
+  if (input) { input.value = query; gsSearch(query); input.focus(); }
 }
 
 /** hover only moves the highlight: redrawing the list here replaced the row under the mouse, so the click was lost */
@@ -251,20 +284,26 @@ function gsHover(i, el) {
   el.classList.add('sel');
 }
 function gsKeyNav(e) {
-  if (e.key === 'ArrowDown') { e.preventDefault(); _gsSelIdx = Math.min(_gsSelIdx + 1, _gsResults.length - 1); gsRenderResults(document.getElementById('gsInput').value.toLowerCase()); }
-  else if (e.key === 'ArrowUp') { e.preventDefault(); _gsSelIdx = Math.max(_gsSelIdx - 1, 0); gsRenderResults(document.getElementById('gsInput').value.toLowerCase()); }
-  else if (e.key === 'Enter') { e.preventDefault(); if (_gsResults.length) gsJump(_gsSelIdx); }
-  else if (e.key === 'Escape') { gsClose(); }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); gsClose(); return; }
+  if (!['ArrowDown','ArrowUp','Enter'].includes(e.key) || !_gsResults.length) return;
+  e.preventDefault();
+  if (e.key === 'Enter') { gsJump(_gsSelIdx); return; }
+  _gsSelIdx = Math.max(0, Math.min(_gsSelIdx + (e.key==='ArrowDown'?1:-1), _gsResults.length - 1));
+  const row = document.querySelectorAll('#gsResults .gs-result')[_gsSelIdx];
+  if (row) { gsHover(_gsSelIdx,row); row.scrollIntoView({block:'nearest'}); }
 }
 
 function gsJump(i) {
   const r = _gsResults[i];
   if (!r) return;
-  gsClose();
+  const scope=gsScope();
+  if (!_gsScope || _gsScope[0]!==scope[0] || _gsScope[1]!==scope[1] || !gsResultAccess(r)) { gsSearch(document.getElementById('gsInput')?.value); return; }
+  gsClose(false);
   if (r.act) { r.act(); return; }
   showPanel(r.panel);
 
   const inputId = GS_SEARCH_INPUT[r.panel];
+  if (!document.getElementById('panel-' + r.panel)?.classList.contains('active')) return;
   if (inputId && r.jumpTerm) {
     setTimeout(() => {
       const el = document.getElementById(inputId);
@@ -428,17 +467,21 @@ function gsFeatureHits(q) {
   GS_FEATURES.forEach(([name, keys, where, act]) => {
     const pn = (String(act).match(/(?:gsGo|showPanel)\('([a-z-]+)'/) || [])[1];
     const sn = (String(act).match(/gsSet\('((?:[^'\\]|\\.)*)'/) || [])[1];
+    const title = name.replace(/^\P{L}+/u,'');
     if (hit(name, keys, where) && sn) shortcut.add(sn.replace(/\\'/g, "'"));
-    if (hit(name, keys, where) && (!pn || allowed(pn))) out.push({ panel: 'option', room: '', name, extra: where, icon: '🧭', act });
+    const target = pn || (sn ? 'settings' : ({ Home:'home', Team:'team', Keyboard:'home', Everywhere:'home', 'Any room':'departures', Departures:'departures', 'HK Requests':'hk-requests' }[where]));
+    if (!target) return;
+    if (hit(name, keys, where) && gsResultAccess({panel:'option',target})) out.push({ panel: 'option', target, room: '', name:title, extra: where, icon: '🧭', act });
   });
   // every Settings option, from the settings page itself
   try {
+    if (!allowed('settings')) return out.slice(0,12);
     if (typeof hoSettingsRender === 'function' && !document.querySelector('#hsBody [data-s]')) hoSettingsRender();
     document.querySelectorAll('#hsBody [data-s]').forEach(row => {
       const b = row.querySelector('b'), name = (b ? b.textContent : '').trim();
       if (!name || !hit(name, row.dataset.s) || shortcut.has(name)) return;
       const sec = row.closest('.hs-sec')?.querySelector('h2')?.textContent.trim() || 'Settings';
-      out.push({ panel: 'option', room: '', name, extra: 'Settings → ' + sec, icon: '⚙️', act: () => gsSet(name) });
+      out.push({ panel: 'option', target:'settings', room: '', name, extra: 'Settings → ' + sec, icon: '⚙️', act: () => gsSet(name) });
     });
   } catch (_) {}
   return out.slice(0, 12);

@@ -213,7 +213,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-check-compat.js"></script>
 
 <!-- App styles -->
-<meta name="ho-version" content="v820"/>
+<meta name="ho-version" content="v821"/>
 <link rel="stylesheet" href="styles.css"/>
 <link rel="stylesheet" href="pro.css"/>
 <link rel="stylesheet" href="immig-page.css"/>
@@ -518,7 +518,7 @@ function textOutside(){var b=document.body;if(!b)return 0;var n=(b.innerText||''
 function hide(){if(done)return;done=true;sp.style.opacity='0';sp.style.pointerEvents='none';setTimeout(function(){sp.remove();},400);}
 function fail(){document.getElementById('hsBar').hidden=true;document.getElementById('hsMsg').textContent='Updating, tap Reload to load the new version.';var bt=document.getElementById('hsBtn');bt.hidden=false;bt.onclick=function(){var go=function(){location.reload();};try{Promise.all([navigator.serviceWorker?navigator.serviceWorker.getRegistrations().then(function(r){return Promise.all(r.map(function(x){return x.unregister();}));}):0,window.caches?caches.keys().then(function(k){return Promise.all(k.map(function(n){return caches.delete(n);}));}):0]).then(go,go);}catch(e){go();}};}
 var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.now()-t0;if(ready()){clearInterval(iv);setTimeout(hide,150);return;}if(age>15000&&!failed){failed=true;fail();}if(age>45000&&textOutside()>30){clearInterval(iv);hide();}},200);})();</script>
-<div id="hoBoot" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:100002;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(640px 320px at 50% -8%,rgba(91,75,224,.30),transparent 62%),radial-gradient(520px 280px at 88% 108%,rgba(224,176,74,.15),transparent 60%),linear-gradient(180deg,#0b0f1c 0%,#12100c 60%,#0b0f1c 100%);color:#fff;font:600 15px system-ui,sans-serif;transition:opacity .25s;overflow:hidden;padding:24px"><style>@keyframes hoSpin{to{transform:rotate(360deg)}}@keyframes hoCheckPop{0%{transform:scale(.4)}60%{transform:scale(1.25)}100%{transform:scale(1)}}@keyframes hoFadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}@keyframes hoDrift{0%,100%{transform:translate(0,0)}50%{transform:translate(24px,-18px)}}@keyframes hoShimmer{0%{transform:translateX(-120%)}100%{transform:translateX(240%)}}#hoBoot .hb-orb{position:absolute;border-radius:50%;filter:blur(46px);pointer-events:none}#hoBoot .hb-brand,#hoBoot .hb-prog,#hoBootSteps{animation:hoFadeUp .5s ease both}#hoBoot .hb-prog{animation-delay:.08s}#hoBootSteps{animation-delay:.16s;list-style:none;margin:6px 0 0;padding:0;width:min(320px,82vw);font-weight:500;font-size:13.5px}#hoBootSteps li{display:flex;gap:12px;align-items:center;padding:9px 12px;border-radius:12px;opacity:.42;transition:opacity .25s,background .25s}#hoBootSteps li i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.28);box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;line-height:1;color:#fff}#hoBootSteps li .hb-txt{flex:1;text-align:left}#hoBootSteps li .hb-extra{font-size:11px;font-weight:600;padding:3px 9px;border-radius:99px;background:rgba(255,255,255,.09);color:#dbe4f5;white-space:nowrap}#hoBootSteps li.on{opacity:1;font-weight:700;background:rgba(52,211,153,.08)}#hoBootSteps li.on i{border-color:rgba(255,255,255,.18);border-top-color:#34d399;animation:hoSpin .8s linear infinite}#hoBootSteps li.ok{opacity:.75}#hoBootSteps li.ok i{border-color:#34d399;background:#34d399;color:#06281c;animation:hoCheckPop .35s ease}@media (prefers-reduced-motion: reduce){#hoBoot *{animation:none!important;transition:none!important}}</style><div class="hb-orb" aria-hidden="true" style="width:340px;height:340px;left:-90px;top:-70px;background:rgba(91,75,224,.30);animation:hoDrift 9s ease-in-out infinite"></div><div class="hb-orb" aria-hidden="true" style="width:280px;height:280px;right:-70px;bottom:-60px;background:rgba(224,176,74,.16);animation:hoDrift 11s ease-in-out infinite reverse"></div><div class="hb-brand" style="display:flex;flex-direction:column;align-items:center;gap:10px"><div style="width:76px;height:76px;border-radius:22px;background:linear-gradient(135deg,#7c8cff,#4f46e5 55%,#1e1b4b);display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:800;color:#fff;box-shadow:0 14px 34px rgba(79,70,229,.45),0 0 0 1px rgba(224,176,74,.35)">H</div><div style="font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1">Hotel<span style="color:#e0b04a">Ops</span></div><div style="font-size:10.5px;letter-spacing:.32em;color:#9aa7bf;font-weight:700">IBIS STYLES DUBAI</div><div style="font-size:11px;font-weight:700;color:#e0b04a;border:1px solid rgba(224,176,74,.4);border-radius:99px;padding:3px 10px;background:rgba(224,176,74,.08)">v820</div></div><div class="hb-prog" style="display:flex;flex-direction:column;align-items:center;gap:10px;width:min(300px,76vw)"><div id="hoBootPct" style="font-size:40px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em">0%</div><div style="width:100%;height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;position:relative"><div id="hoBootBar" style="height:100%;width:3%;border-radius:99px;background:linear-gradient(90deg,#34d399,#4f46e5);box-shadow:0 0 12px rgba(52,211,153,.55);transition:width .45s cubic-bezier(.22,1,.36,1)"></div><div style="position:absolute;inset:0;overflow:hidden;border-radius:99px;pointer-events:none"><i style="position:absolute;top:0;bottom:0;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);animation:hoShimmer 1.6s linear infinite"></i></div></div><div style="font-size:12px;color:#9aa7bf;font-weight:500">Getting your hotel ready</div></div><ul id="hoBootSteps"></ul></div>
+<div id="hoBoot" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:100002;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(640px 320px at 50% -8%,rgba(91,75,224,.30),transparent 62%),radial-gradient(520px 280px at 88% 108%,rgba(224,176,74,.15),transparent 60%),linear-gradient(180deg,#0b0f1c 0%,#12100c 60%,#0b0f1c 100%);color:#fff;font:600 15px system-ui,sans-serif;transition:opacity .25s;overflow:hidden;padding:24px"><style>@keyframes hoSpin{to{transform:rotate(360deg)}}@keyframes hoCheckPop{0%{transform:scale(.4)}60%{transform:scale(1.25)}100%{transform:scale(1)}}@keyframes hoFadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}@keyframes hoDrift{0%,100%{transform:translate(0,0)}50%{transform:translate(24px,-18px)}}@keyframes hoShimmer{0%{transform:translateX(-120%)}100%{transform:translateX(240%)}}#hoBoot .hb-orb{position:absolute;border-radius:50%;filter:blur(46px);pointer-events:none}#hoBoot .hb-brand,#hoBoot .hb-prog,#hoBootSteps{animation:hoFadeUp .5s ease both}#hoBoot .hb-prog{animation-delay:.08s}#hoBootSteps{animation-delay:.16s;list-style:none;margin:6px 0 0;padding:0;width:min(320px,82vw);font-weight:500;font-size:13.5px}#hoBootSteps li{display:flex;gap:12px;align-items:center;padding:9px 12px;border-radius:12px;opacity:.42;transition:opacity .25s,background .25s}#hoBootSteps li i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid rgba(255,255,255,.28);box-sizing:border-box;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;line-height:1;color:#fff}#hoBootSteps li .hb-txt{flex:1;text-align:left}#hoBootSteps li .hb-extra{font-size:11px;font-weight:600;padding:3px 9px;border-radius:99px;background:rgba(255,255,255,.09);color:#dbe4f5;white-space:nowrap}#hoBootSteps li.on{opacity:1;font-weight:700;background:rgba(52,211,153,.08)}#hoBootSteps li.on i{border-color:rgba(255,255,255,.18);border-top-color:#34d399;animation:hoSpin .8s linear infinite}#hoBootSteps li.ok{opacity:.75}#hoBootSteps li.ok i{border-color:#34d399;background:#34d399;color:#06281c;animation:hoCheckPop .35s ease}@media (prefers-reduced-motion: reduce){#hoBoot *{animation:none!important;transition:none!important}}</style><div class="hb-orb" aria-hidden="true" style="width:340px;height:340px;left:-90px;top:-70px;background:rgba(91,75,224,.30);animation:hoDrift 9s ease-in-out infinite"></div><div class="hb-orb" aria-hidden="true" style="width:280px;height:280px;right:-70px;bottom:-60px;background:rgba(224,176,74,.16);animation:hoDrift 11s ease-in-out infinite reverse"></div><div class="hb-brand" style="display:flex;flex-direction:column;align-items:center;gap:10px"><div style="width:76px;height:76px;border-radius:22px;background:linear-gradient(135deg,#7c8cff,#4f46e5 55%,#1e1b4b);display:flex;align-items:center;justify-content:center;font-size:42px;font-weight:800;color:#fff;box-shadow:0 14px 34px rgba(79,70,229,.45),0 0 0 1px rgba(224,176,74,.35)">H</div><div style="font-size:30px;font-weight:800;letter-spacing:-.02em;line-height:1">Hotel<span style="color:#e0b04a">Ops</span></div><div style="font-size:10.5px;letter-spacing:.32em;color:#9aa7bf;font-weight:700">IBIS STYLES DUBAI</div><div style="font-size:11px;font-weight:700;color:#e0b04a;border:1px solid rgba(224,176,74,.4);border-radius:99px;padding:3px 10px;background:rgba(224,176,74,.08)">v821</div></div><div class="hb-prog" style="display:flex;flex-direction:column;align-items:center;gap:10px;width:min(300px,76vw)"><div id="hoBootPct" style="font-size:40px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.02em">0%</div><div style="width:100%;height:8px;border-radius:99px;background:rgba(255,255,255,.12);overflow:hidden;position:relative"><div id="hoBootBar" style="height:100%;width:3%;border-radius:99px;background:linear-gradient(90deg,#34d399,#4f46e5);box-shadow:0 0 12px rgba(52,211,153,.55);transition:width .45s cubic-bezier(.22,1,.36,1)"></div><div style="position:absolute;inset:0;overflow:hidden;border-radius:99px;pointer-events:none"><i style="position:absolute;top:0;bottom:0;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);animation:hoShimmer 1.6s linear infinite"></i></div></div><div style="font-size:12px;color:#9aa7bf;font-weight:500">Getting your hotel ready</div></div><ul id="hoBootSteps"></ul></div>
 <script>
 // Startup progress with the steps shown: app files, database connection, hotel data. Counts files already loaded.
 (function () {
@@ -834,9 +834,10 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
 
 <!-- ════════════════ DEPARTURES ════════════════ -->
 <div class="panel active" id="panel-home">
-  <div style="max-width:1100px;">
-    <div class="page-hd">
+  <div class="home-workspace">
+    <div class="page-hd home-welcome">
       <div class="page-hd-left">
+        <span class="home-kicker">SHIFT OVERVIEW</span>
         <h1 id="homeHi">Welcome</h1>
         <p id="homeSub">Your shift at a glance</p>
       </div>
@@ -845,6 +846,8 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
         <button class="btn" onclick="showPanel('standards')">📘 Standards &amp; help</button>
       </div>
     </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="automations" onclick="showPanel('automations')" hidden>Automations<span aria-hidden="true"> ›</span></button><button type="button" data-related-panel="handover-book" onclick="showPanel('handover-book')" hidden>Handover Book<span aria-hidden="true"> ›</span></button><button type="button" data-related-panel="roster" onclick="showPanel('roster')" hidden>Roster<span aria-hidden="true"> ›</span></button></nav>
+    <h2 class="home-section-title">Shift boards</h2>
     <div id="homeTiles" class="home-grid"></div>
     <div id="homeBrain" class="home-brain"></div>
     <button class="home-learn" onclick="showPanel('learn')"><span>🎓</span><span><b>New to HotelOps?</b><small id="homeLearnSub">Learn the app in short lessons, with "Show me" for every page</small></span><span>›</span></button>
@@ -874,6 +877,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
       <button class="btn dp-hbtn dp-hbtn-danger" onclick="clearDep()" id="depClearBtn" title="Clear the board">✕ <span class="btn-lbl">Clear</span></button>
     </div>
   </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="arrivals" onclick="showPanel('arrivals')" hidden>Arrivals<span aria-hidden="true"> ›</span></button><button type="button" data-related-panel="xref" onclick="showPanel('xref')" hidden>Extensions<span aria-hidden="true"> ›</span></button></nav>
 
   <!-- one hidden file input serves the empty state, the hero and drops -->
   <input type="file" id="depFileInput" accept=".txt,.tsv,.csv,.xls,.xlsx,.xml,.htm,.html,.pdf" hidden onchange="depLoadFromInput(this)"/>
@@ -1137,14 +1141,19 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
 <div class="panel" id="panel-arrivals">
   <div class="page-hd">
     <div class="page-hd-left"><h1>Today's Arrivals</h1><p>Paste Opera report or upload file · Auto-saves to Firebase</p></div>
-    <div class="page-hd-actions">
-      <button class="btn ai"   onclick="runAINat_arr()"><span id="aiSpinArr"></span>✦ Nationality</button>
+    <div class="ho-work-actions">
+      <div class="ho-work-primary">
       <button class="btn gold" onclick="exportArrivals()">⬇ Export</button>
       <button class="btn mint" onclick="openAddGuest('arrivals')">+ Add Guest</button>
+      </div>
+      <details class="ho-work-more"><summary>More actions</summary><div class="ho-work-secondary">
+      <button class="btn ai"   onclick="runAINat_arr()"><span id="aiSpinArr"></span>✦ Nationality</button>
       <button class="btn sky"  onclick="gmScanAndSaveAll()" title="Save all loaded guests to Guest Memory">🧠 Save to Memory</button>
       <button class="btn rose" onclick="clearArrivals()">✕ Clear</button>
+      </div></details>
     </div>
   </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="xref" onclick="showPanel('xref')" hidden>Extensions<span aria-hidden="true"> ›</span></button><button type="button" data-related-panel="purpose" onclick="showPanel('purpose')" hidden>Purpose of Stay<span aria-hidden="true"> ›</span></button></nav>
     <details class="howto"><summary>❔ How to use this</summary><ol><li>Paste today's Opera arrivals into the box, or upload the file</li><li>Press <b>⚡ Load Pasted</b></li><li><b>✦ Nationality</b> fills in missing nationalities · <b>⬇ Export</b> when you're done</li><li>Saves by itself and syncs to everyone else on shift</li></ol></details>
   <div class="card">
     <div class="upload-zone">
@@ -1153,7 +1162,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
     </div>
     <div style="display:flex;gap:8px;margin-top:9px;flex-wrap:wrap;">
       <button class="btn gold" onclick="loadArrivals()">⚡ Load Pasted</button>
-      <label class="btn mint" style="cursor:pointer;">📂 Upload File<input type="file" accept=".xlsx,.xls,.csv" onchange="loadOperaFile(this,'arr')" style="display:none"/></label>
+      <label class="btn mint" style="cursor:pointer;">Upload file<input type="file" accept=".xlsx,.xls,.csv" onchange="loadOperaFile(this,'arr')" style="display:none"/></label>
       <button class="btn" onclick="gpEnrollFromOpera()" title="Enroll the arrivals that have a real e-mail in ALL (you tick who agreed)">✍️ Enroll these guests</button>
     </div>
   </div>
@@ -1172,13 +1181,14 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
   <div class="filter-row">
     <span style="font-family:var(--mono);font-size:0.58rem;color:var(--text3);letter-spacing:0.5px;margin-right:2px;">SOURCE</span>
     <div class="fchip on"      data-asf="all"        onclick="arrFilterSrc('all',this)">All</div>
-    <div class="fchip walkin"    data-asf="walkin"    onclick="arrFilterSrc('walkin',this)">🚶 Walk-in</div>
-    <div class="fchip allapp"    data-asf="allapp"    onclick="arrFilterSrc('allapp',this)">📱 ALL App</div>
-    <div class="fchip ota"       data-asf="ota"       onclick="arrFilterSrc('ota',this)">🌐 OTA</div>
-    <div class="fchip corporate" data-asf="corporate" onclick="arrFilterSrc('corporate',this)">🏢 Corporate</div>
+    <div class="fchip walkin"    data-asf="walkin"    onclick="arrFilterSrc('walkin',this)">Walk-in</div>
+    <div class="fchip allapp"    data-asf="allapp"    onclick="arrFilterSrc('allapp',this)">ALL App</div>
+    <div class="fchip ota"       data-asf="ota"       onclick="arrFilterSrc('ota',this)">OTA</div>
+    <div class="fchip corporate" data-asf="corporate" onclick="arrFilterSrc('corporate',this)">Corporate</div>
     <div class="fchip other"     data-asf="other"     onclick="arrFilterSrc('other',this)">Other</div>
   </div>
-  <div class="tbl-wrap"><table>
+  <button type="button" class="btn ho-mobile-view" aria-pressed="false" data-shell-nav onclick="hoToggleGuestTable(this)">Show table</button>
+  <div class="tbl-wrap ho-data-table" tabindex="0" role="region" aria-label="Arrivals table"><table>
     <thead><tr><th>Room</th><th>Conf.</th><th>Name</th><th>Purpose</th><th>Nights</th><th>Nationality</th><th>Email</th><th>Source</th><th>Remarks</th><th></th></tr></thead>
     <tbody id="arrTable"></tbody>
   </table></div>
@@ -1206,6 +1216,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
       <button class="btn rose" onclick="xrefClear()">✕ Clear</button>
     </div>
   </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="departures" onclick="showPanel('departures')" hidden>Departures<span aria-hidden="true"> ›</span></button><button type="button" data-related-panel="arrivals" onclick="showPanel('arrivals')" hidden>Arrivals<span aria-hidden="true"> ›</span></button></nav>
     <details class="howto"><summary>❔ How to use this</summary><ol><li>Load today's <b>Departures</b> board</li><li>Load today's arrivals: on the <b>Arrivals</b> page, or paste the Opera arrivals report here</li><li>Every guest leaving today who has a new booking shows as a card. <b>✓ Sure</b> = same name and room. <b>~ Check</b> = only part matches, look in Opera</li><li>Press <b>☑ Mark as checked</b> when done — the whole team sees it</li></ol></details>
 
   <div id="adHero"></div>
@@ -1298,12 +1309,15 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
 <div class="panel" id="panel-purpose">
   <div class="page-hd">
     <div class="page-hd-left"><h1>Purpose of Stay</h1><p>Night audit — <span id="purposeTitle" style="color:var(--gold);cursor:pointer;" onclick="editPurposeTitle()">Click to set title</span></p></div>
-    <div class="page-hd-actions">
+    <div class="ho-work-actions">
+      <div class="ho-work-primary">
+      <button class="btn gold" onclick="exportPurpose()">⬇ Export</button>
+      <button class="btn mint" onclick="syncFromArrivals()">↑ Sync Arrivals</button>
+      </div>
+      <details class="ho-work-more"><summary>More actions</summary><div class="ho-work-secondary">
       <button class="btn ai"   onclick="runAINat_purpose()"><span id="aiSpinPurpose"></span>✦ Nationality</button>
       <button class="btn"      onclick="purposeRandomizeSplit()" title="Randomly assign Business/Leisure to an exact percentage split">🎲 Randomize Purpose</button>
       <button class="btn" id="purposeRandomizeHeardButton" onclick="purposeRandomizeHeard()" title="Fill blank answers; walk-ins mostly Online search. Entered answers stay unchanged.">🎲 How you hear about us</button>
-      <button class="btn gold" onclick="exportPurpose()">⬇ Export</button>
-      <button class="btn mint" onclick="syncFromArrivals()">↑ Sync Arrivals</button>
       <button class="btn sky"  onclick="openImportEmailsModal()" title="Paste the TSV output from the Neorcha email-scraper script to auto-fill emails by Confirmation Number">📧 Import Emails</button>
       <button class="btn sky" onclick="copyNeorchaScraper()" title="Copies the Neorcha console script straight to your clipboard">📋 Copy Scraper</button>
       <button class="btn" onclick="showPanel('pipeline')" title="Opens Guest Pipeline: run the Neorcha script, clean the list, fill emails and prepare guest enrolment">🧲 Guest Pipeline</button>
@@ -1311,8 +1325,10 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
       <button class="btn" onclick="gpEnrollFromPurpose()" title="Enroll the guests in this sheet that have an e-mail (you tick who agreed). For hotels with no Neorcha — the sheet is the e-mail source.">✍️ Enroll these guests</button>
       <button class="btn sky"  onclick="gmScanAndSaveAll()" title="Save all loaded guests to Guest Memory">🧠 Save to Memory</button>
       <button class="btn rose" onclick="clearPurpose()">✕ Clear</button>
+      </div></details>
     </div>
   </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="arrivals" onclick="showPanel('arrivals')" hidden>Arrivals<span aria-hidden="true"> ›</span></button></nav>
   <div class="purpose-business-bar" aria-label="Purpose report date"><div class="purpose-business-info"><span>Report date</span><b id="purposeBusinessLabel"></b><small id="purposeDateStatus" role="status"></small></div><div class="purpose-date-controls"><label for="purposeBusinessDate">Choose any report date<input type="date" id="purposeBusinessDate" onchange="purposeSetBusinessDate(this.value)"></label><button type="button" id="purposeUseOpera" class="btn" onclick="purposeUseOperaDate()" aria-pressed="true">Follow Opera date</button></div></div>
   <datalist id="purposeHowHeardOptions"></datalist>
   <div id="purposeSrcWarn" class="src-warn" style="display:none;"></div>
@@ -1324,7 +1340,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
       <div class="up-pickers">
         <label class="up-pick">
           <input type="file" accept=".xlsx,.xls,.csv" onchange="loadOperaFile(this,'pur')"/>
-          <span class="up-ico">📂</span><span class="up-txt"><b>Opera Excel</b><small>.xlsx · .xls · .csv</small></span>
+          <span class="up-ico" aria-hidden="true">↥</span><span class="up-txt"><b>Opera Excel</b><small>.xlsx · .xls · .csv</small></span>
         </label>
         <label class="up-pick mint" title="Vicas and Arrival Today Vicas: select both files together (Ctrl or Shift + click)">
           <input type="file" accept=".xml" multiple onchange="loadOriginXML(this)"/>
@@ -1353,15 +1369,17 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
   <div class="filter-row">
     <span style="font-family:var(--mono);font-size:0.58rem;color:var(--text3);letter-spacing:0.5px;margin-right:2px;">SOURCE</span>
     <div class="fchip on"      data-psf="all"        onclick="purposeFilterSrc('all',this)">All</div>
-    <div class="fchip walkin"    data-psf="walkin"    onclick="purposeFilterSrc('walkin',this)">🚶 Walk-in</div>
-    <div class="fchip allapp"    data-psf="allapp"    onclick="purposeFilterSrc('allapp',this)">📱 ALL App</div>
-    <div class="fchip ota"       data-psf="ota"       onclick="purposeFilterSrc('ota',this)">🌐 OTA</div>
-    <div class="fchip corporate" data-psf="corporate" onclick="purposeFilterSrc('corporate',this)">🏢 Corporate</div>
+    <div class="fchip walkin"    data-psf="walkin"    onclick="purposeFilterSrc('walkin',this)">Walk-in</div>
+    <div class="fchip allapp"    data-psf="allapp"    onclick="purposeFilterSrc('allapp',this)">ALL App</div>
+    <div class="fchip ota"       data-psf="ota"       onclick="purposeFilterSrc('ota',this)">OTA</div>
+    <div class="fchip corporate" data-psf="corporate" onclick="purposeFilterSrc('corporate',this)">Corporate</div>
     <div class="fchip other"     data-psf="other"     onclick="purposeFilterSrc('other',this)">Other</div>
     <span style="width:1px;height:16px;background:var(--border2);margin:0 4px;"></span>
-    <div class="fchip" id="purposeMissingOriginChip" onclick="purposeToggleMissingOrigin(this)" title="Show only guests with no Origin of Travel filled in yet">🌍 Missing Origin</div>
+    <div class="fchip" id="purposeMissingOriginChip" onclick="purposeToggleMissingOrigin(this)" title="Show only guests with no Origin of Travel filled in yet">Missing origin</div>
   </div>
-  <div class="tbl-wrap"><table>
+  <button type="button" class="btn ho-mobile-view" aria-pressed="false" data-shell-nav onclick="hoToggleGuestTable(this)">Show table</button>
+  <p class="ho-table-guide" id="purposeTableGuide">Scroll the table sideways to reach all fields and row actions.</p>
+  <div class="tbl-wrap ho-data-table ho-scroll-table" tabindex="0" role="region" aria-label="Purpose of Stay table" aria-describedby="purposeTableGuide"><table>
     <thead><tr><th>Day</th><th>Date</th><th>Room</th><th>Conf.</th><th>Name</th><th>Purpose</th><th>Nights</th><th>Nationality</th><th>Origin of Travel</th><th>Email</th><th>Booking Source</th><th>How you hear about us</th><th>Remarks</th><th></th></tr></thead>
     <tbody id="purposeTable"></tbody>
   </table></div>
@@ -1385,6 +1403,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
       <button class="btn rose" onclick="resetShift(activeShift)" id="shiftResetBtn">↺ Reset Shift</button>
     </div>
   </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="checklist" onclick="showPanel('checklist')" hidden>Night Checklist<span aria-hidden="true"> ›</span></button><button type="button" data-related-panel="handover-book" onclick="showPanel('handover-book')" hidden>Handover Book<span aria-hidden="true"> ›</span></button></nav>
   <div class="shift-tabs" id="shiftTabs">
     <div class="shift-tab active" data-shift="morning"   onclick="switchShift('morning',this)">🌅 Morning<span class="shift-prog" id="sp-morning">0/0</span></div>
     <div class="shift-tab"        data-shift="afternoon" onclick="switchShift('afternoon',this)">🌤️ Afternoon<span class="shift-prog" id="sp-afternoon">0/0</span></div>
@@ -1858,6 +1877,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
       <div class="page-hd-left"><h1>Roster</h1><p>The team's shifts. Add the roster picture management sends (or paste it from Excel) and everyone sees their own shifts, today's timeline and the original picture on any phone.</p></div>
       <div class="page-hd-actions"><button class="btn gold" id="roAddBtn" onclick="roImportOpen()" hidden>＋ Add roster</button><button class="btn" id="roBuildBtn" onclick="rbOpen()" hidden>🛠 Build roster</button><button class="btn" id="roSickBtn" onclick="rtSickDialog()" hidden>🤒 Sick / leave</button><button class="btn" id="roWhatBtn" onclick="rtWhatIfDialog()" hidden>🤔 What if…</button><button class="btn" id="roSwapBtn" onclick="rsSwapOpen()" hidden>🔁 Swap shifts</button><button class="btn" id="roChangeBtn" onclick="rtOfferCover(roWeek)" hidden>✏️ Change this week</button><button class="btn" id="roPicBtn" onclick="rtSharePosted(roWeek)">🖼 Picture</button><button class="btn" id="roEditBtn" onclick="roToggleEdit()" hidden>✏️ Edit</button><button class="btn" id="roBellBtn" onclick="roToggleNotify()">🔔 Alerts</button></div>
     </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="shifts" onclick="showPanel('shifts')" hidden>Shift Tasks<span aria-hidden="true"> ›</span></button></nav>
     <div class="card ro-import" id="roImport" hidden>
       <div class="ro-card-hd"><b>Add the roster</b><span>The picture management sends, or a copy from Excel. <button class="ro-x" title="Close" onclick="roImportOpen(false)">✕</button></span></div>
       <label class="ri-drop" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="event.preventDefault();this.classList.remove('over');event.stopPropagation();roFromImage(event.dataTransfer.files[0])">
@@ -1896,6 +1916,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
       <div class="page-hd-left"><h1>Learn HotelOps</h1><p>Everything a new colleague needs: the basics, a shift step by step, and one short lesson per page. "Show me" points at the exact place.</p></div>
       <div class="page-hd-actions"><button class="btn" onclick="learnPrint()">🖨 Print guide</button></div>
     </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="standards" onclick="showPanel('standards')" hidden>Accor Standards<span aria-hidden="true"> ›</span></button></nav>
     <div class="ln-top">
       <div id="learnProgress" class="ln-progress"></div>
       <input id="learnSearch" type="search" placeholder="Search the guide… e.g. DTCM, passport, late check-out" oninput="learnFilter(this.value)"/>
@@ -1948,6 +1969,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
         <p>Look things up on shift · how this app works, ALL loyalty, ibis Styles brand, service culture, Tourism Dirham and guest registration</p>
       </div>
     </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="learn" onclick="showPanel('learn')" hidden>Learn HotelOps<span aria-hidden="true"> ›</span></button></nav>
     <div class="dtc-warn" style="margin-bottom:12px;background:rgba(90,180,232,.1);border-color:rgba(90,180,232,.35);font-size:.76rem;line-height:1.6;">
       ℹ️ Built from <b>public</b> Accor and Dubai information plus <b>this hotel's own practice</b> (from real DTCM reconciliations). It is not Accor's internal brand-standard manual: every card shows its source — when your Accor manual or hotel SOP says something different, <b>the manual wins</b>.
     </div>
@@ -2176,6 +2198,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
       <button class="btn rose"  onclick="clReset()">↺ New Night</button>
     </div>
   </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="shifts" onclick="showPanel('shifts')" hidden>Shift Tasks<span aria-hidden="true"> ›</span></button><button type="button" data-related-panel="handover-book" onclick="showPanel('handover-book')" hidden>Handover Book<span aria-hidden="true"> ›</span></button></nav>
 
   <!-- Progress bar -->
   <div class="prog-wrap" style="margin-bottom:16px;">
@@ -2277,6 +2300,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
       <button class="btn rose sm" onclick="ttClear()">✕ New Report</button>
     </div>
   </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="td-audit" onclick="showPanel('td-audit')" hidden>TD 30-Day Audit<span aria-hidden="true"> ›</span></button><button type="button" data-related-panel="dtcm" onclick="showPanel('dtcm')" hidden>DTCM Recon<span aria-hidden="true"> ›</span></button></nav>
     <details class="howto"><summary>❔ How to use this</summary><ol><li>Paste the Opera arrivals report into the box</li><li>Press <b>⚡ Parse Report</b></li><li>Rooms needing a date fixed in the TD portal are listed · <b>📋 Copy List</b> to take them with you</li></ol></details>
 
   <!-- ── UPLOAD STATE ── -->
@@ -2379,6 +2403,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
         <button class="btn rose" onclick="dtcClear()">✕ Clear</button>
       </div>
     </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="tourism" onclick="showPanel('tourism')" hidden>Tourism Tax<span aria-hidden="true"> ›</span></button><button type="button" data-related-panel="td-audit" onclick="showPanel('td-audit')" hidden>TD 30-Day Audit<span aria-hidden="true"> ›</span></button></nav>
 
     <details class="howto"><summary>❔ How to use this</summary><ol>
       <li>Drop the files below (or click a box): the DTCM <code>HotelTransactionReport_Dynamic.xml</code>, the Opera journal <code>finjrnlbytrans_….txt</code>, and optionally the tax report <code>finjrnlbytax_….txt</code> for the 30-night check. File names are recognised automatically.</li>
@@ -2506,6 +2531,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
         <button class="btn rose" onclick="tdaClear()">✕ Clear</button>
       </div>
     </div>
+    <nav class="ho-related" aria-label="Related pages" hidden><span>Related pages</span><button type="button" data-related-panel="dtcm" onclick="showPanel('dtcm')" hidden>DTCM Recon<span aria-hidden="true"> ›</span></button><button type="button" data-related-panel="tourism" onclick="showPanel('tourism')" hidden>Tourism Tax<span aria-hidden="true"> ›</span></button></nav>
     <details class="howto"><summary>❔ How to use this</summary>
 
         <div style="font-family:var(--mono);font-size:0.66rem;color:var(--text2);line-height:1.7;">
@@ -2608,17 +2634,17 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
 
       <div class="filter-row" id="tdaFilters" style="margin-bottom:14px;">
         <div class="fchip on" data-tdf="all"    onclick="tdaSetFilter('all',this)">All <span id="tdfc-all">0</span></div>
-        <div class="fchip"    data-tdf="excess" onclick="tdaSetFilter('excess',this)">🔴 Over-Charged <span id="tdfc-excess">0</span></div>
-        <div class="fchip"    data-tdf="verify" onclick="tdaSetFilter('verify',this)">⚠ Verify Name <span id="tdfc-verify">0</span></div>
-        <div class="fchip"    data-tdf="zero"   onclick="tdaSetFilter('zero',this)">⚪ Zero-Value Posting <span id="tdfc-zero">0</span></div>
-        <div class="fchip"    data-tdf="clean"  onclick="tdaSetFilter('clean',this)">✅ Correctly Stopped <span id="tdfc-clean">0</span></div>
+        <div class="fchip"    data-tdf="excess" onclick="tdaSetFilter('excess',this)">Overcharged <span id="tdfc-excess">0</span></div>
+        <div class="fchip"    data-tdf="verify" onclick="tdaSetFilter('verify',this)">Verify names <span id="tdfc-verify">0</span></div>
+        <div class="fchip"    data-tdf="zero"   onclick="tdaSetFilter('zero',this)">Zero-value postings <span id="tdfc-zero">0</span></div>
+        <div class="fchip"    data-tdf="clean"  onclick="tdaSetFilter('clean',this)">Correctly stopped <span id="tdfc-clean">0</span></div>
         <div class="search-wrap" style="margin-left:auto;">
           <span style="padding:0 8px;color:var(--text3);">⌕</span>
           <input type="text" id="tdaSearch" placeholder="Room or guest name…" oninput="tdaSetSearch(this.value)"/>
         </div>
       </div>
 
-      <div class="tbl-wrap">
+      <div class="tbl-wrap tda-wide" role="region" aria-label="Tourism Dirham audit results" tabindex="0">
         <table>
           <thead>
             <tr>
@@ -2634,10 +2660,11 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
           <tbody id="tdaTable"></tbody>
         </table>
       </div>
+      <div id="tdaResultCards" class="tda-result-cards"></div>
 
       <div style="margin-top:12px;font-family:var(--mono);font-size:0.62rem;color:var(--text3);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span>💡 Credit/adjust flagged nights in Opera, then</span>
-        <button class="btn gold sm" id="tdaCopyBtn" onclick="tdaCopyFlagged()">📋 Copy Flagged Rooms</button>
+        <span>Review flagged nights in Opera before making any correction.</span>
+        <button class="btn gold sm" id="tdaCopyBtn" onclick="tdaCopyFlagged()">Copy flagged rooms</button>
       </div>
     </div>
 
@@ -2651,12 +2678,16 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
       <h1>Arrivals Report Processor</h1>
       <p>Opera Cloud · Import report → scan → assign package codes → process day-by-day breakdown</p>
     </div>
-    <div class="page-hd-actions">
+    <div class="ho-work-actions">
+      <div class="ho-work-primary">
       <button class="btn gold"  onclick="apRun()">⚡ Process</button>
       <button class="btn mint"  onclick="apExportExcel()">⬇ Export Excel</button>
+      </div>
+      <details class="ho-work-more"><summary>More actions</summary><div class="ho-work-secondary">
       <button class="btn sky"   onclick="apSaveProfile()">💾 Save Profile</button>
       <button class="btn"       onclick="apLoadProfile()">📂 Load Profile</button>
       <button class="btn rose"  onclick="apResetAll()">✕ Clear</button>
+      </div></details>
     </div>
   </div>
     <details class="howto"><summary>❔ How to use this</summary><ol><li>Import the Opera Cloud arrivals report</li><li>Press <b>⚡ Process</b> — packages are scanned and codes assigned</li><li><b>⬇ Export Excel</b> when done · <b>💾 Save Profile</b> keeps your code settings for next time</li></ol></details>
@@ -2813,7 +2844,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
       </div>
     </div>
 
-    <div class="ap-tw">
+    <div class="ap-tw" role="region" aria-label="Day-by-day arrivals breakdown" tabindex="0">
       <table>
         <thead>
           <tr id="ap-thead-row">
@@ -2831,7 +2862,7 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
       </table>
     </div>
     <div style="font-size:11px;color:var(--text3);margin-top:8px;display:flex;align-items:center;gap:5px;">
-      ℹ Click a row to select · Click column headers to sort · Export Excel = full report download
+      Scroll the table for more columns. Select a day to copy its row, or export the full report.
     </div>
   </div>
 
@@ -3007,8 +3038,9 @@ var iv=setInterval(function(){if(done){clearInterval(iv);return;}var age=Date.no
     </div>
 
     <!-- Table -->
+    <p class="ho-table-guide" id="gmTableGuide">Scroll the table sideways to reach all fields and row actions.</p>
     <div class="gm-table-wrap">
-      <div class="gm-table-scroll">
+      <div class="gm-table-scroll ho-scroll-table" tabindex="0" role="region" aria-label="Guest Memory table" aria-describedby="gmTableGuide">
         <table class="gm-table">
           <thead>
             <tr>
@@ -4708,21 +4740,24 @@ document.addEventListener('DOMContentLoaded', () => {
     if (first) { lens.style.transition = 'none'; requestAnimationFrame(() => { lens.style.transition = ''; }); first = false; }
     lens.style.opacity = '1'; lens.style.width = a.offsetWidth + 'px'; lens.style.transform = `translateX(${a.offsetLeft}px)`;
   };
-  new MutationObserver(place).observe(nav, { subtree: true, attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(place).observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
   addEventListener('resize', place); setTimeout(place, 400);
 });
 
 function closeMobMore() {
   const drawer  = document.getElementById('mobMoreDrawer');
   const overlay = document.getElementById('mobMoreOverlay');
-  if (drawer)  drawer.style.display  = 'none';
+  const button = document.getElementById('mobMoreBtn');
+  const restoreFocus = drawer?.contains(document.activeElement);
+  if (drawer) drawer.style.display = 'none';
   if (overlay) overlay.style.display = 'none';
-  document.getElementById('mobMoreBtn')?.classList.remove('active');
+  button?.classList.remove('active');
+  button?.setAttribute('aria-expanded', 'false');
+  if (restoreFocus) button?.focus({ preventScroll: true });
 }
 function mobMoreFilter(q) {
   const w = String(q || '').toLowerCase().trim();
   document.querySelectorAll('#mobMoreDrawer .mob-more-item').forEach(b => {
-    if (b.id === 'mobAdminBtn' && b.dataset.hiddenByRole !== undefined) return;
     const KW = { dtcm: 'td tourism dirham recon reconcile dtcm xml', tourism: 'td tourism dirham portal date', 'td-audit': 'td 30 nights cap long stay',
       purpose: 'purpose stay email nationality origin', pipeline: 'neorcha excel adagio spreadsheet email all enroll scraper loyalty', noshow: 'no show na40 pdf',
       'fnb-handover': 'food beverage handover package journal meal print pdf', 'opera-scan': 'opera cloud scan automatic reports journal departures arrivals inhouse', immig: 'immigration passport police', 'inhouse-tally': 'vicas inhouse in-house', audit: 'pm rooms night audit excel',
@@ -4733,15 +4768,26 @@ function mobMoreFilter(q) {
     b.classList.toggle('mob-hide', !hit);
   });
 }
+function updateMobMoreResults(query) {
+  const msg = document.getElementById('mobMoreEmpty');
+  if (!msg) return;
+  msg.hidden = !String(query || '').trim() || [...document.querySelectorAll('#mobMoreDrawer .mob-more-item')].some(b => b.getClientRects().length);
+}
 function toggleMobMore() {
-  const drawer  = document.getElementById('mobMoreDrawer');
+  const drawer = document.getElementById('mobMoreDrawer');
   const overlay = document.getElementById('mobMoreOverlay');
-  const isOpen  = drawer.style.display !== 'none';
-  if (!isOpen) { const q = document.getElementById('mobMoreSearch'); if (q) { q.value = ''; mobMoreFilter(''); } }
+  if (!drawer || !overlay) return;
+  if (drawer.style.display !== 'none') { closeMobMore(); return; }
   try { navigator.vibrate && navigator.vibrate(8); } catch (_) {}
-  drawer.style.display  = isOpen ? 'none' : 'block';
-  overlay.style.display = isOpen ? 'none' : 'block';
-  document.getElementById('mobMoreBtn')?.classList.toggle('active', !isOpen);
+  drawer.style.display = overlay.style.display = 'block';
+  drawer.scrollTop = 0;
+  const q = document.getElementById('mobMoreSearch');
+  if (q) { q.value = ''; mobMoreFilter(''); }
+  updateMobMoreResults('');
+  const button = document.getElementById('mobMoreBtn');
+  button?.classList.add('active');
+  button?.setAttribute('aria-expanded', 'true');
+  document.getElementById('mobMoreClose')?.focus({ preventScroll: true });
 }
 
 // Sync sidebar badges → mobile nav badges
@@ -4894,6 +4940,8 @@ function clearImmig() {
   document.addEventListener('keydown', e => {
     // ── Always: Escape ──────────────────────────────────
     if (e.key === 'Escape') {
+      const more = document.getElementById('mobMoreDrawer');
+      if (more?.style.display === 'block' && !document.getElementById('hoThemePop') && !document.querySelector('.modal-bg.open')) { closeMobMore(); return; }
       // Cancel selection mode first
       if (typeof _selGroup !== 'undefined' && _selGroup) { depCancelSelect(); return; }
       // Close any open copy menu
@@ -4933,11 +4981,12 @@ function clearImmig() {
     }
 
     // Below here: skip if typing in an input
-    if (inInput()) return;
+    if (inInput() || e.target.closest?.('button,a,summary,[role=button]') && [' ', 'Enter'].includes(e.key)) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     const k = (e.key || '').toLowerCase();
     const panel = activePanel();
+    if (document.querySelector('.modal-bg.open, #mobMoreDrawer[style*="block"], #brSheet.open, #hoRunList.on')) return;
 
     // ── Panel navigation 1-9 ────────────────────────────
     if (PANEL_KEYS[e.key]) {
@@ -4981,6 +5030,7 @@ function clearImmig() {
       // Space — tick the first unticked step
       if (e.key === ' ') {
         e.preventDefault();
+        if (typeof myRoleDef === 'function' && !myRoleDef().canEditChecklist) return;
         const firstUndone = CL_STEPS.find(s => !clState.done.has(s.id) && !clState.skipped.has(s.id));
         if (firstUndone) { clToggle2(firstUndone.id); showKbToast('Step ticked ✓'); }
         return;
@@ -5005,6 +5055,7 @@ function clearImmig() {
       // N — new report (clear)
       if (k === 'n') {
         e.preventDefault();
+        if (typeof myRoleDef === 'function' && !myRoleDef().canClear) return;
         if (typeof nsClear === 'function') { nsClear(); showKbToast('No-show report cleared'); }
         return;
       }
@@ -5402,12 +5453,13 @@ async function appInit() {
 
 <!-- ── Global Search / Command Palette ── -->
 <div class="modal-bg" id="gsModal">
-  <div class="modal gs-modal">
-    <input id="gsInput" class="gs-input" placeholder="Search room number, guest name, checklist step, task…"
-           oninput="gsSearch(this.value)" onkeydown="gsKeyNav(event)" autocomplete="off"/>
+  <section class="modal gs-modal" role="dialog" aria-modal="true" aria-labelledby="gsTitle" onkeydown="if(event.key==='Escape'){event.stopPropagation();gsClose();}">
+    <header class="gs-head"><div><span>HOTELOPS</span><h2 id="gsTitle">Search</h2></div><button type="button" class="gs-close" data-shell-nav onclick="gsClose()" aria-label="Close search">×</button></header>
+    <div class="gs-field"><input id="gsInput" class="gs-input" type="search" aria-label="Search HotelOps" placeholder="Search pages, rooms or tasks…"
+           oninput="gsSearch(this.value)" onkeydown="gsKeyNav(event)" autocomplete="off"/></div>
     <div class="gs-results" id="gsResults"></div>
-    <div class="gs-footer">↑↓ navigate · ↵ select · Esc close</div>
-  </div>
+    <div class="gs-footer">↑ ↓ navigate · Enter open · Esc close</div>
+  </section>
 </div>
 
 <!-- ── Shift Handover Digest ── -->
@@ -5437,11 +5489,12 @@ async function appInit() {
 
 <!-- ── Keyboard shortcut cheat sheet ── -->
 <div class="modal-bg" id="kbModal" onclick="if(event.target===this)this.classList.remove('open')">
-  <div class="modal kb-modal">
+  <section class="modal kb-modal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
     <div class="kb-modal-head">
-      <h3>⌨ Keyboard Shortcuts</h3>
-      <button class="kb-close" onclick="document.getElementById('kbModal').classList.remove('open')">✕</button>
+      <h3>Keyboard shortcuts</h3>
+      <button class="kb-close" data-shell-nav aria-label="Close keyboard shortcuts" onclick="document.getElementById('kbModal').classList.remove('open')">✕</button>
     </div>
+    <div class="kb-primary"><button type="button" class="btn" data-shell-nav onclick="document.getElementById('kbModal').classList.remove('open');gsOpen()">Open Global Search</button><span>Ctrl / Cmd + K</span></div>
     <div class="kb-sections">
       <div class="kb-section">
         <div class="kb-section-title">Navigation</div>
@@ -5489,8 +5542,8 @@ async function appInit() {
         <div class="kb-row"><kbd>Esc</kbd><span>Close / cancel / back</span></div>
       </div>
     </div>
-    <div class="kb-footer">Shortcuts are disabled while typing in any input field.</div>
-  </div>
+    <div class="kb-footer">Single-key shortcuts pause while typing. Global Search still opens with Ctrl / Cmd + K.</div>
+  </section>
 </div>
 
 <!-- ── MOBILE BOTTOM NAV ── -->
@@ -5515,7 +5568,7 @@ async function appInit() {
     <span class="mob-nav-lbl">Checklist</span>
     <span class="mob-nav-badge" id="mob-badge-checklist"></span>
   </button>
-  <button class="mob-nav-btn" onclick="toggleMobMore()" id="mobMoreBtn">
+  <button class="mob-nav-btn" onclick="toggleMobMore()" id="mobMoreBtn" aria-expanded="false" aria-controls="mobMoreDrawer" aria-haspopup="dialog" data-shell-nav>
     <span class="mob-nav-icon">⋯</span>
     <span class="mob-nav-lbl">More</span>
   </button>
@@ -5523,23 +5576,16 @@ async function appInit() {
 
 <!-- Mobile "More" drawer -->
 <div class="mob-more-overlay" id="mobMoreOverlay" onclick="toggleMobMore()" style="display:none;" aria-hidden="true"></div>
-<div class="mob-more-drawer" id="mobMoreDrawer" style="display:none;" role="dialog" aria-label="All HotelOps features">
-
-  <!-- Header: title + Firebase dot + theme switcher -->
-  <div class="mob-drawer-header">
-    <span class="mob-drawer-title">All Features</span>
-    <div class="mob-drawer-status">
-      <div id="mobFbDot" class="mob-fb-dot"></div>
-      <span id="mobFbLabel" class="mob-fb-label">Connecting…</span>
-      <span id="mobVersionLabel" class="mob-fb-label" onclick="appForceUpdate()" style="cursor:pointer;text-decoration:underline;">—</span>
+<div class="mob-more-drawer" id="mobMoreDrawer" style="display:none;" role="dialog" aria-labelledby="mobMoreTitle">
+  <div class="mob-more-controls">
+    <div class="mob-drawer-header">
+      <h2 class="mob-drawer-title" id="mobMoreTitle">All features</h2>
+      <button class="mob-more-close" type="button" id="mobMoreClose" data-shell-nav onclick="closeMobMore()" aria-label="Close all features">×</button>
     </div>
-    <div class="mob-drawer-themes">
-      <button type="button" id="mobThemeBtn" class="login-theme-pick mob-theme-pick" onclick="hoThemeMenu(this)" aria-haspopup="menu" title="Change theme">🎨 Theme</button>
-    </div>
+    <button type="button" class="mob-more-global" data-shell-nav onclick="closeMobMore();gsOpen()">Search all HotelOps</button>
+    <div class="mob-more-search"><input id="mobMoreSearch" aria-label="Find a page" type="search" placeholder="Find a page…" oninput="mobMoreFilter(this.value);updateMobMoreResults(this.value)" autocomplete="off"></div>
   </div>
-
-  <!-- Find a page fast -->
-  <div class="mob-more-search"><input id="mobMoreSearch" type="search" placeholder="🔍 Find a page… (e.g. dtcm, purpose, no-show)" oninput="mobMoreFilter(this.value)" autocomplete="off"></div>
+  <p class="mob-more-empty" id="mobMoreEmpty" role="status" hidden>No matching pages. Try a different search.</p>
 
   <!-- Scrollable panel grid -->
   <div class="mob-more-grid">
@@ -5645,8 +5691,19 @@ async function appInit() {
     </button>
   </div>
 
+  <div class="mob-more-meta">
+    <div class="mob-drawer-status">
+      <div id="mobFbDot" class="mob-fb-dot"></div>
+      <span id="mobFbLabel" class="mob-fb-label">Connecting…</span>
+      <span id="mobVersionLabel" class="mob-fb-label" onclick="appForceUpdate()" style="cursor:pointer;text-decoration:underline;">—</span>
+    </div>
+    <div class="mob-drawer-themes">
+      <button type="button" id="mobThemeBtn" class="login-theme-pick mob-theme-pick" onclick="hoThemeMenu(this)" aria-haspopup="menu" title="Change theme">🎨 Theme</button>
+    </div>
+  </div>
   <!-- Utility strip: feedback · export · import · sign out -->
   <div class="mob-util-strip">
+    <button type="button" class="mob-util-btn" data-shell-nav onclick="closeMobMore();document.getElementById('kbModal').classList.add('open')">Keyboard shortcuts</button>
     <button class="mob-util-btn" id="mobInstallBtn" style="display:none;" onclick="closeMobMore();ipOpen(true)">📲 Install app</button>
     <button class="mob-util-btn" onclick="closeMobMore();wnOpen(true)">✨ What's new</button>
     <button class="mob-util-btn" onclick="openFeedback();closeMobMore()">💬 Feedback</button>

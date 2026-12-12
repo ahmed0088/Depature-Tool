@@ -73,7 +73,7 @@ function hoApplyIcons(root = document) {
   root.querySelectorAll('.nav-item:not([data-panel]) .nav-icon, .mob-more-item:not([data-panel]) .mob-item-icon, .mob-nav-btn:not([data-panel]) .mob-nav-icon').forEach(el => {
     if (el.dataset.hoIc) return;
     const t = (el.parentElement.textContent || '').toLowerCase();
-    const k = /skip/.test(t) ? 'skipclean' : /more/.test(t) ? 'more' : /team/.test(t) ? 'team' : /report/.test(t) ? 'reports' : /memory/.test(t) ? 'guestmem' : null;
+    const k = /skip/.test(t) ? 'skipclean' : /more/.test(t) ? 'more' : /ai chat/.test(t) ? 'feedback' : /automations/.test(t) ? 'settings' : /team/.test(t) ? 'team' : /report/.test(t) ? 'reports' : /memory/.test(t) ? 'guestmem' : null;
     if (k) { el.dataset.hoIc = '1'; el.innerHTML = HOX_ICONS[k]; }
   });
   // top bar buttons, matched by their tooltip
@@ -127,8 +127,87 @@ function hoBrand() {
   hoApplyIcons();
 }
 
+// ── Phone top bar: logo, the two buttons used all shift, one ⋯ sheet ────────
+// The top bar's action row used to run off the right edge of a narrow phone,
+// so the buttons at the end (Settings, Search, backup…) could not be tapped.
+// On a phone the bar keeps the logo, Team chat and WhatsApp; every other
+// action moves into a labelled "More actions" sheet, one tap away, with no
+// sideways swiping. Items are MOVED, not copied: their own handlers, unread
+// badges and live states (Away, connection, version) keep working, and items
+// hidden by role or preference stay hidden inside the sheet too. On desktop
+// widths everything stays in the bar exactly as before.
+function hoTbMoreSetup() {
+  const right = document.querySelector('.topbar .topbar-right');
+  if (!right || document.getElementById('tbMoreBtn') || window.__HO_TBMORE_OFF) return;
+  const KEEP = ['tcBtn', 'tbWhatsApp'];
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.id = 'tbMoreBtn'; btn.className = 'icon-round tb-more-btn';
+  btn.title = 'More actions'; btn.setAttribute('aria-label', 'More actions');
+  btn.setAttribute('aria-haspopup', 'menu'); btn.setAttribute('aria-expanded', 'false');
+  btn.innerHTML = '<svg class="ho-ic" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.1"/><circle cx="12" cy="12" r="2.1"/><circle cx="19" cy="12" r="2.1"/></svg>';
+  const panel = document.createElement('div');
+  panel.id = 'tbMorePanel'; panel.className = 'tb-more-panel'; panel.setAttribute('role', 'menu'); panel.hidden = true;
+  document.body.appendChild(panel);
+  const mq = window.matchMedia ? window.matchMedia('(max-width: 768px)') : { matches: false };
+  const labelOf = el => {
+    if (el.id === 'authUserPill') return (el.querySelector('.pill-name')?.textContent || 'Your account').trim();
+    const t = (el.title || el.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim();
+    return (t.split(/\s*[:—(]/)[0] || el.textContent || '').trim();
+  };
+  const close = () => { if (!panel.hidden) { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); } };
+  const refresh = () => {
+    for (const row of panel.children) {
+      const el = row.firstElementChild; if (!el) continue;
+      const lab = row.querySelector('.tb-more-label');
+      if (lab) { const t = labelOf(el); lab.textContent = t; row.style.display = t ? '' : 'none'; }
+      if (window.getComputedStyle(el).display === 'none' || el.hidden) row.style.display = 'none';
+    }
+  };
+  const open = () => {
+    const r = right.getBoundingClientRect();
+    panel.style.top = Math.round(r.bottom + 6) + 'px';
+    panel.hidden = false; btn.setAttribute('aria-expanded', 'true'); refresh();
+  };
+  const reconcile = () => {
+    if (mq.matches) {
+      if (btn.parentNode !== right) right.appendChild(btn);
+      for (const el of [...right.children]) {
+        if (el === btn || KEEP.includes(el.id) || el.classList.contains('tb-more-row')) continue;
+        if (el._tbHome === undefined) el._tbHome = el.nextSibling;
+        const row = document.createElement('div'); row.className = 'tb-more-row';
+        row.appendChild(el);
+        const lab = document.createElement('span'); lab.className = 'tb-more-label'; lab.textContent = labelOf(el);
+        row.appendChild(lab);
+        panel.appendChild(row);
+      }
+    } else {
+      close();
+      for (const row of [...panel.children]) {
+        const el = row.firstElementChild;
+        if (el) right.insertBefore(el, el._tbHome && el._tbHome.parentNode === right ? el._tbHome : null);
+        row.remove();
+      }
+      btn.remove();
+    }
+  };
+  btn.addEventListener('click', () => { if (panel.hidden) open(); else close(); });
+  panel.addEventListener('click', e => {
+    const row = e.target.closest('.tb-more-row'); if (!row) return;
+    const el = row.firstElementChild; if (!el) return;
+    if (!row.querySelector('.theme-switcher')) close();   // the theme menu opens from its own button, anchored where it is
+    if (e.target === row || e.target.classList.contains('tb-more-label')) el.click();
+  });
+  document.addEventListener('pointerdown', e => { if (!panel.hidden && !panel.contains(e.target) && !btn.contains(e.target)) close(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  new MutationObserver(reconcile).observe(right, { childList: true });
+  if (mq.addEventListener) mq.addEventListener('change', reconcile);
+  window.addEventListener('resize', () => { if (!panel.hidden) { const r = right.getBoundingClientRect(); panel.style.top = Math.round(r.bottom + 6) + 'px'; } });
+  reconcile();
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   hoBrand();
+  hoTbMoreSetup();
   // pages that rebuild their menus later (role filtering, More drawer)
   setTimeout(hoApplyIcons, 1500);
   setTimeout(hoApplyIcons, 4000);

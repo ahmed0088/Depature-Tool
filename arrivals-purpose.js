@@ -599,7 +599,7 @@ function arrRender() {
   const tbody = document.getElementById('arrTable'); if (!tbody) return;
   if (!arrGuests.length) {
     tbody.innerHTML = '<tr><td colspan="10" style="text-align:center;padding:36px;font-family:var(--mono);font-size:0.7rem;color:var(--text3);">No arrivals loaded. Paste Opera data or upload a file above.</td></tr>';
-    arrKpiUpdate(); return;
+    arrRenderCards([]); arrKpiUpdate(); return;
   }
   tbody.innerHTML = filtered.map(g => {
     const i = arrGuests.indexOf(g);
@@ -657,29 +657,31 @@ function arrRender() {
 // Phones: a compact list — one line per guest (room, name, what is missing,
 // purpose). Tap the line to open the guest and edit everything.
 const _pcOpen = new Set();
-const _PC_HEAD = '<div class="pc-head"><span>Room</span><span>Guest</span><span>Missing</span><span>Purpose</span></div>';
+function hoToggleGuestTable(button) {
+  const panel = button.closest('.panel');
+  const table = panel.classList.toggle('ho-show-guest-table');
+  button.setAttribute('aria-pressed', String(table));
+  button.textContent = table ? 'Show cards' : 'Show table';
+}
 const _pcKey = (kind, g) => kind + ':' + (g.conf || '') + ':' + (g.room || '') + ':' + (g.name || '');
-const _PC_NEXT = { Business: 'Leisure', Leisure: 'Flight', Flight: 'Business' };
-function _pcRowHead(kind, i, g, flags, purposeFn) {
-  const key = _pcKey(kind, g);
-  const open = _pcOpen.has(key);
+function _pcRowHead(kind, i, g, flags) {
+  const key = _pcKey(kind, g), open = _pcOpen.has(key);
   const p = g.purpose || 'Business';
+  const detailId = 'pc-' + kind + '-' + i;
   return `<div class="pc-card pc-row ${p === 'Leisure' ? 'leisure' : p === 'Flight' ? 'flight' : ''} ${open ? 'open' : ''}" data-k="${escapeHtml(key)}">
-    <div class="pc-line" onclick="pcToggle(this)">
-      <span class="pc-room">${escapeHtml(g.room || '—')}</span>
-      <span class="pc-mid"><span class="pc-name">${escapeHtml(g.name || '')}</span>
-      </span>
-      <span class="pc-flags">${flags.length ? flags.map(x => `<i title="No ${x.split(' ')[1]}">${x.split(' ')[0]}</i>`).join('') : '<i class="ok" title="Complete">✓</i>'}</span>
-      <button class="pc-pill ${p.toLowerCase()}" title="Tap to change: Business → Leisure → Flight"
-        onclick="event.stopPropagation();${purposeFn}(${i},'${_PC_NEXT[p] || 'Business'}')">${p[0]}</button>
-      <span class="pc-chev">›</span>
-    </div>`;
+    <button type="button" class="pc-line" data-shell-nav aria-expanded="${open}" aria-controls="${detailId}" onclick="pcToggle(this)">
+      <span class="pc-room">Room ${escapeHtml(g.room || '—')}</span>
+      <span class="pc-mid"><span class="pc-name">${escapeHtml(g.name || 'Name not recorded')}</span>
+        <span class="pc-flags">${flags.length ? 'Missing: ' + escapeHtml(flags.join(', ')) : 'Details complete'}</span></span>
+      <span class="pc-pill ${p.toLowerCase()}">${escapeHtml(p)}</span><span class="pc-chev" aria-hidden="true">›</span>
+    </button>`;
 }
 function pcToggle(el) {
   const card = el.closest('.pc-row');
   const k = card.dataset.k;
   if (_pcOpen.has(k)) _pcOpen.delete(k); else _pcOpen.add(k);
   card.classList.toggle('open');
+  el.setAttribute('aria-expanded', String(card.classList.contains('open')));
 }
 
 // Phones: one card per arriving guest instead of the 10-column table
@@ -692,13 +694,13 @@ function arrRenderCards(list) {
     <label class="pc-f"><span>${label}</span>
       <input type="${type}" value="${escapeHtml(arrGuests[i][key] || '')}" ${extra}
         oninput="arrGuests[${i}].${key}=this.value" onblur="debounceSaveArrivals()"></label>`;
-  box.innerHTML = _PC_HEAD + list.map(g => {
+  box.innerHTML = list.map(g => {
     const i = arrGuests.indexOf(g);
     const srcCat = sourceCategory(g.source);
     const noEmail = !g.email || !String(g.email).includes('@');
-    const flags = [noEmail ? '✉️ email' : '', !g.nat ? '🌍 nationality' : ''].filter(Boolean);
-    return `${_pcRowHead('arr', i, g, flags, 'arrChangePurpose')}
-      <div class="pc-more">
+    const flags = [noEmail ? 'email' : '', !g.nat ? 'nationality' : ''].filter(Boolean);
+    return `${_pcRowHead('arr', i, g, flags)}
+      <div class="pc-more" id="pc-arr-${i}">
       <div class="pc-seg">${['Business', 'Leisure', 'Flight'].map(p =>
         `<button class="${g.purpose === p ? 'on' : ''}" onclick="arrChangePurpose(${i},'${p}')">${p}</button>`).join('')}</div>
       <div class="pc-grid">
@@ -1034,7 +1036,7 @@ function purposeRender() {
         <button class="btn gold" onclick="openAddGuest('purpose')" style="font-size:0.72rem;">+ Add Guest Manually</button>
       </div>
     </td></tr>`;
-    purposeKpiUpdate(); return;
+    purposeRenderCards([]); purposeKpiUpdate(); return;
   }
   // Every row and export use the same saved Opera business day.
   const _dayName = _purposeDay().toLocaleDateString('en-GB', { weekday: 'long', timeZone:'UTC' });
@@ -1122,12 +1124,12 @@ function purposeRenderCards(list) {
     <label class="pc-f"><span>${label}</span>
       <input type="${type}" value="${escapeHtml(purposeGuests[i][key] || '')}" ${extra}
         oninput="purposeGuests[${i}].${key}=this.value" onblur="debounceSavePurpose()"></label>`;
-  box.innerHTML = _PC_HEAD + list.map(g => {
+  box.innerHTML = list.map(g => {
     const i = purposeGuests.indexOf(g);
     const srcCat = sourceCategory(g.source);
-    const flags = [!g.email || !String(g.email).includes('@') ? '✉️ email' : '', !g.nat ? '🌍 nationality' : '', !g.originOfTravel ? '🧭 origin' : ''].filter(Boolean);
-    return `${_pcRowHead('pur', i, g, flags, 'purposeChangePurpose')}
-      <div class="pc-more">
+    const flags = [!g.email || !String(g.email).includes('@') ? 'email' : '', !g.nat ? 'nationality' : '', !g.originOfTravel ? 'origin' : ''].filter(Boolean);
+    return `${_pcRowHead('pur', i, g, flags)}
+      <div class="pc-more" id="pc-pur-${i}">
       <div class="pc-seg">${['Business', 'Leisure', 'Flight'].map(p =>
         `<button class="${g.purpose === p ? 'on' : ''}" onclick="purposeChangePurpose(${i},'${p}')">${p}</button>`).join('')}</div>
       <div class="pc-grid">

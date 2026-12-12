@@ -319,7 +319,7 @@ function tdaRenderKpis() {
     <div class="kpi rose"><div class="kpi-accent"></div><div class="kpi-label">Rooms Over-Charged</div><div class="kpi-val">${flagged.length}</div></div>
     <div class="kpi amber"><div class="kpi-accent"></div><div class="kpi-label">Excess Nights</div><div class="kpi-val">${totalExcessNights}</div></div>
     <div class="kpi gold"><div class="kpi-accent"></div><div class="kpi-label">Excess AED</div><div class="kpi-val">${totalExcessAmount.toLocaleString()}</div></div>
-    <div class="kpi sky"><div class="kpi-accent"></div><div class="kpi-label">⚠ Verify Name</div><div class="kpi-val">${verify}</div></div>
+    <div class="kpi sky"><div class="kpi-accent"></div><div class="kpi-label">Verify names</div><div class="kpi-val">${verify}</div></div>
   `;
 }
 
@@ -356,18 +356,18 @@ function tdaRender() {
   document.getElementById('tdaTable').innerHTML = rows.map(r => {
     let verdict;
     if (r.excessNights > 0) {
-      verdict = `<span style="font-family:var(--mono);font-size:0.62rem;font-weight:700;color:var(--rose);background:rgba(240,107,122,0.08);border:1px solid rgba(240,107,122,0.3);border-radius:6px;padding:3px 8px;white-space:nowrap;">🔴 ${r.excessNights} night${r.excessNights > 1 ? 's' : ''} · AED ${r.excessAmount.toFixed(0)}</span>`;
+      verdict = `<span style="font-family:var(--mono);font-size:0.62rem;font-weight:700;color:var(--rose);background:rgba(240,107,122,0.08);border:1px solid rgba(240,107,122,0.3);border-radius:6px;padding:3px 8px;white-space:nowrap;">${r.excessNights} night${r.excessNights > 1 ? 's' : ''} · AED ${r.excessAmount.toFixed(0)}</span>`;
     } else if (r.wasManuallyFixed) {
-      verdict = `<span style="font-family:var(--mono);font-size:0.62rem;font-weight:700;color:var(--mint);background:rgba(80,200,150,0.08);border:1px solid rgba(80,200,150,0.3);border-radius:6px;padding:3px 8px;white-space:nowrap;">🟢 Already corrected in Opera</span>`;
+      verdict = `<span style="font-family:var(--mono);font-size:0.62rem;font-weight:700;color:var(--mint);background:rgba(80,200,150,0.08);border:1px solid rgba(80,200,150,0.3);border-radius:6px;padding:3px 8px;white-space:nowrap;">Already corrected in Opera</span>`;
     } else if (r.zeroNights > 0) {
-      verdict = `<span style="font-family:var(--mono);font-size:0.62rem;font-weight:700;color:var(--text3);background:rgba(255,255,255,0.04);border:1px dashed var(--border-2,rgba(255,255,255,0.15));border-radius:6px;padding:3px 8px;white-space:nowrap;">⚪ ${r.zeroNights} night${r.zeroNights > 1 ? 's' : ''} posted at AED 0 — no charge to fix</span>`;
+      verdict = `<span style="font-family:var(--mono);font-size:0.62rem;font-weight:700;color:var(--text3);background:rgba(255,255,255,0.04);border:1px dashed var(--border-2,rgba(255,255,255,0.15));border-radius:6px;padding:3px 8px;white-space:nowrap;">${r.zeroNights} night${r.zeroNights > 1 ? 's' : ''} posted at AED 0 — no charge to fix</span>`;
     } else if (!r.hasOperaData) {
       verdict = `<span style="font-family:var(--mono);font-size:0.6rem;color:var(--text3);">— no Opera TD data for this room in range</span>`;
     } else {
-      verdict = `<span style="font-family:var(--mono);font-size:0.62rem;font-weight:700;color:var(--mint);background:rgba(80,200,150,0.08);border:1px solid rgba(80,200,150,0.3);border-radius:6px;padding:3px 8px;white-space:nowrap;">✅ Correctly stopped</span>`;
+      verdict = `<span style="font-family:var(--mono);font-size:0.62rem;font-weight:700;color:var(--mint);background:rgba(80,200,150,0.08);border:1px solid rgba(80,200,150,0.3);border-radius:6px;padding:3px 8px;white-space:nowrap;">Correctly stopped</span>`;
     }
     const nameFlag = !r.nameMatch
-      ? `<div style="font-family:var(--mono);font-size:0.56rem;color:var(--sky);margin-top:3px;">⚠ verify — names don't overlap</div>`
+      ? `<div style="font-family:var(--mono);font-size:0.56rem;color:var(--sky);margin-top:3px;">Verify: names don't overlap</div>`
       : '';
     const statusTag = r.inHouse
       ? `<span style="font-family:var(--mono);font-size:0.56rem;color:var(--mint);">● in-house</span>`
@@ -383,6 +383,15 @@ function tdaRender() {
       <td>${verdict}</td>
     </tr>`;
   }).join('') || `<tr><td colspan="7" style="text-align:center;padding:24px;font-family:var(--mono);font-size:0.7rem;color:var(--text3);">No rows match this filter</td></tr>`;
+  const cards = document.getElementById('tdaResultCards');
+  if (cards) cards.innerHTML = rows.map(r => {
+    const flagged = r.excessNights > 0;
+    const status = flagged ? `${r.excessNights} excess ${r.excessNights === 1 ? 'night' : 'nights'} · AED ${r.excessAmount.toFixed(0)}` : r.wasManuallyFixed ? 'Already corrected in Opera' : r.zeroNights > 0 ? `${r.zeroNights} posted at AED 0 · no charge to fix` : !r.hasOperaData ? 'No Opera TD data in range' : 'Correctly stopped';
+    return `<article class="tda-result-card${flagged ? ' flagged' : ''}"><div class="tda-result-title"><h3>Room ${escapeHtml(r.room)}</h3><strong>${escapeHtml(status)}</strong></div>
+      <p>Cap date <b>${escapeHtml(tdaFmtDate(r.capDate))}</b> · ${r.inHouse?'In-house':'Checked out'}${!r.nameMatch?' · Verify names':''}</p>
+      <details><summary>Compare report details</summary><dl><div><dt>DTCM name</dt><dd>${escapeHtml(r.dtcmName||'Not recorded')}</dd></div><div><dt>Opera name</dt><dd>${escapeHtml(r.operaName||'Not recorded')}</dd></div><div><dt>DTCM fees</dt><dd>${r.dtcmNights} nights · AED ${r.dtcmFees.toFixed(0)}</dd></div><div><dt>Check-in</dt><dd>${escapeHtml(tdaFmtDate(r.checkIn))}</dd></div></dl></details></article>`;
+  }).join('') || '<p class="tda-result-card">No rows match this filter.</p>';
+
 }
 
 function tdaCopyFlagged() {

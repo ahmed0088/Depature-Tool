@@ -124,7 +124,7 @@
   function mount() {
     D.querySelectorAll('.panel[id^="panel-"]').forEach(p => {
       const id = p.id.slice(6); if (id === 'settings' || p.querySelector(':scope [data-pgs-open]')) return;
-      let host = p.querySelector('.page-hd-actions');
+      let host = p.querySelector('.ho-work-primary, .page-hd-actions');
       const hd = p.querySelector('.page-hd');
       if (!host && hd) { host = D.createElement('div'); host.className = 'page-hd-actions'; hd.appendChild(host); }
       const b = D.createElement('button'); b.type = 'button'; b.className = 'btn pgs-open'; b.dataset.pgsOpen = id; b.title = 'Settings for this page'; b.setAttribute('aria-label', 'Settings for this page'); b.textContent = '⚙️';

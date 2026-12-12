@@ -288,7 +288,7 @@ function row(m){
  return `<div class="olm-row${m.unread?' unread':''}${imp?' imp':''}${open?' open':''}" data-olm-key="${esc(k)}" role="button" tabindex="0">
   <span class="olm-udot" aria-hidden="true"></span>
   <div class="olm-ava" aria-hidden="true">${esc(initials(m.sender))}</div>
-  <div class="olm-body"><div class="olm-top"><span class="olm-sender">${esc(m.sender)}</span><button class="olm-pin${pinned(m)?' on':''}" type="button" data-olm-pin="${esc(k)}" title="${pinned(m)?'Unpin':'Pin to top'}" aria-label="${pinned(m)?'Unpin this mail':'Pin this mail to the top'}">📌</button><span class="olm-time">${esc(m.timeText||'')}</span></div>
+  <div class="olm-body"><div class="olm-top"><span class="olm-sender">${esc(m.sender)}</span><button class="olm-pin${pinned(m)?' on':''}" type="button" data-olm-pin="${esc(k)}" title="${pinned(m)?'Unpin':'Pin to top'}" aria-label="${pinned(m)?'Unpin this mail':'Pin this mail to the top'}">${pinned(m)?'★':'☆'}</button><span class="olm-time">${esc(m.timeText||'')}</span></div>
   <div class="olm-subject">${imp?'<span class="olm-star" title="Important">★</span> ':''}${esc(m.subject||'(no subject)')}</div>
   ${m.preview?`<div class="olm-preview"${open?' style="-webkit-line-clamp:6"':''}>${esc(m.preview)}</div>`:''}
   ${chips.length?`<div class="olm-flags">${chips.map(c=>`<span class="olm-flag">${c}</span>`).join('')}</div>`:''}
@@ -358,7 +358,7 @@ function paintInner(){
  }
  if(note){
   const t=S.last&&(S.last.finishedAt||S.last.updatedAt);
-  note.textContent=S.last&&S.last.state==='done'?`Last read ${stamp(t)} · reads itself every 30 min · marked or archived only when you tap`:(S.last&&S.last.note)||'Your inbox appears here after the first read';
+  note.textContent=S.last&&S.last.state==='done'?`Last read ${stamp(t)} · ${autoEnabled ? 'auto-read every 30 min' : 'manual read on this page'} · marked or archived only when you tap`:(S.last&&S.last.note)||'Your inbox appears here after the first read';
  }
  const sumBox=el('olmSummary');
  if(sumBox){

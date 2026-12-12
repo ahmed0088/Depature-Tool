@@ -217,12 +217,18 @@
     if (e.shiftKey && (D.activeElement === first || !w.contains(D.activeElement))) { e.preventDefault(); last?.focus(); }
     else if (!e.shiftKey && (D.activeElement === last || !w.contains(D.activeElement))) { e.preventDefault(); first?.focus(); }
   }
+  // Navigation is to the tool, never to a historical property's live run.
+  const HISTORY_TOOL = { enrol: 'pipeline', neorcha: 'neorcha' };
+  const toolFor = r => {
+    const id = HISTORY_TOOL[r.kind];
+    return !!id && !!D.getElementById('panel-' + id) && W.hoPanelAllowed?.(id) === true ? id : '';
+  };
   function list(focus) {
     let w = D.getElementById('hoRunList');
     if (!w) {
       w = D.createElement('div'); w.id = 'hoRunList'; w.className = 'hrl'; D.body.appendChild(w);
       w.innerHTML = `<div class="hrl-bg" data-hrl-x="1"></div><section class="hrl-card" role="dialog" aria-modal="true" aria-label="Cloud run history">
-        <header class="hrl-h"><span class="hrl-ic">🗂</span><div><b>Cloud run history</b><small>Results, dates and activity · Dubai time</small></div><button type="button" class="hrl-close" data-hrl-x="1" aria-label="Close">✕</button></header>
+        <header class="hrl-h"><div class="hrl-heading"><span class="hrl-kicker">AUTOMATIONS</span><h2>Cloud run history</h2><small>Neorcha, Guest enrolment, IN-Gauge and Manual sales · Dubai time</small></div><button type="button" class="hrl-close" data-hrl-x="1" aria-label="Close">✕</button></header>
         <div class="hrl-filters"><nav aria-label="Run view"><button data-view="history">History</button><button data-view="active">Active</button><button data-view="all">All</button></nav>
         <div class="hrl-bar"><input type="search" data-filter="q" maxlength="80" placeholder="Search run, hotel or person" aria-label="Find a run" autocomplete="off"><button type="button" class="hrl-fbtn" data-hrl-filters aria-expanded="false">Filters</button></div>
         <div class="hrl-quick"><button data-days="1">Today</button><button data-days="7">7 days</button><button data-days="30">30 days</button><button data-days="0">All dates</button></div>
@@ -238,6 +244,7 @@
         if (e.target.closest('[data-refresh]')) return reconcile(true);
         const fb = e.target.closest('[data-hrl-filters]'); if (fb) { const m = w.querySelector('.hrl-more'); m.hidden = !m.hidden; fb.setAttribute('aria-expanded', String(!m.hidden)); return; }
         if (e.target.closest('[data-reset]')) { Object.assign(FILTER,{from:'',to:'',kind:'',outcome:'',q:'',limit:30}); syncFilters(); renderHistory(true); return; }
+        const tool = e.target.closest('[data-hrl-tool]'); if (tool) { const r = RUNS[tool.dataset.hrlTool]; const id = r && toolFor(r); if (id && typeof W.showPanel === 'function') { closeHistory(); W.showPanel(id); } return; }
         const o = e.target.closest('[data-hrl-open]'); if (o) { const r = RUNS[o.dataset.hrlOpen]; if (r && active(r) && latest(r.kind) === r) { unhide(r.tag); closeHistory(); KINDS[r.kind].open(); setTimeout(paint, 50); } }
       });
       w.addEventListener('change', e => { const k = e.target.dataset.filter; if (['from','to','kind','outcome'].includes(k)) { FILTER[k] = e.target.value; FILTER.limit = 30; renderHistory(true); } });
@@ -264,17 +271,25 @@
     w.querySelectorAll('[data-filter=from],[data-filter=to]').forEach(el=>el.setAttribute('aria-invalid',String(invalidDates)));
     const count = w.querySelector('[data-history-count]'); if (count) count.textContent = FILTER.from && FILTER.to && FILTER.from > FILTER.to ? 'Choose an end date after the start date.' : filtered.length+' run'+(filtered.length===1?'':'s');
     const body = w.querySelector('[data-history-results]'); if (!body) return;
+    const names = {run:'Running',done:'Finished',error:'Failed',stopped:'Cancelled',unconfirmed:'Unconfirmed'};
+    let lastDate = '';
     const html = filtered.slice(0,FILTER.limit).map(r=>{
       const st = status(r), running = st === 'run', end = +r.finishedAt || (terminal(r) ? +r.at : 0);
-      const names = {run:'Running',done:'Finished',error:'Failed',stopped:'Cancelled',unconfirmed:'Unconfirmed'};
       const note = st === 'unconfirmed' ? 'No final result received. Verify the outcome before retrying.' : r.note || '';
-      return `<article class="hrl-run ${st}${focus===r.tag?' focus':''}"><div class="hrl-main"><div class="hrl-title"><b>${esc(operation(r))}</b><span class="hrl-status">${names[st]}</span></div>
-      <span class="hrl-meta">#${esc(r.no || '—')} · ${esc(r.hotel || 'Hotel not recorded')}${r.account?' · '+esc(r.account):''}${r.by?' · '+esc(r.by):''}</span>
-      ${end ? `<span class="hrl-meta">${esc(when(r.started || r.at))} → ${esc(when(end))} · ${esc(dur((end-r.started)/1000))}</span>` : running ? `<span class="hrl-meta">Started ${esc(when(r.started || r.at))} · <time data-history-time="${esc(r.tag)}">${dur((Date.now()-r.started)/1000)}</time></span>` : `<span class="hrl-meta">Started ${esc(when(r.started || r.at))} · ${r.workflowEnded?'workflow ended '+esc(when(r.workflowEnded)):'end not confirmed'}</span>`}
-      ${r.from?`<span class="hrl-meta">Dates ${esc(r.from)}${r.to && r.to!==r.from?' → '+esc(r.to):''}</span>`:''}
-      ${summary(r)?`<span class="hrl-res">${esc(summary(r))}</span>`:''}<span class="hrl-note">${esc(note)}</span>
-      ${st==='unconfirmed' && r.note ? `<details><summary>Last reported activity</summary><span class="hrl-note">${esc(r.note)}</span></details>`:''}
-      <span class="hrl-act">${running && latest(r.kind)===r?`<button type="button" class="btn sm gold" data-hrl-open="${esc(r.tag)}">Open live window</button>`:''}${/^https:\/\/github\.com\//.test(r.url||'')?`<a class="btn sm" href="${esc(r.url)}" target="_blank" rel="noopener">GitHub ↗</a>`:''}</span></div></article>`;
+      const date = day(r.started || r.at) || 'unknown', start = +r.started || +r.at, tool = toolFor(r);
+      const heading = lastDate === date ? '' : `<h3 class="hrl-section">${date === 'unknown' ? 'Date not recorded' : esc(new Date(start).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Dubai'}))}</h3>`;
+      lastDate = date;
+      return `${heading}<article class="hrl-run ${st}${focus===r.tag?' focus':''}"><div class="hrl-main">
+        <div class="hrl-title"><div><span class="hrl-id">RUN #${esc(r.no || '—')}</span><h4>${esc(operation(r))}</h4></div><span class="hrl-status">${names[st]}</span></div>
+        <strong class="hrl-property">${esc(r.hotel || 'Hotel not recorded')}</strong>
+        ${r.account || r.by ? `<span class="hrl-meta">${[r.account,r.by].filter(Boolean).map(esc).join(' · ')}</span>` : ''}
+        ${summary(r)?`<span class="hrl-res">${esc(summary(r))}</span>`:''}
+        ${note?`<span class="hrl-note">${esc(note)}</span>`:''}
+        <div class="hrl-timing">${end ? `<span>Started ${esc(when(start))}</span><span>Ended ${esc(when(end))}${+r.started > 0 && end >= +r.started ? ' · ' + esc(dur((end-r.started)/1000)) : ''}</span>` : running ? `<span>Started ${esc(when(start))}</span>${+r.started > 0 ? `<time data-history-time="${esc(r.tag)}">${dur((Date.now()-r.started)/1000)}</time>` : ''}` : `<span>Started ${esc(when(start))}</span><span>${r.workflowEnded?'Workflow ended '+esc(when(r.workflowEnded)):'End not confirmed'}</span>`}
+        ${r.from?`<span>Report dates ${esc(r.from)}${r.to && r.to!==r.from?' to '+esc(r.to):''}</span>`:''}</div>
+        ${st==='unconfirmed' && r.note ? `<details><summary>Last reported activity</summary><span class="hrl-note">${esc(r.note)}</span></details>`:''}
+        <span class="hrl-act">${running && latest(r.kind)===r?`<button type="button" class="btn sm gold" data-hrl-open="${esc(r.tag)}">Open live window</button>`:''}${!running && tool ? `<button type="button" class="btn sm" title="Open tool only; this does not select the historical property or start a run" data-hrl-tool="${esc(r.tag)}">Go to tool</button>`:''}${/^https:\/\/github\.com\//.test(r.url||'')?`<a class="btn sm" href="${esc(r.url)}" target="_blank" rel="noopener">GitHub ↗</a>`:''}</span>
+      </div></article>`;
     }).join('')+(filtered.length>FILTER.limit?'<button type="button" data-more>Load more runs</button>':'') || '<div class="hrl-empty">No runs match these filters.</div>';
     if (force || body._key !== html.replace(/<time[^>]*>.*?<\/time>/g,'')) { body.innerHTML = html; body._key = html.replace(/<time[^>]*>.*?<\/time>/g,''); }
     if (focus) body.querySelector('.focus')?.scrollIntoView({block:'nearest'});

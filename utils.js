@@ -22,13 +22,26 @@ function hoPanelAllowed(name) {
   if (role === 'owner' || name === 'guestmem' || (def.panels || []).includes(name)) return true;
   return !document.querySelector(`.nav-item[data-panel="${name}"]`);   // pages without a menu entry are opened from allowed ones
 }
+// These shortcuts open a page, never run or transfer data. Use the same role
+// check on display and the existing showPanel guard again when clicked.
+function hoRefreshRelatedPanels(root = document) {
+  root.querySelectorAll('.ho-related').forEach(group => {
+    let visible = false;
+    group.querySelectorAll('button[data-related-panel]').forEach(button => {
+      const id = button.dataset.relatedPanel;
+      button.hidden = !document.getElementById('panel-' + id) || !hoPanelAllowed(id);
+      if (!button.hidden) visible = true;
+    });
+    group.hidden = !visible;
+  });
+}
 function showPanel(name, options) {
   if (!hoPanelAllowed(name)) { if (typeof showToast === 'function') showToast('Not available for your role', 'err'); return; }
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   const panel = document.getElementById('panel-' + name);
   const nav   = document.getElementById('nav-'   + name);
-  if (panel) panel.classList.add('active');
+  if (panel) { panel.classList.add('active'); hoRefreshRelatedPanels(panel); }
   if (nav)   nav.classList.add('active');
   if (name === 'automations') window.HotelOpsAutomationHub?.render();
   if (name === 'shifts') {
@@ -54,6 +67,7 @@ function showPanel(name, options) {
   if (name === 'roster' && typeof roRender === 'function') roRender();
   if (name === 'roster-build' && typeof rbRender === 'function') rbRender();
   if (typeof brTrackPanel === 'function') brTrackPanel(name);
+  if (typeof brPaintContext === 'function') brPaintContext();
 }
 
 // ── Clipboard ─────────────────────────────────────────────
@@ -366,12 +380,60 @@ function hoThemeFont(T) {
   l.href = 'https://fonts.googleapis.com/css2?family=' + T.font + '&display=swap'; document.head.appendChild(l);
 }
 function hoThemeName() { return document.documentElement.getAttribute('data-skin') || document.documentElement.getAttribute('data-theme') || 'night-ops'; }
+// Layouts reorder existing controls; permissions, handlers and saved menu settings are unchanged.
+const HO_MOBILE_THEME_ORDER = Object.freeze({
+  whatsapp: ['home','arrivals','departures','checklist','more'],
+  telegram: ['more','home','checklist','departures','arrivals'],
+  discord: ['more','home','departures','arrivals','checklist']
+});
+// Each style chooses a task emphasis and presentation. Shared handlers and role guards stay put.
+const HO_STYLE_LAYOUT = Object.freeze({
+ 'night-ops':['monitor','list'],ios:['desk','cards'],'ios-dark':['monitor','cards'],titanium:['monitor','compact'],ocean:['reports','cards'],opera:['desk','list'],midnight:['monitor','rail'],
+ catppuccin:['guest','cards'],latte:['guest','list'],nord:['reports','compact'],dracula:['monitor','columns'],tokyo:['desk','rail'],rosepine:['guest','columns'],paper:['reports','list'],sky:['desk','columns'],mint:['guest','rail'],sakura:['guest','compact'],sand:['reports','columns'],concierge:['guest','list'],
+ backtrack:['monitor','rail'],notes:['reports','list'],whatsapp:['guest','list'],telegram:['desk','columns'],discord:['monitor','rail'],gaming:['monitor','cards'],classic:['desk','compact'],pro:['reports','compact'],study:['reports','cards'],notepad:['desk','list'],found:['desk','rail'],atlas:['reports','columns'],'atlas-dusk':['monitor','columns'],grove:['guest','cards'],stratum:['reports','rail'],orbit:['monitor','cards'],orvante:['desk','compact'],redwhite:['guest','columns'],redline:['monitor','rail']
+});
+// Per-style desktop jumps are additive: the existing menu and saved page order stay in place.
+const HO_THEME_SECTIONS=Object.freeze({
+ 'night-ops':'OSR',ios:'OTR','ios-dark':'OS',titanium:'ORS',ocean:'ROT',opera:'ORT',midnight:'SRO',
+ catppuccin:'OT',latte:'OR',nord:'RS',dracula:'SOT',tokyo:'TSO',rosepine:'OTR',paper:'RTO',sky:'TOR',mint:'TOS',sakura:'OTS',sand:'RTS',concierge:'OTR',
+ backtrack:'SOR',notes:'RO',whatsapp:'OT',telegram:'ROT',discord:'ROS',gaming:'OST',classic:'OR',pro:'ROS',study:'RT',notepad:'OT',found:'TO',atlas:'RST','atlas-dusk':'SR',grove:'OTS',stratum:'RSO',orbit:'ORT',orvante:'OS',redwhite:'ORT',redline:'SOT'
+});
+const HO_MENU_SECTION=Object.freeze({O:'Operations',R:'Reports',T:'Tools',S:'System'});
+function hoThemeNavLinks(name) {
+ const sidebar=document.querySelector('.sidenav');if(!sidebar)return;
+ sidebar.querySelector('.ho-style-links')?.remove();
+ const choices=[...(HO_THEME_SECTIONS[name]||'ORT')].map(k=>[HO_MENU_SECTION[k],HO_MENU_SECTION[k]]);
+ if(!choices)return;
+ const tray=document.createElement('div');tray.className='ho-style-links';tray.setAttribute('role','group');tray.setAttribute('aria-label','Jump to a menu section');
+ for(const [label,group] of choices){const btn=document.createElement('button');btn.type='button';btn.textContent=label;
+  btn.onclick=()=>{const target=[...sidebar.querySelectorAll('.nav-section-label,.nvo-lbl')].find(x=>x.textContent.trim().startsWith(group)); if(target){target.scrollIntoView({block:'nearest'});target.setAttribute('tabindex','-1');target.focus({preventScroll:true});}};
+  tray.append(btn);
+ }
+ sidebar.insertBefore(tray,sidebar.querySelector('.nvf')?.nextSibling || sidebar.firstChild);
+}
+function hoThemeLayout(name) {
+  const nav = document.getElementById('mobNav');
+  if (!nav) return;
+  const [focus,format]=HO_STYLE_LAYOUT[name]||['desk','list'];
+  document.documentElement.dataset.hoLayout=format;document.documentElement.dataset.hoFocus=focus;
+  hoThemeNavLinks(name);
+  const order = HO_MOBILE_THEME_ORDER[name] || ({monitor:['home','checklist','departures','arrivals','more'],reports:['home','more','checklist','departures','arrivals'],guest:['home','arrivals','departures','more','checklist']}[focus]) || ['home','departures','arrivals','checklist','more'];
+  const buttons = new Map([...nav.children].map(el => [el.dataset.panel || (el.id === 'mobMoreBtn' ? 'more' : ''),el]));
+  for(const id of order) if(buttons.has(id)) nav.append(buttons.get(id));
+  const label = nav.querySelector('#mobMoreBtn .mob-nav-lbl');
+  if(label) label.textContent = ({whatsapp:'Tools',telegram:'Folders',discord:'Channels'})[name] || 'More';
+  const title = document.getElementById('mobMoreTitle');
+  if(title) title.textContent = ({whatsapp:'Tools',telegram:'Tool folders',discord:'Tool channels'})[name] || 'All features';
+  if(document.getElementById('panel-automations')?.classList.contains('active')) window.HotelOpsAutomationHub?.render();
+}
+document.addEventListener('DOMContentLoaded', () => hoThemeLayout(hoThemeName()));
 function setTheme(name, btn, noSave) {
   const T = HO_THEMES[name] || HO_THEMES['night-ops']; if (!HO_THEMES[name]) name = 'night-ops';
   document.documentElement.setAttribute('data-theme', T.base);
   if (T.skin) document.documentElement.setAttribute('data-skin', T.skin); else document.documentElement.removeAttribute('data-skin');
   if (T.group) document.documentElement.setAttribute('data-skin-group', T.group); else document.documentElement.removeAttribute('data-skin-group');
   hoThemeFont(T);
+  hoThemeLayout(name);
   const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.setAttribute('content', T.bg);
   hoThemeMenuSync();
   document.querySelectorAll('.theme-btn, .mob-theme-btn').forEach(b => b.classList.remove('active'));
@@ -674,7 +736,7 @@ document.addEventListener('DOMContentLoaded', () => {
 //  a one-tap way to drop the cache and reload.
 //
 //  Keep in step with CACHE_NAME in sw.js.
-const APP_VERSION = 'v820';
+const APP_VERSION = 'v821';
 window.APP_VERSION = APP_VERSION;   // 'const' is a lexical global, not a window property — expose it so late scripts and guards can read it
 
 async function appForceUpdate() {

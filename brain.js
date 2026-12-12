@@ -352,7 +352,10 @@ function brAsk(raw) {
   const qt = brTokens(q);
   const votes = _brLS.get(BR_VOTES_KEY, {});
   const vkey = qt.slice().sort().join(' ');
-  const ranked = brKnowledge().map(k => ({ k, s: _brScore(qt, k.text, k.title) * (k.boost ? 1.5 : 1) + ((votes[vkey] || {})[k.id] || 0) * 6 }))
+  // Page-aware, on this device only: when the question matches several pages, the verified
+  // current page's own answers rank first. This ranking adds nothing to the existing online request.
+  const ctxPage = brSafeContext();
+  const ranked = brKnowledge().map(k => { let s = _brScore(qt, k.text, k.title) * (k.boost ? 1.5 : 1) + ((votes[vkey] || {})[k.id] || 0) * 6; if (ctxPage && s > 0 && k.go === ctxPage.id) s = s * 2 + 4; return { k, s }; })
     .filter(x => x.s > 0 && ((votes[vkey] || {})[x.k.id] || 0) > -1).sort((a, b) => b.s - a.s).slice(0, 4);
   const look = brLookup(q);
   brLastAnswers = ranked.map(x => x.k);
@@ -614,13 +617,63 @@ function brRenderThink() {
     : '<div class="br-empty">Nothing needs you right now. 👌 Load today\'s reports and I\'ll keep an eye on them.</div>');
 }
 
+const BR_FIX_CONTEXT = Object.freeze({home:'Home',departures:'Departures',arrivals:'Arrivals',xref:'Extensions',purpose:'Purpose of Stay',shifts:'Shift Tasks',checklist:'Night Checklist',automations:'Automations',pipeline:'Guest Enrolment','opera-scan':'Opera Scan',neorcha:'Neorcha',immig:'Immigration Check','package-audit':'Package Audit','td-audit':'TD 30-Day Audit',dtcm:'DTCM Recon',roster:'Roster',settings:'Settings'});
+const BR_FIX_STEP = Object.freeze({opening:'Opening the page',input:'Entering or importing information',review:'Reviewing results',navigation:'Moving to a related page',other:'Other step'});
+const BR_FIX_ISSUE = Object.freeze({layout:'Layout or readability',missing:'A control or result is missing',error:'The app showed an error',mismatch:'The result looked wrong',other:'Other issue'});
+let _brFixScope = null;
+function brSafeContext() {
+  const id=document.querySelector('main.main > .panel.active')?.id.slice(6);
+  if (!Object.hasOwn(BR_FIX_CONTEXT,id) || typeof currentProfile === 'undefined' || !currentProfile?.active || typeof hoPanelAllowed !== 'function' || !hoPanelAllowed(id)) return null;
+  return { id, label: BR_FIX_CONTEXT[id], profile: currentProfile, tenant: typeof HOTEL_ID === 'undefined' ? null : HOTEL_ID };
+}
+function brPaintContext() {
+  const c=brSafeContext(), now=document.getElementById('brCurrentContext');
+  if (now) now.textContent=c?.label || 'No page context';
+  const button=document.querySelector('#brPreviewForm button'); if(button) button.disabled=!c;
+  if (_brFixScope && (!_brFixScope.profile.active || c?.id!==_brFixScope.id || c?.tenant!==_brFixScope.tenant || c?.profile!==_brFixScope.profile)) brResetFixPreview();
+}
+function brResetFixPreview() {
+  _brFixScope=null;
+  const form=document.getElementById('brPreviewForm'), output=document.getElementById('brFixPreview');
+  if (output) { output.hidden=true; output.textContent=''; }
+  const copy=document.getElementById('brPreviewCopy'); if(copy) copy.hidden=true;
+  const status=document.getElementById('brPreviewCopyStatus'); if(status) status.textContent='';
+  if (form) form.reset();
+}
+function brOpenFixPreview() {
+  brResetFixPreview();
+  _brFixScope=brSafeContext();
+  brTabShow('fix');
+  document.getElementById('brPreviewStep')?.focus({preventScroll:true});
+}
+async function brCopyFixPreview() {
+  brPaintContext();
+  const output=document.getElementById('brFixPreview'), status=document.getElementById('brPreviewCopyStatus');
+  if (!status || output?.hidden || !_brFixScope) return;
+  if (!navigator.clipboard?.writeText) { status.textContent='Select and copy the preview text manually. Nothing was sent.'; return; }
+  try { await navigator.clipboard.writeText(output.textContent); status.textContent='Copied, not sent. Paste it into your existing private chat if you choose.'; }
+  catch (_) { status.textContent='Could not copy automatically. Select and copy the preview text manually. Nothing was sent.'; }
+}
+function brCreateFixPreview() {
+  brPaintContext();
+  const output=document.getElementById('brFixPreview');
+  if (!output || !_brFixScope) return;
+  const step=document.getElementById('brPreviewStep').value, issue=document.getElementById('brPreviewIssue').value;
+  if (!Object.hasOwn(BR_FIX_STEP,step) || !Object.hasOwn(BR_FIX_ISSUE,issue)) return;
+  output.textContent='Page: '+_brFixScope.label+'\nStep: '+BR_FIX_STEP[step]+'\nIssue: '+BR_FIX_ISSUE[issue];
+  output.hidden=false;
+  document.getElementById('brPreviewCopy').hidden=false;
+  output.scrollIntoView({block:'nearest'});
+}
 function brTabShow(t) {
   brTab = t;
+  const sheet = document.getElementById('brSheet'); if (sheet) sheet.dataset.view=t;
+  brPaintContext();
   document.querySelectorAll('.br-tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   document.querySelectorAll('.br-pane').forEach(p => p.style.display = p.dataset.t === t ? '' : 'none');
   if (t === 'think') { brRenderThink(); brRenderProStrip(); }
   if (t === 'health') brHealth();
-  if (t === 'fix') { brRenderFixes(); const s = document.getElementById('brFixPage'); if (s && !s.value) s.value = document.querySelector('.panel.active')?.id.slice(6) || ''; }
+  if (t === 'fix') { if (!_brFixScope) _brFixScope=brSafeContext(); brRenderFixes(); const s = document.getElementById('brFixPage'); if (s && !s.value) s.value = document.querySelector('.panel.active')?.id.slice(6) || ''; }
   if (t === 'learned') brRenderLearned();
 }
 
@@ -740,6 +793,7 @@ function brClose(fromBack) {
   const el = document.getElementById('brSheet');
   if (!el || !el.classList.contains('open')) return;
   el.classList.remove('open');
+  brResetFixPreview();
   if (!fromBack) try { if (history.state && history.state.brOpen) history.back(); } catch (_) {}
 }
 
@@ -796,24 +850,35 @@ function brBuild() {
   el.className = 'br-overlay';
   el.innerHTML = `
     <div class="br-sheet" role="dialog" aria-modal="true" aria-label="Ops Brain">
-      <div class="br-head"><button id="brBackBtn" class="br-back" type="button" onclick="brCloseFull()" style="display:none" aria-label="Back to the app">←</button><span class="br-ava">🧠</span><div><b>Assistant</b><small>Lives in HotelOps · knows your hotels</small></div><button id="brFullBtn" class="br-full-btn" type="button" onclick="brToggleFull()" title="Open full chat — a dedicated window, just the chat">⛶ Full chat</button><button class="br-x" onclick="brClose()" aria-label="Close Assistant">✕</button></div>
+      <div class="br-head"><button id="brBackBtn" class="br-back" type="button" onclick="brCloseFull()" style="display:none" aria-label="Back to the app">←</button><span class="br-ava">${typeof hoIcon === 'function' ? hoIcon('sparkle') : 'AI'}</span><div><b>Assistant</b><small>HotelOps workspace assistant</small></div><button id="brFullBtn" class="br-full-btn" type="button" onclick="brToggleFull()" title="Open full chat — a dedicated window, just the chat">⛶ Full chat</button><button class="br-x" onclick="brClose()" aria-label="Close Assistant">✕</button></div>
       <div class="br-tabs">
-        <button class="br-tab" data-t="think" onclick="brTabShow('think')"><span class="br-tab-i" aria-hidden="true">💡</span> <span class="br-tab-t">Chat</span></button>
-        <button class="br-tab" data-t="health" onclick="brTabShow('health')"><span class="br-tab-i" aria-hidden="true">🩺</span> <span class="br-tab-t">Health</span></button>
-        <button class="br-tab" data-t="fix" onclick="brTabShow('fix')"><span class="br-tab-i" aria-hidden="true">🛠</span> <span class="br-tab-t">Fix requests</span></button>
-        <button class="br-tab" data-t="learned" onclick="brTabShow('learned')"><span class="br-tab-i" aria-hidden="true">🧠</span> <span class="br-tab-t">Learned</span></button>
+        <button class="br-tab" data-t="think" onclick="brTabShow('think')"><span class="br-tab-i" aria-hidden="true">${typeof hoIcon==='function' ? hoIcon('search') : ''}</span> <span class="br-tab-t">Chat</span></button>
+        <button class="br-tab" data-t="health" onclick="brTabShow('health')"><span class="br-tab-i" aria-hidden="true">${typeof hoIcon==='function' ? hoIcon('reports') : ''}</span> <span class="br-tab-t">Health</span></button>
+        <button class="br-tab" data-t="fix" onclick="brTabShow('fix')"><span class="br-tab-i" aria-hidden="true">${typeof hoIcon==='function' ? hoIcon('settings') : ''}</span> <span class="br-tab-t">Fix requests</span></button>
+        <button class="br-tab" data-t="learned" onclick="brTabShow('learned')"><span class="br-tab-i" aria-hidden="true">${typeof hoIcon==='function' ? hoIcon('sparkle') : ''}</span> <span class="br-tab-t">Learned</span></button>
       </div>
+      <div class="br-context-bar"><div><span>Current page</span><strong id="brCurrentContext">No page context</strong></div><button type="button" class="btn" onclick="brOpenFixPreview()">Draft a fix report</button></div>
       <div class="br-scroll">
         <div class="br-pane br-chat" data-t="think"><div id="brAnswers"></div><details class="br-next" open><summary>💡 What I'd do next</summary><div id="brThink"></div></details></div>
         <div class="br-pane" data-t="health"><div id="brHealth"></div></div>
         <div class="br-pane" data-t="fix">
-          <div class="br-card">
-            <div class="br-title">Something wrong, or a change you want?</div>
-            <div class="br-body">Write it like you'd tell a colleague. It's saved for the team; <b>Send on GitHub</b> passes it to the developer (Claude), who fixes the code and pushes an update. You see it in ✨ What's new. Don't write guest names — GitHub is public.</div>
+          <section class="br-card br-preview-card" aria-labelledby="brPreviewTitle">
+            <span class="br-preview-kicker">PREVIEW ONLY</span><h2 id="brPreviewTitle">Draft a fix report</h2>
+            <p>Pick the step and issue. The preview contains only the current page and your selections. No guest details, raw error messages, photos or sign-in information.</p>
+            <form id="brPreviewForm" onsubmit="event.preventDefault();brCreateFixPreview()" oninput="document.getElementById('brFixPreview').hidden=true;document.getElementById('brFixPreview').textContent='';document.getElementById('brPreviewCopy').hidden=true;document.getElementById('brPreviewCopyStatus').textContent=''">
+              <label>What were you doing?<select id="brPreviewStep" required><option value="">Choose a step</option>${Object.entries(BR_FIX_STEP).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
+              <label>What went wrong?<select id="brPreviewIssue" required><option value="">Choose an issue</option>${Object.entries(BR_FIX_ISSUE).map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label>
+              <button type="submit" class="btn gold">Preview report</button>
+            </form>
+            <pre id="brFixPreview" role="status" hidden></pre><div id="brPreviewCopy" hidden><button type="button" class="btn" onclick="brCopyFixPreview()">Copy preview</button><p id="brPreviewCopyStatus" role="status"></p></div><p class="br-preview-foot">Nothing is sent from HotelOps. You can paste a copy into your existing private chat.</p>
+          </section>
+          <details class="br-card br-legacy-fixes"><summary>Team requests (existing)</summary>
+            <div class="br-title">Save a request for the hotel team</div>
+            <div class="br-body">This older form saves a request to your hotel team. The GitHub button opens a public issue draft; it does not deliver a private report. Do not use it for sensitive details.</div>
             <select id="brFixPage"><option value="">Which page? (any)</option>${pages}</select>
             <textarea id="brFixText" class="tt-textarea" placeholder="e.g. On Package Audit the late checkout at 6 pm still shows as deny…"></textarea>
-            <button class="btn gold" onclick="brSaveFix()">Save request</button>
-          </div>
+            <button class="btn gold" onclick="brSaveFix()">Save team request</button>
+          </details>
           <div id="brFixList"></div>
         </div>
         <div class="br-pane" data-t="learned"><div id="brLearned"></div></div>

@@ -2285,7 +2285,7 @@ function rbRender() {
     <div class="rb-grid">
       ${typeof evBuilderHtml === 'function' ? evBuilderHtml(dates) : ''}
 <details class="card rb-card"${rbSec('req', true)}>
-        <summary class="ro-card-hd"><b>📝 Requests this week</b><span>${reqs.length ? `<i class="rb-count">${reqs.length}</i>` : 'none yet'}</span></summary>
+        <summary class="ro-card-hd"><b>Requests this week</b><span>${reqs.length ? `<i class="rb-count">${reqs.length}</i>` : 'none yet'}</span></summary>
         ${reqs.length ? `<div class="rb-reqs">${reqs.sort((a, b) => a[1].from.localeCompare(b[1].from)).map(([id, r]) => `<div class="rb-req"><b>${escapeHtml((roStaff[r.key] || {}).name || r.key)}</b><span>${escapeHtml(rbReqText(r))}</span>${r.type === 'off' && rbPhOwed(r.key, rbWeek).owed > 0 ? `<button class="btn sm ghost" title="They have PH owed: take it from the balance instead" onclick="rbReqToPh('${id}')">→ PH (${rbPhOwed(r.key, rbWeek).owed} owed)</button>` : ''}<button class="ro-x" title="Remove" onclick="rbDelReq('${id}')">✕</button></div>`).join('')}</div>` : '<div class="ro-empty">Day-off requests, leave, PH days, "must work" or "can\'t work" a shift. Everything else the builder decides.</div>'}
         <div class="rb-req-add">
           <select id="rbRqP">${shown.map(g => `<optgroup label="${escapeHtml(g || 'Team')}">${rbMembers(g).map(k => `<option value="${escapeHtml(k)}">${escapeHtml(roStaff[k].name)}</option>`).join('')}</optgroup>`).join('')}</select>
@@ -2300,7 +2300,7 @@ function rbRender() {
       </details>
       ${typeof rtPlanHtml === 'function' && Object.keys(roStaff).length ? rtPlanHtml(shown, dates) : ''}
     </div>
-    ${draft ? next('build', 'Next: check the roster') : `<div class="rb-next rb-go"><button class="btn gold rb-big" onclick="rbBuild()">✨ Build the roster</button>${pub ? '<button class="btn" onclick="rbLoadPublished(rbWeek);rbGoStep(\'build\')">✏️ Change the posted roster</button>' : ''}</div>`}`;
+    ${draft ? next('build', 'Next: check the roster') : `<div class="rb-next rb-go"><button class="btn gold rb-big" onclick="rbBuild()">Build the roster</button>${pub ? '<button class="btn" onclick="rbLoadPublished(rbWeek);rbGoStep(\'build\')">✏️ Change the posted roster</button>' : ''}</div>`}`;
   else if (rbTab === 'build') body = `
     <div id="rbBase">${rbBaseHtml()}</div>
     ${draft ? `<div class="rb-go rb-go-row">
@@ -2313,7 +2313,7 @@ function rbRender() {
       <b>${pub ? 'This week is posted' : 'No roster for this week yet'}</b>
       <span>${pub ? 'Open it to change shifts, days off or who works where, then publish the changes.' : 'Build it in one tap — requests and rules come first, you can change any cell after.'}</span>
       <div class="rb-empty-b rb-go">
-        ${pub ? '<button class="btn gold rb-big" onclick="rbLoadPublished(rbWeek)">✏️ Change the posted roster</button>' : '<button class="btn gold rb-big" onclick="rbBuild()">✨ Build the roster</button>'}
+        ${pub ? '<button class="btn gold rb-big" onclick="rbLoadPublished(rbWeek)">✏️ Change the posted roster</button>' : '<button class="btn gold rb-big" onclick="rbBuild()">Build the roster</button>'}
         ${rbPrevWeek(rbWeek) ? `<button class="btn" onclick="rbFromLastWeek()">📋 Same as last week</button>` : ''}
         <label class="btn">📥 From a picture / Excel<input type="file" accept="image/*,.xlsx,.xls,.csv" hidden onchange="rbStartFromFile(this)"></label>
       </div>

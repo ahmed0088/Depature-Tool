@@ -40,7 +40,7 @@
   const iconOf = el => { const i = el.querySelector('.nav-icon'); return i ? i.textContent.trim() : '•'; };
   const visible = el => el.style.display !== 'none' && getComputedStyle(el).display !== 'none';
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const go = id => { if (typeof showPanel === 'function') showPanel(id); };
+  const go = id => { const entry=items().find(el=>idOf(el)===id); if (entry && visible(entry) && typeof showPanel==='function') showPanel(id,id==='mail'?{autoScan:false}:undefined); };
 
   function box() {
     const n = nav(); if (!n) return null;
@@ -152,7 +152,7 @@
   function wrapMobFilter() {
     if (typeof W.mobMoreFilter !== 'function' || W.mobMoreFilter.__nvf) return;
     const f = q => {
-      D.querySelectorAll('#mobMoreDrawer .mob-more-item').forEach(b => { const id = b.dataset.panel || ''; b.style.display = pageHit(id, b.textContent, q) ? '' : 'none'; });
+      D.querySelectorAll('#mobMoreDrawer .mob-more-item').forEach(b => { const id = b.dataset.panel || ''; b.classList.toggle('mob-hide', !pageHit(id, b.textContent, q)); });
       const m = D.getElementById('nvfMob'); if (m) m.style.display = norm(q) ? 'none' : '';
     };
     f.__nvf = true; W.mobMoreFilter = f;
@@ -215,7 +215,7 @@
   function start() {
     all();
     D.addEventListener('keydown', e => {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
       const t = e.target; if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
       const q = D.getElementById('nvfQ'); if (q && q.offsetParent) { e.preventDefault(); q.focus(); }
     });
