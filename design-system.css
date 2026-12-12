@@ -944,3 +944,43 @@ html[data-skin="violet-desk"] #automationHub .ah-group { padding:13px; border:1p
 
 /* Don't leave an older error notice over the mobile feature drawer. */
 body:has(#mobMoreBtn[aria-expanded="true"]) .bl-bubble { visibility:hidden; }
+
+/* Shift First: warm light workspace, the shift queue first, boards folded below. */
+html[data-skin="shift-first"]:not([data-dark="1"]) {
+  --bg:#f7f5f0!important; --bg2:#eeebe5!important; --surface:#fffdf8!important; --card:#fffdf8!important; --card2:#f5f1e8!important;
+  --text:#26231f!important; --text2:#53493c!important; --text3:#625b50!important; --border:#e1d9ca!important; --border2:#cfc4ae!important;
+  --accent:#71431a!important; --accent2:#593c24!important; --accent-bg:#f5e5c9!important; --accent-border:#d9cebc!important;
+}
+html[data-skin="shift-first"] .main { background:radial-gradient(ellipse at 100% 0,#ece4d4 0,transparent 55%),var(--bg); }
+html[data-skin="shift-first"][data-dark="1"] .main { background:var(--bg); }
+#shiftFirstHome[hidden], .sf-hero[hidden], .sf-badge[hidden] { display:none!important; }
+.sf-home { display:grid; gap:12px; margin-block-end:14px; }
+.sf-queue { background:var(--card); border:1px solid var(--border); border-radius:13px; padding:14px 16px; box-shadow:0 8px 22px #69471e0b; }
+.sf-queue-hd { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-block-end:2px; }
+.sf-queue-hd h2 { font-size:17px; margin:0; color:var(--text); }
+.sf-badge { padding:3px 8px; border-radius:10px; background:var(--accent-bg); color:var(--accent); font-size:11px; font-weight:750; white-space:nowrap; }
+.sf-queue-list { display:grid; }
+.sf-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:center; text-align:start; border:0; border-top:1px solid var(--border); border-radius:8px; background:none; padding:10px 4px; min-height:44px; color:var(--text); font:inherit; cursor:pointer; }
+.sf-row:first-of-type { border-top:0; }
+.sf-row:hover { background:var(--card2); }
+.sf-row-main b { display:block; font-weight:650; }
+.sf-row-main small { display:block; color:var(--text2); }
+.sf-row-arrow { color:var(--accent); font-weight:700; font-size:18px; }
+.sf-clear { color:var(--text2); margin:4px 0 2px; font-size:.9rem; }
+.sf-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+.sf-metric { display:grid; gap:2px; padding:11px; background:var(--card); border:1px solid var(--border); border-radius:12px; min-width:0; }
+.sf-metric span { font-size:11px; font-weight:700; color:var(--text2); }
+.sf-metric b { font-size:24px; color:var(--text); font-variant-numeric:tabular-nums; }
+.sf-metric small { font-size:11px; color:var(--text3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+html[data-skin="shift-first"] .sf-hero { background:#34271b!important; border-color:#34271b!important; color:#fff!important; order:-1; font-weight:750; }
+html[data-skin="shift-first"] .sf-hero:hover { background:#593c24!important; }
+.home-boards > summary.home-section-title { display:block; list-style:none; pointer-events:none; }
+.home-boards > summary.home-section-title::-webkit-details-marker { display:none; }
+html[data-skin="shift-first"] .home-boards > summary.home-section-title { pointer-events:auto; cursor:pointer; }
+html[data-skin="shift-first"] .home-boards > summary.home-section-title::before { content:'▸'; margin-inline-end:7px; color:var(--accent); }
+html[data-skin="shift-first"] .home-boards[open] > summary.home-section-title::before { content:'▾'; }
+.sf-row:focus-visible, .sf-hero:focus-visible, .home-boards > summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media(max-width:700px) {
+  .sf-metric b { font-size:20px; }
+  .sf-queue { padding:12px; }
+}

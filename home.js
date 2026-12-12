@@ -200,6 +200,75 @@ function paintVioletDesk(now = new Date()) {
   shortcuts.closest('section').hidden=shortcuts.hidden || !(typeof currentProfile!=='undefined' && currentProfile?.active);
 }
 
+// ── Shift First (optional appearance) ──
+//  The same Home data, ordered by what needs doing first: the boards that
+//  currently need attention lead the page, each row one tap from the page
+//  that fixes it. Nothing here is stored or fetched separately.
+function _shiftFirstTiles() {
+  const hiddenT = typeof hoPref === 'function' ? new Set(hoPref('hiddenTiles') || []) : new Set();
+  const order = typeof hoPref === 'function' ? (hoPref('tileOrder') || []) : [];
+  return _homeSafe(() => homeTileSort(homeTiles().filter(t => !hiddenT.has(t.panel)), order), []);
+}
+
+function paintShiftFirst(tiles) {
+  const root = document.getElementById('shiftFirstHome');
+  if (!root) return;
+  const on = document.documentElement.dataset.skin === 'shift-first';
+  root.hidden = !on;
+  const fold = document.getElementById('homeBoardsFold');
+  if (fold) { if (on) fold.open = true; const sum = fold.querySelector('summary'); if (sum) sum.tabIndex = on ? 0 : -1; }
+  const hero = document.getElementById('sfHeroBtn');
+  if (hero) hero.hidden = true;
+  if (!on) return;
+  const list = Array.isArray(tiles) ? tiles : _shiftFirstTiles();
+  const attn = list.filter(t => t.tone === 'bad' || t.tone === 'warn');
+  const qList = document.getElementById('sfQueueList');
+  qList.replaceChildren();
+  if (!attn.length) {
+    const p = document.createElement('p');
+    p.className = 'sf-clear';
+    p.textContent = 'Nothing needs attention right now. The boards below update as you work.';
+    qList.append(p);
+  }
+  for (const t of attn) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sf-row ' + t.tone;
+    b.setAttribute('onclick', t.go || `showPanel('${t.panel}')`);
+    const main = document.createElement('span'); main.className = 'sf-row-main';
+    const name = document.createElement('b'); name.textContent = t.title;
+    const sub = document.createElement('small'); sub.textContent = `${t.big} · ${t.sub}`;
+    main.append(name, sub);
+    const arrow = document.createElement('span'); arrow.className = 'sf-row-arrow'; arrow.textContent = '›'; arrow.setAttribute('aria-hidden', 'true');
+    b.append(main, arrow);
+    qList.append(b);
+  }
+  const badge = document.getElementById('sfQueueCount');
+  badge.hidden = !attn.length;
+  badge.textContent = attn.length ? `${attn.length} open` : '';
+  if (hero && attn.length) hero.hidden = false;
+  const metrics = document.getElementById('sfMetrics');
+  metrics.replaceChildren();
+  for (const panel of ['arrivals', 'departures', 'shifts']) {
+    const t = list.find(x => x.panel === panel);
+    const card = document.createElement('div'); card.className = 'sf-metric';
+    const label = document.createElement('span'); label.textContent = t ? t.title : panel;
+    const big = document.createElement('b'); big.textContent = t ? String(t.big) : '—';
+    const sub = document.createElement('small'); sub.textContent = t ? t.sub : 'Not loaded yet';
+    card.append(label, big, sub);
+    metrics.append(card);
+  }
+}
+
+// The one filled action on a Shift First home: bring the queue into view.
+function sfFocusQueue() {
+  const q = document.getElementById('sfQueueTitle');
+  if (!q) return;
+  q.tabIndex = -1;
+  q.scrollIntoView({ block: 'start' });
+  q.focus({ preventScroll: true });
+}
+
 function homeRender() {
   const box = document.getElementById('homeTiles');
   if (!box) return;
@@ -219,6 +288,7 @@ function homeRender() {
       <div class="home-sub">${escapeHtml(t.sub)}</div>
       ${t.pct != null ? `<div class="home-bar"><div style="width:${t.pct}%"></div></div>` : ''}
     </button>`).join('');
+  paintShiftFirst(tiles);
   if (typeof brHomeStrip === 'function') brHomeStrip();
   const ls = document.getElementById('homeLearnSub');
   if (ls && typeof LEARN_LESSONS !== 'undefined') { const n = LEARN_LESSONS.filter(l => learnDone.has(l.id)).length; ls.textContent = n ? `${n} of ${LEARN_LESSONS.length} lessons learned · keep going` : 'Learn the app in short lessons, with "Show me" for every page'; document.querySelector('.home-learn')?.classList.toggle('ln-finished', n === LEARN_LESSONS.length); }
